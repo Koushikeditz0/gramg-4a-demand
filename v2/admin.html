@@ -773,6 +773,7 @@
         <button class="tab" data-tab="marks"><i>🗑</i><span>Expired / Migrant <b class="badge badge-admin hidden" id="mkBadge"></b></span></button>
         <button class="tab" data-tab="photos"><i>📷</i><span>Account copy <b class="badge badge-admin hidden" id="phBadge"></b></span></button>
         <button class="sact" type="button" data-click="ekycBtn"><i>📊</i><span>eKYC / ABPS summary</span></button>
+        <button class="sact" type="button" data-click="mdOpen"><i>🗂</i><span>Master data (Excel)</span></button>
         <button class="tab minor" data-tab="pmiss" title="Rarely needed"><i>🔄</i><span>Portal new / removed <b class="badge badge-admin hidden" id="pmBadge"></b></span></button>
       </div>
     </div>
@@ -1706,6 +1707,23 @@
     </div>
   </div>
 
+  <!-- Master data Excel (js/admin-masterdata.js, SQL v241) -->
+  <button type="button" id="mdOpen" hidden></button>
+  <div class="modal" id="mdModal" role="dialog" aria-modal="true" aria-labelledby="mdTitle">
+    <div class="modal-box" style="max-width:520px;">
+      <div class="modal-head"><div><h2 id="mdTitle">🗂 Master data (Excel)</h2>
+        <div class="muted">One row per worker with everything Gram Setu holds: job card, village, Aadhaar status (seeded / authentication / eKYC / ABPS), bank account, IFSC, bank name, Account copy check and Expired / Migrant mark. Aadhaar numbers are not collected, so they are not in the file.</div></div>
+        <button class="btn-light btn-small" id="mdClose">✕ Close</button></div>
+      <div style="display:grid;gap:10px;">
+        <div><label class="f" for="mdGp">Gram Panchayat</label><select id="mdGp"></select></div>
+        <div><label class="f" for="mdVillage">Village</label><select id="mdVillage"><option value="">All villages</option></select></div>
+        <label class="check" style="margin:0;"><input type="checkbox" id="mdInactive"><span>Also include workers removed from the portal</span></label>
+      </div>
+      <div class="muted" id="mdMsg" style="margin-top:8px;min-height:1.5em;"></div>
+      <div class="row" style="margin-top:8px;"><button class="btn-success" id="mdGo" type="button">⬇ Download Excel</button></div>
+    </div>
+  </div>
+
   <!-- eKYC / ABPS report -->
   <div class="modal" id="ekModal" role="dialog" aria-modal="true" aria-labelledby="ekTitle">
     <div class="modal-box">
@@ -1787,10 +1805,11 @@
 <script src="./js/admin-registers.js?v=20261128a"></script>
 <script src="./js/admin-pipeline.js?v=20261121h"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
-<script src="./js/admin-dbver.js?v=20261128a"></script>
+<script src="./js/admin-dbver.js?v=20261129a"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>
 <script src="./js/admin-requests.js?v=20261121c"></script>
 <script src="./js/admin-bankqueue.js?v=20261127a"></script>
+<script src="./js/admin-masterdata.js?v=20261129a"></script>
 <script src="./js/admin-shell.js?v=20261128c"></script>
 <script src="./js/admin-search.js?v=20261118a"></script>
 </body>

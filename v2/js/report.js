@@ -3,6 +3,9 @@
 (function () {
   'use strict';
   var SB = window.GramgSB;
+  // a read with no answer after 6 s is sent once more (lossy connection), first answer wins (sb-client.js)
+  if (SB && SB.quickRetry) SB.quickRetry(['register_session', 'report_context', 'report_home', 'report_mrs', 'report_works',
+    'report_caste', 'report_ekyc', 'report_notes']);
   function $(id) { return document.getElementById(id); }
   function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
   function read(k) { try { return localStorage.getItem(k) || ''; } catch (_e) { return ''; } }

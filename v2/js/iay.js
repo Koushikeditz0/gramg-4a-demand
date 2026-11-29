@@ -6,6 +6,9 @@
 (function () {
   'use strict';
   var SB = window.GramgSB;
+  // a read with no answer after 6 s is sent once more (lossy connection), first answer wins (sb-client.js)
+  if (SB && SB.quickRetry) SB.quickRetry(['get_my_context', 'iay_overview', 'iay_share_status', 'iay_sync_key_status', 'iay_mr_summary',
+    'iay_mb_status', 'iay_jobs_list', 'iay_print_notes']);
     var GP_KEY = 'gramg2.iay.gp';
   var $ = function (id) { return document.getElementById(id); };
   var me = { role: null, scope: null };

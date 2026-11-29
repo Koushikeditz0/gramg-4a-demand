@@ -90,6 +90,11 @@
     'admin_import_history', 'admin_list_users', 'admin_list_viewers', 'admin_data_status', 'db_version', 'admin_count_account_requests',
     'admin_account_photos', 'admin_marks_list', 'admin_portal_missing', 'admin_portal_new_count', 'admin_pipeline', 'admin_pipeline_mrs',
     'admin_worker_stats', 'admin_get_signup_link', 'admin_list_account_requests']);
+  // a request with no answer after 6 s is sent once more (lossy connection), first answer wins (sb-client.js)
+  if (SB.quickRetry) SB.quickRetry(['register_session', 'get_my_context', 'admin_list_gps', 'admin_dashboard', 'admin_list_duplicates',
+    'admin_list_extras', 'admin_import_history', 'admin_list_users', 'admin_list_viewers', 'admin_data_status', 'db_version',
+    'admin_count_account_requests', 'admin_account_photos', 'admin_marks_list', 'admin_portal_missing', 'admin_portal_new_count',
+    'admin_pipeline', 'admin_pipeline_mrs', 'admin_worker_stats', 'admin_sr_count', 'iay_dashboard', 'iay_works_full']);
 
   // ---------- boot ----------
   function boot() {

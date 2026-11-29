@@ -109,11 +109,34 @@
   var shareNames = {}, inflight = {};
   function shareReads(names) { (names || []).forEach(function (n) { shareNames[n] = true; }); }
   function copy(d) { return d == null || typeof d !== 'object' ? d : JSON.parse(JSON.stringify(d)); }
+  // Quick second try (2026-11-29): on a lossy connection a request sometimes gets its answer
+  // only after 5-20 s, or never, although the server answered in well under a second.
+  // For the opt-in functions below (read-only or safe to repeat), when no answer came after
+  // quickMs a second identical request is sent; whichever answers first is used.
+  // Opt-in per page (Admin, IAY Tracker, Report); nothing changes for other pages.
+  var quickNames = {}, quickMs = 6000;
+  function quickRetry(names, ms) { (names || []).forEach(function (n) { quickNames[n] = true; }); if (ms) quickMs = ms; }
+  function rpcQuick(fn, args, opts) {
+    if (!quickNames[fn]) return rpcOnce(fn, args, opts);
+    return new Promise(function (resolve, reject) {
+      var done = false, started = 1, failed = 0, timer = null;
+      function go() {
+        rpcOnce(fn, args, opts).then(function (d) {
+          if (done) return; done = true; clearTimeout(timer); resolve(d);
+        }, function (e) {
+          if (done) return; failed++;
+          if (started === 1 || failed >= started || e.authLost) { done = true; clearTimeout(timer); reject(e); }
+        });
+      }
+      timer = setTimeout(function () { if (!done) { started = 2; go(); } }, quickMs);
+      go();
+    });
+  }
   function rpc(fn, args, opts) {
-    if (!shareNames[fn]) { inflight = {}; return rpcOnce(fn, args, opts); }
+    if (!shareNames[fn]) { inflight = {}; return rpcQuick(fn, args, opts); }
     var key = fn + '|' + JSON.stringify(args || {}), box = inflight;
     if (!box[key]) {
-      var p = rpcOnce(fn, args, opts);
+      var p = rpcQuick(fn, args, opts);
       box[key] = p;
       p.then(function () { if (box[key] === p) delete box[key]; }, function () { if (box[key] === p) delete box[key]; });
     }
@@ -276,7 +299,7 @@
   }
 
   var api = {
-    signIn: signIn, signOut: signOut, rpc: rpc, shareReads: shareReads, callFunction: callFunction, storage: storage, photos: photos, register: register,
+    signIn: signIn, signOut: signOut, rpc: rpc, shareReads: shareReads, quickRetry: quickRetry, callFunction: callFunction, storage: storage, photos: photos, register: register,
     hasSession: function () { return !!session; },
     userId: function () { return session && session.user_id; },
     onAuthLost: null

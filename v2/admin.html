@@ -9,7 +9,9 @@
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap">
+  <!-- 2026-11-29: font CSS loads without blocking the first paint (it held the whole page white on a slow network) -->
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap"></noscript>
   <link rel="stylesheet" href="./css/setu-tokens.css?v=20261128a">
   <style>
     /* 2026-11-28 design system: one font everywhere, calmer line height (Hind Siliguri runs tall) */
@@ -319,7 +321,8 @@
     .tdf.warn{border-top-color:var(--gs-warn);} .tdf.warn .tdn{background:var(--gs-warn);} .tdf.warn b,.tdf.warn .tdst{color:var(--gs-warn);}
     .tdf.idle .tdn{background:var(--gs-muted);} .tdf.idle b{color:var(--gs-text);}
     .tdf.done{border-top-color:var(--gs-ok);} .tdf.done .tdn{background:var(--gs-ok);} .tdf.done b,.tdf.done .tdst{color:var(--gs-ok);}
-    .tdf.loading b{color:var(--gs-line);}
+    /* 2026-11-29: was .tdf.loading, which also matched the full-screen .loading overlay rule (white screen with a "6") */
+    .tdf.tdwait b{color:var(--gs-line);}
     .tdl{font-size:var(--gs-fs-xs);font-weight:700;color:var(--gs-text);margin-top:2px;} .tds{font-size:var(--gs-fs-xs);color:var(--gs-muted);}
     .tds .money{font-weight:800;color:var(--gs-ink);font-size:var(--gs-fs-sm);}
     .tdd{font-size:var(--gs-fs-xs);font-weight:700;color:var(--gs-muted);margin-top:3px;min-height:14px;}
@@ -843,7 +846,7 @@
       </div>
       <div class="hero-r">
         <div class="td-lang" id="tdLang" role="group" aria-label="Language"><button type="button" data-l="en">EN</button><button type="button" data-l="bn">বাং</button></div>
-        <div class="td-count" id="tdCount"></div>
+        <div class="td-count hidden" id="tdCount"></div>
       </div>
       <svg class="hero-bridge" viewBox="0 0 420 90" aria-hidden="true"><path d="M0 80 Q210 -10 420 80" stroke="currentColor" stroke-width="4" fill="none"/><path d="M0 84H420" stroke="currentColor" stroke-width="4"/><g stroke="currentColor" stroke-width="2.5"><line x1="80" y1="84" x2="80" y2="52"/><line x1="130" y1="84" x2="130" y2="36"/><line x1="180" y1="84" x2="180" y2="28"/><line x1="230" y1="84" x2="230" y2="28"/><line x1="280" y1="84" x2="280" y2="34"/><line x1="330" y1="84" x2="330" y2="48"/></g></svg>
     </div>
@@ -1798,7 +1801,7 @@
 <script src="./js/sb-client.js?v=20261120a"></script>
 <script src="./js/import-map.js?v=20261020a"></script>
 <script src="./js/iay-dash.js?v=20261112a"></script>
-<script src="./js/admin.js?v=20261128f"></script>
+<script src="./js/admin.js?v=20261129a"></script>
 <script src="./js/admin-masters.js?v=20261107e"></script>
 <script src="./js/admin-villages.js?v=20261114a"></script>
 <script src="./js/vendor/qrcode-1.4.4.js"></script>
@@ -1813,7 +1816,7 @@
 <script src="./js/admin-requests.js?v=20261121c"></script>
 <script src="./js/admin-bankqueue.js?v=20261127a"></script>
 <script src="./js/admin-masterdata.js?v=20261129b"></script>
-<script src="./js/admin-shell.js?v=20261128c"></script>
+<script src="./js/admin-shell.js?v=20261129a"></script>
 <script src="./js/admin-search.js?v=20261118a"></script>
 </body>
 </html>

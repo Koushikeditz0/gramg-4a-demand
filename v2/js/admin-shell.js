@@ -273,12 +273,35 @@
   }
 
   var tdSeq = 0, tdLast = null, lastGood = {};
+  // Instant Today (2026-11-29): the last numbers this browser saw for this GP are painted at once
+  // (greyed, not clickable, "Updating…"), then replaced by the fresh numbers a moment later.
+  // Only counts and labels already on screen are kept (no worker list), per GP, for 24 h.
+  var SNAP_KEY = 'gramg2.tdSnap.';
+  function snapSave(g) {
+    var s = { at: Date.now(), lang: lang, flow: $('tdFlow').innerHTML, todo: $('tdTodo').innerHTML, health: $('tdHealth').innerHTML,
+              uc: $('tdUrgent').className, ut: $('tdUrgent').textContent, cc: $('tdCount').className, ct: $('tdCount').textContent };
+    try { localStorage.setItem(SNAP_KEY + g, JSON.stringify(s)); } catch (_e) { /* convenience only */ }
+  }
+  function snapShow(g) {
+    var s = null;
+    try { s = JSON.parse(localStorage.getItem(SNAP_KEY + g) || 'null'); } catch (_e) { s = null; }
+    if (!s || s.lang !== lang || !(Date.now() - s.at < 864e5)) return false;
+    heroTop();
+    $('tdFlow').innerHTML = s.flow; $('tdTodo').innerHTML = s.todo; $('tdHealth').innerHTML = s.health;
+    $('tdUrgent').className = s.uc; $('tdUrgent').textContent = s.ut; $('tdCount').className = s.cc; $('tdCount').textContent = s.ct;
+    $('tdNet').classList.add('hidden'); $('tdMoney').innerHTML = ''; $('tdMoney').classList.add('hidden');
+    $('tdWhen').textContent = L('আপডেট হচ্ছে…', 'Updating…');
+    $('tab-today').classList.add('td-snap');
+    return true;
+  }
   function loadToday() {
     var g = gpId(); if (!g) return;
     var seq = ++tdSeq;
     document.documentElement.lang = lang;
     tdLast = null;
-    renderLoading();   // a new GP never shows the old GP's numbers, not even for a moment
+    // a new GP never shows the old GP's numbers, not even for a moment (the saved picture is per GP)
+    var snap = snapShow(g);
+    if (!snap) { $('tab-today').classList.remove('td-snap'); renderLoading(); }
     Promise.all([
       q(SB.rpc('admin_dashboard', { p_gp_id: g }, { retry: true })),
       window.AdminPipeline ? q(window.AdminPipeline.summary(g)) : Promise.resolve(null),
@@ -294,11 +317,14 @@
       if (seq !== tdSeq) return;
       if (r[0] == null) {   // network / server failed: keep the last good numbers of this GP, say when, offer Retry
         var lg = lastGood[g];
+        $('tab-today').classList.remove('td-snap');
         if (lg) renderToday(lg.r, { stale: lg.at, g: g }); else renderFailed();
         return;
       }
       lastGood[g] = { r: r, at: new Date() };
+      $('tab-today').classList.remove('td-snap');
       renderToday(r, { at: lastGood[g].at, g: g });
+      snapSave(g);
     });
   }
   $('tdRefresh').addEventListener('click', loadToday);

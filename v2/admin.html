@@ -323,6 +323,8 @@
     .tdf.done{border-top-color:var(--gs-ok);} .tdf.done .tdn{background:var(--gs-ok);} .tdf.done b,.tdf.done .tdst{color:var(--gs-ok);}
     /* 2026-11-29: was .tdf.loading, which also matched the full-screen .loading overlay rule (white screen with a "6") */
     .tdf.tdwait b{color:var(--gs-line);}
+    /* saved numbers shown while the fresh ones load (admin-shell.js snapShow) */
+    #tab-today.td-snap .tdflow,#tab-today.td-snap #tdTodo,#tab-today.td-snap #tdHealth{opacity:.55;pointer-events:none;}
     .tdl{font-size:var(--gs-fs-xs);font-weight:700;color:var(--gs-text);margin-top:2px;} .tds{font-size:var(--gs-fs-xs);color:var(--gs-muted);}
     .tds .money{font-weight:800;color:var(--gs-ink);font-size:var(--gs-fs-sm);}
     .tdd{font-size:var(--gs-fs-xs);font-weight:700;color:var(--gs-muted);margin-top:3px;min-height:14px;}
@@ -1816,7 +1818,7 @@
 <script src="./js/admin-requests.js?v=20261121c"></script>
 <script src="./js/admin-bankqueue.js?v=20261127a"></script>
 <script src="./js/admin-masterdata.js?v=20261129b"></script>
-<script src="./js/admin-shell.js?v=20261129a"></script>
+<script src="./js/admin-shell.js?v=20261129b"></script>
 <script src="./js/admin-search.js?v=20261118a"></script>
 </body>
 </html>

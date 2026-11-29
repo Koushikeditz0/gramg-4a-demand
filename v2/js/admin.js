@@ -110,9 +110,14 @@
         if (me.role === 'super_admin') {
           try { view.gp = Number(localStorage.getItem(VIEW_KEY)) || null; } catch (_e) { view.gp = null; }
         }
-        return loadGps(gpsReq).then(function () { applyView(false); })
-          .then(function () { return Promise.all([loadDashboard(), loadHistory(), loadUsers()]); })
-          .then(function () { photoCleanupAll(); photoBadge(); });
+        // 2026-11-29: the overlay closes as soon as the GP list is ready (Today page is the home);
+        // Demand lists, History and Users keep loading in the background (they were holding the overlay).
+        return loadGps(gpsReq).then(function () {
+          applyView(false); loading('');
+          Promise.all([loadDashboard(), loadHistory(), loadUsers()])
+            .then(function () { photoCleanupAll(); photoBadge(); })
+            .catch(function (e) { if (!e.authLost) status(errText(e), 'err'); });
+        });
       })
       .catch(function (e) { if (!e.authLost) status(errText(e), 'err'); })
       .then(function () { loading(''); });

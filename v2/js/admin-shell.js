@@ -315,7 +315,7 @@
     $('tdCount').className = 'td-count hidden'; $('tdCount').dataset.n = ''; $('tdNet').classList.add('hidden');
     var F = $('tdFlow'); F.innerHTML = '';
     for (var i = 1; i <= 6; i++) {
-      var c = el('div', null, 'tdf loading'); var top = el('div', null, 'tdtop'); top.appendChild(el('span', String(i), 'tdn')); c.appendChild(top);
+      var c = el('div', null, 'tdf tdwait'); var top = el('div', null, 'tdtop'); top.appendChild(el('span', String(i), 'tdn')); c.appendChild(top);
       c.appendChild(el('b', '…')); c.appendChild(el('div', ' ', 'tdl')); c.appendChild(el('div', ' ', 'tds')); F.appendChild(c);
     }
     $('tdTodo').innerHTML = ''; $('tdTodo').appendChild(el('div', L('লোড হচ্ছে…', 'Loading…'), 'muted'));

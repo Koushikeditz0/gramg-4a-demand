@@ -133,5 +133,79 @@
       .then(function () { btn.disabled = false; });
   });
 
-  window.AdminMasterData = { buildRows: buildRows, HEAD: HEAD };
+  // ---------- Eligible PDF (A4, for WhatsApp / print) ----------
+  var PDF_URLS = ['https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',
+                  'https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js'];
+  function loadScript(u) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script'); s.src = u; s.onload = function () { res(); };
+      s.onerror = function () { rej(new Error('Could not load the PDF library. Check the internet.')); }; document.head.appendChild(s);
+    });
+  }
+  function loadPdf() {
+    if (window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable) return Promise.resolve();
+    return loadScript(PDF_URLS[0]).then(function () { return loadScript(PDF_URLS[1]); });
+  }
+  var LIVE_MARK = { new: 1, accepted: 1, sent_delete: 1, deleted: 1 };   // 'returned' = mark lifted
+  // Pure: eligible = active + eKYC + ABPS + account on record + no live Expired/Migrant mark
+  function eligibleRows(rows) {
+    return rows.filter(function (r) { return r.active && r.ekyc && r.abps && r.account_no && !LIVE_MARK[r.mark_status]; })
+      .sort(function (a, b) { return String(a.job_card_no).localeCompare(String(b.job_card_no), 'en', { numeric: true }) || (a.applicant_no || 0) - (b.applicant_no || 0); });
+  }
+  $('mdPdf').addEventListener('click', function () {
+    var gp = Number($('mdGp').value); if (!gp) { msg('Pick a Gram Panchayat.', 'err'); return; }
+    var vRaw = $('mdVillage').value, village = vRaw === '' ? null : Number(vRaw);
+    var gpName = gpLabel(), btn = $('mdPdf');
+    btn.disabled = true; msg('Reading…');
+    Promise.all([loadPdf(), fetchAll(gp, village)]).then(function (res) {
+      var list = eligibleRows(res[1]);
+      if (!list.length) { msg('No eligible workers found.', 'err'); return; }
+      var doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+      var title = gpName + ' GP  -  Eligible beneficiaries', today = new Date().toLocaleDateString('en-GB');
+      var sub = (village == null ? 'All villages' : 'Village ' + vno(village)) + '  |  eKYC + ABPS done and bank account updated  |  Total: ' +
+                list.length.toLocaleString('en-IN') + '  |  ' + today;
+      doc.autoTable({
+        head: [['SL', 'Job Card No', 'Applicant No', 'Applicant Name', 'eKYC + ABPS', 'Account No', 'IFSC']],
+        body: list.map(function (r, i) { return [i + 1, r.job_card_no || '', r.applicant_no == null ? '' : String(r.applicant_no), r.applicant_name || '', 'Yes', String(r.account_no), r.ifsc || '']; }),
+        startY: 24, margin: { top: 24, left: 10, right: 10, bottom: 14 }, theme: 'grid',
+        styles: { font: 'helvetica', fontSize: 8, cellPadding: 1.4, lineColor: [203, 213, 225], lineWidth: 0.1, textColor: [17, 24, 39], overflow: 'linebreak' },
+        headStyles: { fillColor: [55, 48, 163], textColor: 255, fontStyle: 'bold', halign: 'center' },
+        alternateRowStyles: { fillColor: [245, 247, 250] },
+        columnStyles: { 0: { cellWidth: 10, halign: 'right' }, 1: { cellWidth: 42 }, 2: { cellWidth: 16, halign: 'center' }, 3: { cellWidth: 48 },
+                        4: { cellWidth: 16, halign: 'center' }, 5: { cellWidth: 34 }, 6: { cellWidth: 24 } },
+        didDrawPage: function (d) {
+          doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.setTextColor(17, 24, 39); doc.text(title, 10, 13);
+          doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(100, 116, 139); doc.text(sub, 10, 19);
+          doc.setFontSize(8); doc.text('Gram Setu', 10, 290);
+          doc.text('Page ' + d.pageNumber + ' of {pages}', 175, 290);
+        }
+      });
+      doc.putTotalPages('{pages}');
+      doc.save('Eligible_' + gpName.replace(/[^A-Za-z0-9_-]+/g, '_') + (village == null ? '' : '_V' + vno(village)) + '_' + new Date().toISOString().slice(0, 10) + '.pdf');
+      msg('PDF downloaded: ' + list.length.toLocaleString('en-IN') + ' eligible workers. It has bank account numbers — share only in your own group.');
+    }).catch(function (e) { if (!e || !e.authLost) msg(errText(e), 'err'); })
+      .then(function () { btn.disabled = false; });
+  });
+
+  $('mdElx').addEventListener('click', function () {
+    var gp = Number($('mdGp').value); if (!gp) { msg('Pick a Gram Panchayat.', 'err'); return; }
+    var vRaw = $('mdVillage').value, village = vRaw === '' ? null : Number(vRaw);
+    var gpName = gpLabel(), btn = $('mdElx');
+    btn.disabled = true; msg('Reading…');
+    Promise.all([loadXlsx(), fetchAll(gp, village)]).then(function (res) {
+      var list = eligibleRows(res[1]);
+      if (!list.length) { msg('No eligible workers found.', 'err'); return; }
+      var aoa = [['SL', 'Village No', 'Job Card No', 'Applicant No', 'Applicant Name', 'eKYC + ABPS', 'Account No', 'IFSC', 'Bank Name']];
+      list.forEach(function (r, i) { aoa.push([i + 1, vno(r.village_no), r.job_card_no || '', r.applicant_no == null ? '' : String(r.applicant_no), r.applicant_name || '', 'Yes', String(r.account_no), r.ifsc || '', r.bank_name || '']); });
+      var wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = [5, 8, 26, 8, 30, 9, 20, 13, 28].map(function (w) { return { wch: w }; });
+      ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: aoa.length - 1, c: 8 } }) };
+      XLSX.utils.book_append_sheet(wb, ws, 'Eligible');
+      XLSX.writeFile(wb, 'Eligible_' + gpName.replace(/[^A-Za-z0-9_-]+/g, '_') + (village == null ? '' : '_V' + vno(village)) + '_' + new Date().toISOString().slice(0, 10) + '.xlsx');
+      msg('Excel downloaded: ' + list.length.toLocaleString('en-IN') + ' eligible workers.');
+    }).catch(function (e) { if (!e || !e.authLost) msg(errText(e), 'err'); })
+      .then(function () { btn.disabled = false; });
+  });
+
+  window.AdminMasterData = { buildRows: buildRows, HEAD: HEAD, eligibleRows: eligibleRows };
 })();

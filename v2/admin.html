@@ -1720,7 +1720,10 @@
         <label class="check" style="margin:0;"><input type="checkbox" id="mdInactive"><span>Also include workers removed from the portal</span></label>
       </div>
       <div class="muted" id="mdMsg" style="margin-top:8px;min-height:1.5em;"></div>
-      <div class="row" style="margin-top:8px;"><button class="btn-success" id="mdGo" type="button">⬇ Download Excel</button></div>
+      <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap;"><button class="btn-success" id="mdGo" type="button">⬇ Download Excel</button>
+        <button class="btn-light" id="mdPdf" type="button" title="Active workers with eKYC + ABPS done and a bank account; A4 PDF for WhatsApp / print">⬇ Eligible PDF</button>
+        <button class="btn-light" id="mdElx" type="button" title="Same eligible list as the PDF, as Excel">⬇ Eligible Excel</button></div>
+      <div class="muted" style="margin-top:6px;">Eligible PDF / Excel = active workers with eKYC + ABPS done and a bank account on record (Expired / Migrant marked workers left out).</div>
     </div>
   </div>
 
@@ -1809,7 +1812,7 @@
 <script src="./js/admin-portalnew.js?v=20261118a"></script>
 <script src="./js/admin-requests.js?v=20261121c"></script>
 <script src="./js/admin-bankqueue.js?v=20261127a"></script>
-<script src="./js/admin-masterdata.js?v=20261129a"></script>
+<script src="./js/admin-masterdata.js?v=20261129b"></script>
 <script src="./js/admin-shell.js?v=20261128c"></script>
 <script src="./js/admin-search.js?v=20261118a"></script>
 </body>

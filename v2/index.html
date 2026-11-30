@@ -799,8 +799,9 @@
     body.ui-new .yn-wrap{gap:4px;}
     body.ui-new .yn-wrap .yn{width:auto;flex:0 0 auto;font-size:0;line-height:1;border-radius:6px;padding:4px 6px;background:#dcfce7;color:#166534;}
     body.ui-new .yn-wrap .yn::before{font-size:10px;font-weight:800;}
-    body.ui-new .yn-wrap .yn:first-child::before{content:'eKYC';} body.ui-new .yn-wrap .yn:last-child::before{content:'ABPS';}
+    body.ui-new .yn-wrap .yn.ek::before{content:'eKYC';} body.ui-new .yn-wrap .yn.ab::before{content:'ABPS';} body.ui-new .yn-wrap .yn.ac::before{content:'A/c';}
     body.ui-new .yn-wrap .yn.n{background:#fee2e2;color:#991b1b;} body.ui-new .yn-wrap .yn.n::after{content:' ✗';font-size:10px;font-weight:800;}
+    body.ui-new .yn-wrap .yn.p{background:#ffedd5;color:#9a3412;} body.ui-new .yn-wrap .yn.p::after{content:' 📷';font-size:10px;}
     body.ui-new .selected-item{padding:9px 6px;} body.ui-new .selected-name{font-size:14px;} body.ui-new .selected-job{font-size:11px;}
     body.ui-new .remove-btn{width:28px;height:28px;flex-basis:28px;font-size:14px;}
     .wbar{display:none;position:fixed;left:0;right:0;bottom:0;z-index:65;background:#fff;border-top:1px solid #e2e8f0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));gap:8px;align-items:center;box-shadow:0 -4px 14px rgba(0,0,0,.08);}
@@ -887,7 +888,7 @@
     .yn-head span,.yn{width:26px;text-align:center;flex:0 0 26px;}
     .yn-wrap{display:flex;gap:2px;flex:0 0 auto;}
     .yn{font-size:13px;font-weight:900;line-height:1;}
-    .yn.y{color:#16a34a;} .yn.n{color:#dc2626;}
+    .yn.y{color:#16a34a;} .yn.n{color:#dc2626;} .yn.p{color:#c2410c;font-size:11px;}
     .member-sub{font-size:9px;color:#64748b;margin-top:1px;}
     .member-taken{font-size:9px;color:#b45309;font-weight:700;margin-top:1px;}
     .member-iay{font-size:9px;color:#b91c1c;font-weight:700;margin-top:1px;} 
@@ -2366,7 +2367,7 @@
 
 <script src="./js/config.js?v=20261106b"></script>
 <script src="./js/sb-client.js?v=20261120a"></script>
-<script src="./js/gramg-adapter.js?v=20261121a"></script>
+<script src="./js/gramg-adapter.js?v=20261130a"></script>
 <script>
 
   // v2: the Apps Script bridge is replaced by js/gramg-adapter.js (Supabase).
@@ -2973,6 +2974,20 @@
      MAKE SELECTED MEMBER
   ====================================================== */
 
+  /* 2026-11-30 v242: A/c mark next to eKYC / ABPS (info only, never blocks picking).
+     acc: 'y' account+IFSC in data, 'p' passbook photo sent (not checked yet), 'n' none,
+     null/undefined = this GP has no account data (old server or none imported) -> no column. */
+  function accOn(family){
+    return !!(family && family.members && family.members.some(function(m){ return m.acc==='y'||m.acc==='p'||m.acc==='n'; }));
+  }
+  function accMark(member){
+    const a=member.acc;
+    if(a==='y') return '<span class="yn ac y" title="Account No + IFSC আছে">✓</span>';
+    if(a==='p') return '<span class="yn ac p" title="Passbook photo পাঠানো হয়েছে, Admin এখনো যাচাই করেননি">📷</span>';
+    if(a==='n') return '<span class="yn ac n" title="Account No / IFSC নেই">✗</span>';
+    return '';
+  }
+
   function makeSelectedMember(
     member,
     family
@@ -3093,7 +3108,7 @@
           '<div class="family-title">' + escapeHtml(family.jobCard) + '</div>' +
           '<div class="family-meta">' + family.members.length + ' members</div>' +
           (function(){ const h=family.members.length&&iayHit(family.members[0]); return h?'<div class="family-iay">🏠 '+escapeHtml(iayText(Object.assign({},h,{self:true})))+'</div>':''; })() +
-          '</div><div class="yn-head" aria-hidden="true"><span>eKYC</span><span>ABPS</span></div></div>';
+          '</div><div class="yn-head" aria-hidden="true"><span>eKYC</span><span>ABPS</span>' + (accOn(family) ? '<span>A/c</span>' : '') + '</div></div>';
 
         // App No is shown only when two members of the family have the same name
         const nameCount = {};
@@ -3131,8 +3146,9 @@
               iayLine(member) +
               '</div>' +
               '<div class="yn-wrap">' +
-              '<span class="yn ' + (member.ekyc ? 'y' : 'n') + '" title="eKYC ' + (member.ekyc ? 'YES' : 'NO') + '">' + (member.ekyc ? '✓' : '✗') + '</span>' +
-              '<span class="yn ' + (member.abps ? 'y' : 'n') + '" title="ABPS ' + (member.abps ? 'YES' : 'NO') + '">' + (member.abps ? '✓' : '✗') + '</span>' +
+              '<span class="yn ek ' + (member.ekyc ? 'y' : 'n') + '" title="eKYC ' + (member.ekyc ? 'YES' : 'NO') + '">' + (member.ekyc ? '✓' : '✗') + '</span>' +
+              '<span class="yn ab ' + (member.abps ? 'y' : 'n') + '" title="ABPS ' + (member.abps ? 'YES' : 'NO') + '">' + (member.abps ? '✓' : '✗') + '</span>' +
+              accMark(member) +
               '</div>';
             const checkbox =
               row.querySelector(

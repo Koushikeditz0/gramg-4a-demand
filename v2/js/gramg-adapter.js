@@ -76,7 +76,7 @@
       id: id, wid: r.id, jobCard: r.job_card_no, applicantNo: String(r.applicant_no),
       name: r.applicant_name, ekyc: !!r.ekyc, abps: !!r.abps,
       aadhaarSeeded: !!r.aadhaar_seeded, authenticationDone: !!r.authentication_done,
-      eligible: !!r.eligible, active: r.active !== false,
+      eligible: !!r.eligible, active: r.active !== false, acc: r.acc == null ? null : String(r.acc),
       takenListId: r.taken_list_id || null, takenWork: r.taken_work || '', takenOther: !!r.taken_other
     };
   }

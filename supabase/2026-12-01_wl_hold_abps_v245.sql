@@ -7,7 +7,10 @@
 --                  joined with the GP's workers (ABPS flag from ABPS Sync):
 --   'none'      nobody on that job card has ABPS
 --   'main'      the beneficiary named first has no ABPS
---   'plus'      only the "(+name)" person has no ABPS
+--   'plus'      a co-worker on the same work ("(+name)", also paid in that wage list) has no ABPS
+-- Rule (Koushik 2026-12-01): only the people who WORKED count (the IAY Tracker names: beneficiary + "(+co-workers)",
+-- taken from the employment list of that work). Family members who did not work are never looked at. If any worker
+-- of the wage list has no ABPS, the whole wage list is held (the portal pays a wage list all at once).
 --   'check'     some on the job card have ABPS, but no name matched: look at it
 --   'no_worker' job card not in Gram Setu's workers
 -- Manual: Admin can Hold any wage list, or Release one from the auto list (wl_holds). 'auto' drops the manual choice.

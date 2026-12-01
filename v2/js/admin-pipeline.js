@@ -384,8 +384,9 @@
 
   /* ---------------------- ⏸ Hold (v245) ---------------------- */
   var REASON = {
-    none: ['No ABPS in the family', 'bad'], main: ['Beneficiary has no ABPS', 'bad'], plus: ['(+) person has no ABPS', 't1'],
-    check: ['Check: name not matched', 't1'], no_worker: ['Job card not in Gram Setu', 't1']
+    // who worked = the IAY Tracker names ("BENEFICIARY (+co-worker)"); family members who did not work are not looked at
+    none: ['Worker has no ABPS (none in family)', 'bad'], main: ['Beneficiary (worker) has no ABPS', 'bad'], plus: ['Co-worker on this WL has no ABPS', 'bad'],
+    check: ['Check: worker name not matched', 't1'], no_worker: ['Job card not in Gram Setu', 't1']
   };
   function holdSet(wl, action, note) {
     loading('Saving...');

@@ -152,11 +152,14 @@
     }
     function cnt(st) { var c = rep && rep.counts && rep.counts[st]; return c ? (pba ? c.pba || 0 : other ? (c.all || 0) - (c.pba || 0) : c.all || 0) : 0; }
     // v245: ⏸ Hold (IAY = PBA only, so nothing under "Other")
-    var hd = d.holds || null, hold = { missing: !hd || !!hd.missing, all: [], held: [], sendHeld: [], send_at: hd && hd.send_at, map: {} };
+    var hd = d.holds || null, hold = { missing: !hd || !!hd.missing, all: [], held: [], sendHeld: [], send_at: hd && hd.send_at, map: {}, people: [], notes: {}, unverified: 0 };
     if (hd && !hd.missing && !other) {
       hold.all = hd.items || [];
       hold.held = hold.all.filter(function (x) { return x.held; });
       hold.held.forEach(function (x) { hold.map[String(x.wl).toUpperCase()] = x; });
+      hold.notes = hd.notes || {};
+      hold.people = holdPeople(hold.held, hold.notes);
+      hold.unverified = hold.held.filter(function (x) { return x.verdict === 'unverified'; }).length;
     }
     send.items.forEach(function (x) { x.hold = hold.map[String(x.wl).toUpperCase()] || null; });
     hold.sendHeld = send.items.filter(function (x) { return x.hold; });
@@ -213,7 +216,9 @@
         : m.hold.missing
         ? { key: 'hold', n: null, unit: '', title: '⏸ On Hold · no ABPS', off: true, color: '#b91c1c', sub: 'Run SQL v245 in Supabase to see the IAY wage lists that must not be sent (beneficiary without ABPS).' }
         : { key: 'hold', n: m.hold.held.length, unit: 'WL', title: '⏸ On Hold · no ABPS (K-Desk will not send)', color: '#b91c1c', bad: m.hold.held.length > 0,
-            sub: 'IAY wage lists whose worker has no ABPS (IAY Tracker + ABPS data). Not deleted, so the counts stay right' +
+            sub: 'IAY wage lists with a worker without ABPS. Not deleted, so the counts stay right' +
+                 (m.hold.unverified ? ' · ' + m.hold.unverified + ' not checked on the portal yet (K-Desk View Wagelist → ✔ IAY Hold check)' : '') +
+                 (m.hold.people.length ? ' · ' + m.hold.people.length + ' people need ABPS' : '') +
                  (m.hold.send_at ? ' · ' + m.hold.held.filter(function (x) { return x.in_send; }).length + ' of them on the Send page now' : '') },
       { key: 'sent', n: m.sent.length, unit: 'WL', title: 'Sent for payment (last 7 days)',
         sub: m.sent.length ? money(sentAmt) + ' · by K-Desk Send run' : 'Wage lists K-Desk sends for payment show here' },
@@ -293,9 +298,12 @@
     if (key === 'send') return [{ name: 'Send pending', rows: [['Wage list', 'FY', 'Work code', 'PBA', 'Amount', 'Amount from', 'Hold']].concat(m.send.items.map(function (x) {
       return [x.wl, x.scope || '', x.code || '', x.pba ? 'PBA' : '', num(x.amt), x.amtFrom === 'wlc' ? 'WL Caste' : x.amt != null ? 'K-Desk' : '', x.hold ? 'Hold · ' + (REASON[x.hold.reason] || 'manual')[0] : ''];
     })) }];
-    if (key === 'hold') return m.hold.all.length ? [{ name: 'Hold no ABPS', rows: [['Wage list', 'On Hold', 'Beneficiary', 'Job card', 'Work code', 'Reason', 'No ABPS', 'On Send page', 'Admin choice', 'Note', 'By', 'When']].concat(m.hold.all.map(function (x) {
-      return [x.wl, x.held ? 'Yes' : 'Released', x.ben || '', x.jcn || '', x.code || '', x.reason ? REASON[x.reason][0] : 'Held by admin', x.names || '',
+    if (key === 'hold') return m.hold.all.length ? [{ name: 'Hold no ABPS', rows: [['Wage list', 'On Hold', 'Beneficiary', 'Job card', 'Work code', 'Village', 'Reason', 'Portal check', 'Checked at', 'No ABPS', 'On Send page', 'Admin choice', 'Note', 'By', 'When']].concat(m.hold.all.map(function (x) {
+      return [x.wl, x.held ? 'Yes' : 'Released', x.ben || '', x.jcn || '', x.code || '', x.village || '', x.reason ? REASON[x.reason][0] : 'Held by admin', VERDICT[x.verdict] ? VERDICT[x.verdict][0] : '',
+              x.checked_at ? new Date(x.checked_at).toLocaleString('en-GB') : '', noNames(x),
               x.in_send == null ? '' : x.in_send ? 'Yes' : 'No', x.manual || '', x.note || '', x.by || '', x.at ? new Date(x.at).toLocaleString('en-GB') : ''];
+    })) }, { name: 'ABPS pending people', rows: [['Name', 'Job card', 'Village', 'Wage lists on Hold', 'Amount', 'Checked on portal', 'Informed', 'Note', 'By', 'When']].concat(m.hold.people.map(function (p) {
+      return [p.name, p.jc, p.village || '', p.wls.join(', '), p.amt || '', p.checked ? 'Yes' : 'Not yet', p.note.informed ? 'Yes' : 'No', p.note.note || '', p.note.by || '', p.note.at ? new Date(p.note.at).toLocaleString('en-GB') : ''];
     })) }] : [];
     if (key === 'sent') return [{ name: 'Sent 7 days', rows: [['Wage list', 'Work code', 'Amount', 'Sent at']].concat(m.sent.map(function (x) {
       return [x.wl, x.code || '', num(x.amt), x.sent_at ? new Date(x.sent_at).toLocaleString('en-GB') : ''];
@@ -388,6 +396,51 @@
     none: ['Worker has no ABPS (none in family)', 'bad'], main: ['Beneficiary (worker) has no ABPS', 'bad'], plus: ['Co-worker on this WL has no ABPS', 'bad'],
     check: ['Check: worker name not matched', 't1'], no_worker: ['Job card not in Gram Setu', 't1']
   };
+  var VERDICT = { unverified: ['Not checked on portal', 'dim'], ok: ['Checked: all have ABPS', 't4'], hold: ['Checked: no ABPS in WL', 'bad'] };
+  function noNames(x) { return (x.no_people || []).map(function (p) { return p.name; }).filter(Boolean).join(', ') || x.names || ''; }
+  // same key as admin_wl_hold_person_set: JOB CARD|NAME (letters only)
+  function personKey(jc, name) { return String(jc || '').toUpperCase().replace(/[^A-Z0-9\/-]/g, '') + '|' + String(name || '').toUpperCase().replace(/[^A-Z]/g, ''); }
+  // people without ABPS in the wage lists on Hold, one row per person
+  function holdPeople(held, notes) {
+    var by = {}, out = [];
+    held.forEach(function (x) {
+      (x.no_people || []).forEach(function (p) {
+        var k = personKey(p.jc || x.jcn, p.name); if (!/\|[A-Z]+$/.test(k) || /^\|/.test(k)) return;
+        var r = by[k]; if (!r) { r = by[k] = { key: k, name: p.name, jc: p.jc || x.jcn, village: x.village || '', wls: [], amt: 0, checked: false, note: notes[k] || {} }; out.push(r); }
+        if (r.wls.indexOf(x.wl) < 0) r.wls.push(x.wl);
+        var a = Number(String(p.amt || '').replace(/[^0-9.]/g, '')); if (a) r.amt += a;
+        if (x.verdict === 'hold') r.checked = true;
+      });
+    });
+    return out.sort(function (a, b) { return (a.note.informed ? 1 : 0) - (b.note.informed ? 1 : 0) || String(a.village).localeCompare(String(b.village)) || a.jc.localeCompare(b.jc); });
+  }
+  function personSet(p, informed, note) {
+    loading('Saving...');
+    return SB.rpc('admin_wl_hold_person_set', { p_gp_id: pp.gp, p_key: p.key, p_informed: informed, p_note: note || null }).then(function () {
+      loading(''); status(p.name + (informed ? ': marked as told.' : ': not told yet.'), 'ok');
+      return reloadHolds();
+    }, function (e) { loading(''); status(errText(e), 'err'); });
+  }
+  function peopleView(box, h) {
+    var note = el('div', 'People without ABPS in the wage lists on Hold. Tell them to do NPCI mapping at the bank. When the ABPS Sync shows ABPS, their wage lists are released by themselves.', 'muted');
+    note.style.margin = '6px 0'; box.appendChild(note);
+    if (!h.people.length) { box.appendChild(el('div', 'Nobody. No wage list is on Hold for missing ABPS.', 'muted')); return box; }
+    box.appendChild(table(['Name', 'Job card', 'Village', 'Wage lists', 'Amount', 'Told', 'Note'], h.people.slice(0, 800).map(function (p) {
+      var cb = el('input'); cb.type = 'checkbox'; cb.checked = !!p.note.informed; cb.title = 'Tick when this person has been told';
+      cb.addEventListener('click', function (e) { e.stopPropagation(); });
+      cb.addEventListener('change', function () { personSet(p, cb.checked, p.note.note); });
+      var nb = el('button', p.note.note ? '✎ ' + p.note.note : '✎ Add note', 'btn-light btn-small'); nb.type = 'button'; nb.style.whiteSpace = 'nowrap';
+      nb.addEventListener('click', function (e) {
+        e.stopPropagation(); var t = window.prompt('Note for ' + p.name, p.note.note || ''); if (t === null) return; personSet(p, !!p.note.informed, t);
+      });
+      var nm = el('div'); nm.appendChild(el('div', p.name || '—'));
+      if (!p.checked) nm.appendChild(el('div', 'from IAY Tracker, not checked on portal', 'pp-code'));
+      if (p.note.informed && p.note.at) nm.appendChild(el('div', 'Told · ' + (p.note.by || 'admin') + ' · ' + fmtAt(p.note.at), 'pp-code'));
+      return [nm, el('span', p.jc || '—', 'pp-code'), p.village || '—', p.wls.map(shortWl).join(', '), p.amt ? '₹' + p.amt.toLocaleString('en-IN') : '—', cb, nb];
+    })));
+    if (h.people.length > 800) box.appendChild(el('div', 'First 800 of ' + h.people.length + '. Excel has all.', 'muted'));
+    return box;
+  }
   function holdSet(wl, action, note) {
     loading('Saving...');
     return SB.rpc('admin_wl_hold_set', { p_gp_id: pp.gp, p_wl: wl, p_action: action, p_note: note || null }).then(function () {
@@ -398,13 +451,14 @@
   function holdDetail(box, m) {
     var h = m.hold, view = pp.holdView;
     var seg = el('div', null, 'pp-seg'); seg.style.margin = '0 8px 8px 0';
-    [['held', 'On Hold · ' + h.held.length], ['send', 'On Send page'], ['released', 'Released · ' + h.all.filter(function (x) { return !x.held; }).length], ['all', 'All']].forEach(function (v) {
+    [['held', 'On Hold · ' + h.held.length], ['people', 'ABPS pending people · ' + h.people.length], ['send', 'On Send page'], ['released', 'Released · ' + h.all.filter(function (x) { return !x.held; }).length], ['all', 'All']].forEach(function (v) {
       if (v[0] === 'send' && !h.send_at) return;
       var b = el('button', v[1]); b.type = 'button'; if (view === v[0]) b.className = 'on';
       b.addEventListener('click', function (e) { e.stopPropagation(); pp.holdView = v[0]; render(); });
       seg.appendChild(b);
     });
     box.appendChild(seg);
+    if (view === 'people') return peopleView(box, h);
     var add = el('span'); add.style.display = 'inline-flex'; add.style.gap = '6px'; add.style.flexWrap = 'wrap';
     var inp = el('input'); inp.placeholder = 'WL no. to hold (3208005014WL012952)'; inp.style.width = '260px'; inp.style.padding = '5px 8px';
     var ab = el('button', '⏸ Hold this WL', 'btn-light btn-small'); ab.type = 'button';
@@ -420,7 +474,11 @@
     note.style.margin = '6px 0'; box.appendChild(note);
     if (!rows.length) { box.appendChild(el('div', view === 'held' ? 'No wage list is on Hold.' : 'Nothing here.', 'muted')); return box; }
     box.appendChild(table(['Wage list', 'Beneficiary', 'Job card', 'Why', 'No ABPS', 'Send page', ''], rows.slice(0, 800).map(function (x) {
-      var why = x.reason ? tag(REASON[x.reason][0], REASON[x.reason][1]) : tag('Held by admin', 'bad');
+      var why = el('div');
+      if (x.verdict && x.verdict !== 'unverified') why.appendChild(tag(VERDICT[x.verdict][0], VERDICT[x.verdict][1]));
+      else why.appendChild(x.reason ? tag(REASON[x.reason][0], REASON[x.reason][1]) : tag('Held by admin', 'bad'));
+      if (x.verdict === 'unverified') why.appendChild(el('div', 'not checked on portal yet', 'pp-code'));
+      else if (x.checked_at) why.appendChild(el('div', 'checked ' + fmtAt(x.checked_at), 'pp-code'));
       var act = el('span'); act.style.display = 'inline-flex'; act.style.gap = '4px';
       function btn(t, a, title) { var b = el('button', t, 'btn-light btn-small'); b.type = 'button'; b.title = title; b.style.whiteSpace = 'nowrap'; b.addEventListener('click', function (e) { e.stopPropagation(); holdSet(x.wl, a); }); act.appendChild(b); }
       if (x.held) btn('▶ Release', 'release', 'K-Desk can send this wage list again');
@@ -429,7 +487,7 @@
       var who = el('div');
       who.appendChild(el('div', x.ben || '—'));
       if (x.manual) who.appendChild(el('div', (x.manual === 'hold' ? 'Held' : 'Released') + ' by ' + (x.by || 'admin') + ' · ' + fmtAt(x.at) + (x.note ? ' · ' + x.note : ''), 'pp-code'));
-      return [shortWl(x.wl), who, el('span', x.jcn || '—', 'pp-code'), why, x.names || '—', x.in_send == null ? '—' : x.in_send ? 'Yes' : 'No', act];
+      return [shortWl(x.wl), who, el('span', x.jcn || '—', 'pp-code'), why, noNames(x) || '—', x.in_send == null ? '—' : x.in_send ? 'Yes' : 'No', act];
     })));
     if (rows.length > 800) box.appendChild(el('div', 'First 800 of ' + rows.length + '. Excel has all.', 'muted'));
     return box;

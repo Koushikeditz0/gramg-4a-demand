@@ -6,6 +6,7 @@
      ③ Send pending       wage lists on the portal's Send Wagelist For Payment page
      ④ Sent               wage lists K-Desk sent for payment (last 7 days)
      ⑤ Paid / Rejected    not connected yet (needs the portal's payment status page)
+     ⏸ Hold               (v245) IAY wage lists of workers without ABPS: K-Desk never sends them; Admin can release / hold
    plus every live demand list with its Demand / Allocation result and the step its work is at now.
    Kept in its own file so admin.js stays as it is.
    ===================================================================== */
@@ -16,7 +17,7 @@
   if (!$('tab-pipeline') || !SB) return;
 
   var COLORS = ['#f59e0b', '#ec4899', '#8b5cf6', '#3b82f6', '#22c55e'];
-  var pp = { gp: null, data: null, mode: 'all', open: '' };
+  var pp = { gp: null, data: null, mode: 'all', open: '', holdView: 'held' };
 
   function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
   function loading(text) { $('loadingText').textContent = text || 'Loading...'; $('loading').classList.toggle('show', !!text); }
@@ -90,8 +91,10 @@
     pp.gp = g; loading('Loading pipeline...');
     // v220: MR-wise report (R4.2 + R4.4) — optional, ignored when the SQL is not run yet
     var mrs = SB.rpc('admin_pipeline_mrs', { p_gp_id: g }).then(function (x) { return x || null; }, function () { return null; });
+    // v245: ⏸ Hold list (IAY wage lists without ABPS) — { missing: true } when the SQL is not run yet
+    var holds = loadHolds(g);
     SB.rpc('admin_pipeline', { p_gp_id: g }).then(function (d) {
-      return mrs.then(function (r) { (d = d || {}).mrRep = r; return d; });
+      return mrs.then(function (r) { (d = d || {}).mrRep = r; return holds; }).then(function (h) { d.holds = h; return d; });
     }).then(function (d) {
       loading(''); if (pp.gp !== g) return;
       $('ppSetup').textContent = ''; pp.data = d || {}; render();
@@ -100,6 +103,15 @@
       if (missing(e)) { $('ppSetup').textContent = '⚠ ' + errText(e); return; }
       if (!e || !e.authLost) status(errText(e), 'err');
     });
+  }
+
+  function loadHolds(g) {
+    return SB.rpc('admin_wl_holds', { p_gp_id: g }).then(function (x) { return x || { items: [] }; },
+      function (e) { return { missing: true, err: e }; });
+  }
+  function reloadHolds() {
+    var g = pp.gp; if (!g || !pp.data) return Promise.resolve();
+    return loadHolds(g).then(function (h) { if (pp.gp === g && pp.data) { pp.data.holds = h; render(); } });
   }
 
   /* ---------------------- working out each step ---------------------- */
@@ -139,7 +151,16 @@
       (rep.rows || []).forEach(function (x) { var k = String(x.code).toUpperCase(); if (!mrByCode[k] || ORDER[x.s] < ORDER[mrByCode[k]]) mrByCode[k] = x.s; });
     }
     function cnt(st) { var c = rep && rep.counts && rep.counts[st]; return c ? (pba ? c.pba || 0 : other ? (c.all || 0) - (c.pba || 0) : c.all || 0) : 0; }
-    return { d: d, iay: d.iay || {}, rep: rep, mrRows: mrRows, mrByCode: mrByCode, cnt: cnt, gen: gen, send: send, sent: sent, byWl: byWl, byCode: byCode };
+    // v245: ⏸ Hold (IAY = PBA only, so nothing under "Other")
+    var hd = d.holds || null, hold = { missing: !hd || !!hd.missing, all: [], held: [], sendHeld: [], send_at: hd && hd.send_at, map: {} };
+    if (hd && !hd.missing && !other) {
+      hold.all = hd.items || [];
+      hold.held = hold.all.filter(function (x) { return x.held; });
+      hold.held.forEach(function (x) { hold.map[String(x.wl).toUpperCase()] = x; });
+    }
+    send.items.forEach(function (x) { x.hold = hold.map[String(x.wl).toUpperCase()] || null; });
+    hold.sendHeld = send.items.filter(function (x) { return x.hold; });
+    return { d: d, iay: d.iay || {}, rep: rep, mrRows: mrRows, mrByCode: mrByCode, cnt: cnt, gen: gen, send: send, sent: sent, byWl: byWl, byCode: byCode, hold: hold };
   }
 
   function sum(a, f) { return a.reduce(function (t, x) { return t + (Number(f(x)) || 0); }, 0); }
@@ -184,8 +205,16 @@
                   : iay.wl_wait && pp.mode !== 'other' ? ' · PBA: ' + iay.wl_wait + ' filled MRs waiting' + iayWhen : ''),
         bad: held.length > 0 },
       { key: 'send', n: m.send.at ? m.send.items.length : null, unit: 'WL', title: 'Send for payment pending',
-        sub: m.send.at ? (sendKnown ? money(sendAmt) + (sendKnown < m.send.items.length ? ' (amount read for ' + sendKnown + ' of ' + m.send.items.length + ')' : '') : 'Amount not read yet — run K-Desk 🧪 Test run once')
-                       : 'K-Desk has not read the Send Wagelist For Payment page yet' },
+        sub: (m.send.at ? (sendKnown ? money(sendAmt) + (sendKnown < m.send.items.length ? ' (amount read for ' + sendKnown + ' of ' + m.send.items.length + ')' : '') : 'Amount not read yet — run K-Desk 🧪 Test run once')
+                       : 'K-Desk has not read the Send Wagelist For Payment page yet') +
+             (m.hold.sendHeld.length ? ' · ⏸ ' + m.hold.sendHeld.length + ' on Hold (not sent), ' + (m.send.items.length - m.hold.sendHeld.length) + ' ready' : '') },
+      pp.mode === 'other'
+        ? { key: 'hold', n: null, unit: '', title: '⏸ On Hold · no ABPS', off: true, color: '#b91c1c', sub: 'Only IAY (PBA) wage lists are held. Pick All works or PBA.' }
+        : m.hold.missing
+        ? { key: 'hold', n: null, unit: '', title: '⏸ On Hold · no ABPS', off: true, color: '#b91c1c', sub: 'Run SQL v245 in Supabase to see the IAY wage lists that must not be sent (beneficiary without ABPS).' }
+        : { key: 'hold', n: m.hold.held.length, unit: 'WL', title: '⏸ On Hold · no ABPS (K-Desk will not send)', color: '#b91c1c', bad: m.hold.held.length > 0,
+            sub: 'IAY wage lists whose worker has no ABPS (IAY Tracker + ABPS data). Not deleted, so the counts stay right' +
+                 (m.hold.send_at ? ' · ' + m.hold.held.filter(function (x) { return x.in_send; }).length + ' of them on the Send page now' : '') },
       { key: 'sent', n: m.sent.length, unit: 'WL', title: 'Sent for payment (last 7 days)',
         sub: m.sent.length ? money(sentAmt) + ' · by K-Desk Send run' : 'Wage lists K-Desk sends for payment show here' },
       { key: 'paid', n: null, unit: '', title: 'Paid / Rejected', off: true,
@@ -193,7 +222,7 @@
     ];
 
     // bar
-    var flowSteps = steps.filter(function (s) { return s.key !== 'running' && s.key !== 'paid'; });
+    var flowSteps = steps.filter(function (s) { return s.key !== 'running' && s.key !== 'paid' && s.key !== 'hold'; });
     var parts = flowSteps.map(function (s, i) { return { n: s.n || 0, c: COLORS[i], t: s.title }; });
     var tot = sum(parts, function (p) { return p.n; });
     parts.forEach(function (p) { if (!p.n) return; var i = el('i'); i.style.width = (p.n * 100 / tot) + '%'; i.style.background = p.c; i.title = p.t + ': ' + p.n; bar.appendChild(i); });
@@ -202,7 +231,7 @@
     steps.forEach(function (s, i) {
       var row = el('div', null, 'pp-step' + (s.off ? ' off' : '') + (pp.open === s.key ? ' open' : ''));
       var ci = flowSteps.indexOf(s);
-      var dot = el('div', s.off ? '?' : s.key === 'sent' ? '✓' : String(i + 1), 'pp-dot');
+      var dot = el('div', s.key === 'hold' ? '⏸' : s.off ? '?' : s.key === 'sent' ? '✓' : String(i + 1), 'pp-dot');
       dot.style.background = s.off ? '#94a3b8' : s.color || COLORS[ci] || '#94a3b8';
       var tx = el('div', null, 'pp-txt'); tx.appendChild(el('b', s.title)); tx.appendChild(el('small', s.sub));
       var num = el('div', s.n == null ? '—' : String(s.n), 'pp-num');
@@ -261,9 +290,13 @@
       if (m.rep) out.push({ name: 'Filled MRs WL pending', rows: mrSheet(m, ['wl_pending']) });
       return out;
     }
-    if (key === 'send') return [{ name: 'Send pending', rows: [['Wage list', 'FY', 'Work code', 'PBA', 'Amount', 'Amount from']].concat(m.send.items.map(function (x) {
-      return [x.wl, x.scope || '', x.code || '', x.pba ? 'PBA' : '', num(x.amt), x.amtFrom === 'wlc' ? 'WL Caste' : x.amt != null ? 'K-Desk' : ''];
+    if (key === 'send') return [{ name: 'Send pending', rows: [['Wage list', 'FY', 'Work code', 'PBA', 'Amount', 'Amount from', 'Hold']].concat(m.send.items.map(function (x) {
+      return [x.wl, x.scope || '', x.code || '', x.pba ? 'PBA' : '', num(x.amt), x.amtFrom === 'wlc' ? 'WL Caste' : x.amt != null ? 'K-Desk' : '', x.hold ? 'Hold · ' + (REASON[x.hold.reason] || 'manual')[0] : ''];
     })) }];
+    if (key === 'hold') return m.hold.all.length ? [{ name: 'Hold no ABPS', rows: [['Wage list', 'On Hold', 'Beneficiary', 'Job card', 'Work code', 'Reason', 'No ABPS', 'On Send page', 'Admin choice', 'Note', 'By', 'When']].concat(m.hold.all.map(function (x) {
+      return [x.wl, x.held ? 'Yes' : 'Released', x.ben || '', x.jcn || '', x.code || '', x.reason ? REASON[x.reason][0] : 'Held by admin', x.names || '',
+              x.in_send == null ? '' : x.in_send ? 'Yes' : 'No', x.manual || '', x.note || '', x.by || '', x.at ? new Date(x.at).toLocaleString('en-GB') : ''];
+    })) }] : [];
     if (key === 'sent') return [{ name: 'Sent 7 days', rows: [['Wage list', 'Work code', 'Amount', 'Sent at']].concat(m.sent.map(function (x) {
       return [x.wl, x.code || '', num(x.amt), x.sent_at ? new Date(x.sent_at).toLocaleString('en-GB') : ''];
     })) }];
@@ -290,7 +323,7 @@
   function downloadAll() {
     if (!pp.data) { status('Pick a GP first.', 'info'); return; }
     var m = model(), sheets = [];
-    ['emb', 'fill', 'gen', 'send', 'sent'].forEach(function (k) { sheets = sheets.concat(stepSheets(k, m)); });
+    ['emb', 'fill', 'gen', 'send', 'hold', 'sent'].forEach(function (k) { sheets = sheets.concat(stepSheets(k, m)); });
     var lists = (m.d.lists || []).filter(function (l) { return pp.mode === 'pba' ? isPba(l.code) : pp.mode === 'other' ? !isPba(l.code) : true; });
     sheets.push({ name: 'Demand lists', rows: [['Work', 'Work code', 'Workers', 'Demand OK', 'Demand failed', 'Allocation OK', 'Allocation failed', 'Now', 'Last update']].concat(lists.map(function (l) {
       return [l.name || '', l.code || '', l.n || 0, l.d_ok || 0, l.d_err || 0, l.a_ok || 0, l.a_err || 0, listStage(l, m).textContent, l.r_at || l.at ? new Date(l.r_at || l.at).toLocaleString('en-GB') : ''];
@@ -332,18 +365,72 @@
     }
     if (key === 'send') {
       if (!m.send.items.length) { box.appendChild(el('div', m.send.at ? 'No wage list is waiting to be sent.' : 'Open Send Wagelist For Payment on the portal with K-Desk once.', 'muted')); return box; }
-      box.appendChild(table(['Wage list', 'FY', 'Work code', 'Amount'], m.send.items.map(function (x) {
-        return [shortWl(x.wl), x.scope || '', x.code ? el('span', shortCode(x.code), 'pp-code') : x.pba ? tag('PBA', 't1') : '—', x.amt != null ? money(x.amt) + (x.amtFrom === 'wlc' ? ' ⚖' : '') : '—'];
+      box.appendChild(table(['Wage list', 'FY', 'Work code', 'Amount', ''], m.send.items.map(function (x) {
+        return [shortWl(x.wl), x.scope || '', x.code ? el('span', shortCode(x.code), 'pp-code') : x.pba ? tag('PBA', 't1') : '—', x.amt != null ? money(x.amt) + (x.amtFrom === 'wlc' ? ' ⚖' : '') : '—',
+                x.hold ? tag('⏸ Hold', 'bad') : ''];
       })));
       if (m.send.items.some(function (x) { return x.amtFrom === 'wlc'; })) box.appendChild(el('div', '⚖ = amount taken from the WL Caste report of that wage list.', 'muted'));
       return box;
     }
+    if (key === 'hold') return holdDetail(box, m);
     if (key === 'sent') {
       if (!m.sent.length) { box.appendChild(el('div', 'Nothing sent by K-Desk in the last 7 days.', 'muted')); return box; }
       box.appendChild(table(['Wage list', 'Work code', 'Amount', 'Sent'], m.sent.map(function (x) {
         return [shortWl(x.wl), x.code ? el('span', shortCode(x.code), 'pp-code') : '—', x.amt != null ? money(x.amt) : '—', fmtAt(x.sent_at)];
       })));
     }
+    return box;
+  }
+
+  /* ---------------------- ⏸ Hold (v245) ---------------------- */
+  var REASON = {
+    none: ['No ABPS in the family', 'bad'], main: ['Beneficiary has no ABPS', 'bad'], plus: ['(+) person has no ABPS', 't1'],
+    check: ['Check: name not matched', 't1'], no_worker: ['Job card not in Gram Setu', 't1']
+  };
+  function holdSet(wl, action, note) {
+    loading('Saving...');
+    return SB.rpc('admin_wl_hold_set', { p_gp_id: pp.gp, p_wl: wl, p_action: action, p_note: note || null }).then(function () {
+      loading(''); status(shortWl(wl) + (action === 'hold' ? ': on Hold. K-Desk will not send it.' : action === 'release' ? ': released. K-Desk can send it.' : ': back to the automatic choice.'), 'ok');
+      return reloadHolds();
+    }, function (e) { loading(''); status(/BAD_INPUT/.test((e && e.message) || '') ? 'Wage list number looks wrong (like 3208005014WL012952).' : errText(e), 'err'); });
+  }
+  function holdDetail(box, m) {
+    var h = m.hold, view = pp.holdView;
+    var seg = el('div', null, 'pp-seg'); seg.style.margin = '0 8px 8px 0';
+    [['held', 'On Hold · ' + h.held.length], ['send', 'On Send page'], ['released', 'Released · ' + h.all.filter(function (x) { return !x.held; }).length], ['all', 'All']].forEach(function (v) {
+      if (v[0] === 'send' && !h.send_at) return;
+      var b = el('button', v[1]); b.type = 'button'; if (view === v[0]) b.className = 'on';
+      b.addEventListener('click', function (e) { e.stopPropagation(); pp.holdView = v[0]; render(); });
+      seg.appendChild(b);
+    });
+    box.appendChild(seg);
+    var add = el('span'); add.style.display = 'inline-flex'; add.style.gap = '6px'; add.style.flexWrap = 'wrap';
+    var inp = el('input'); inp.placeholder = 'WL no. to hold (3208005014WL012952)'; inp.style.width = '260px'; inp.style.padding = '5px 8px';
+    var ab = el('button', '⏸ Hold this WL', 'btn-light btn-small'); ab.type = 'button';
+    ab.addEventListener('click', function (e) {
+      e.stopPropagation(); var wl = String(inp.value || '').trim().toUpperCase(); if (!wl) return;
+      var note = window.prompt('Why hold ' + shortWl(wl) + '? (optional)', 'No ABPS');
+      if (note === null) return; holdSet(wl, 'hold', note);
+    });
+    [inp].forEach(function (x) { x.addEventListener('click', function (e) { e.stopPropagation(); }); });
+    add.appendChild(inp); add.appendChild(ab); box.appendChild(add);
+    var rows = h.all.filter(function (x) { return view === 'all' ? true : view === 'released' ? !x.held : view === 'send' ? x.held && x.in_send : x.held; });
+    var note = el('div', 'K-Desk "Send Wage List for Payment" skips every wage list On Hold. Release one when the worker gets ABPS. Nothing is deleted on the portal.', 'muted');
+    note.style.margin = '6px 0'; box.appendChild(note);
+    if (!rows.length) { box.appendChild(el('div', view === 'held' ? 'No wage list is on Hold.' : 'Nothing here.', 'muted')); return box; }
+    box.appendChild(table(['Wage list', 'Beneficiary', 'Job card', 'Why', 'No ABPS', 'Send page', ''], rows.slice(0, 800).map(function (x) {
+      var why = x.reason ? tag(REASON[x.reason][0], REASON[x.reason][1]) : tag('Held by admin', 'bad');
+      var act = el('span'); act.style.display = 'inline-flex'; act.style.gap = '4px';
+      function btn(t, a, title) { var b = el('button', t, 'btn-light btn-small'); b.type = 'button'; b.title = title; b.style.whiteSpace = 'nowrap'; b.addEventListener('click', function (e) { e.stopPropagation(); holdSet(x.wl, a); }); act.appendChild(b); }
+      if (x.held) btn('▶ Release', 'release', 'K-Desk can send this wage list again');
+      else btn('⏸ Hold', 'hold', 'K-Desk will not send this wage list');
+      if (x.manual && x.reason) btn('↺ Auto', 'auto', 'Forget the admin choice; follow the ABPS data again');
+      var who = el('div');
+      who.appendChild(el('div', x.ben || '—'));
+      if (x.manual) who.appendChild(el('div', (x.manual === 'hold' ? 'Held' : 'Released') + ' by ' + (x.by || 'admin') + ' · ' + fmtAt(x.at) + (x.note ? ' · ' + x.note : ''), 'pp-code'));
+      return [shortWl(x.wl), who, el('span', x.jcn || '—', 'pp-code'), why, x.names || '—', x.in_send == null ? '—' : x.in_send ? 'Yes' : 'No', act];
+    })));
+    if (rows.length > 800) box.appendChild(el('div', 'First 800 of ' + rows.length + '. Excel has all.', 'muted'));
     return box;
   }
 

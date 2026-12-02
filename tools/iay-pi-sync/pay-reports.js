@@ -125,7 +125,7 @@ const panToPrefix = (code) => /^\d{10}$/.test(code) ? `WB-${code.slice(2, 4)}-${
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function makeRunner(o) {
-  // o: { url, key, mtUrl, ftoUrl, delayUrl, gps:[], dist, blk, maxRows, dry, log, dataDir, fetch, gap }
+  // o: { url, key, mtUrl, ftoUrl, delayUrl, gps:[] (names), prefixes:[] (Gram Setu GPs, null = all), dist, blk, maxRows, dry, log, dataDir, fetch, gap }
   const gap = o.gap ?? 3000, log = o.log || console.log;
   let budget = o.maxRows || 6000;
   // read the whole page first, then pause (a body left unread while we wait gets cut by the portal);
@@ -147,9 +147,11 @@ function makeRunner(o) {
     }
     throw new Error(step + ' — ' + last.message);
   }
-  const get = (url, step) => fetchPage(step || 'open ' + url.split('?')[0].split('/').pop(), url);
+  // the portal's compressed (gzip) answers to post-backs arrive broken (Z_DATA_ERROR), so ask for plain pages
+  const PLAIN = { 'Accept-Encoding': 'identity' };
+  const get = (url, step) => fetchPage(step || 'open ' + url.split('?')[0].split('/').pop(), url, { headers: PLAIN });
   const post = (form, fields, referer, step) => fetchPage(step || 'post-back', form.action,
-    { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: referer }, body: new URLSearchParams(fields).toString() });
+    { method: 'POST', headers: { ...PLAIN, 'Content-Type': 'application/x-www-form-urlencoded', Referer: referer, Origin: new URL(form.action).origin }, body: new URLSearchParams(fields).toString() });
   async function worker(method, route, body) {
     const r = await o.fetch(o.url + '/reports/' + route, { method, headers: { 'Content-Type': 'application/json', 'X-Register-Key': o.key }, body: body ? JSON.stringify(body) : undefined });
     const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
@@ -188,7 +190,8 @@ function makeRunner(o) {
     if (form.f[nBlk] !== b.v || !(form.sel[nPan] || []).some((x) => /^\d{10}$/.test(x.v))) await back(nBlk, b.v);
     const pans = (form.sel[nPan] || []).filter((x) => /^\d{10}$/.test(x.v)).map((x) => ({ code: x.v, name: x.t.toUpperCase(), prefix: panToPrefix(x.v) }));
     for (const p of pans) names[p.name] = p.prefix;
-    const want = o.gps && o.gps.length ? pans.filter((p) => o.gps.includes(p.name)) : pans;
+    const want = o.gps && o.gps.length ? pans.filter((p) => o.gps.includes(p.name))
+      : o.prefixes ? pans.filter((p) => o.prefixes.includes(p.prefix)) : pans;
     const btn = form.btn('$Button1');
     const res = [];
     for (const p of want) for (const kind of kinds) {
@@ -212,7 +215,7 @@ function makeRunner(o) {
     log(`  💳 FTO Status block summary: ${gpRows.length} GP${o.dry ? ' (dry run)' : ''}`);
     const res = [];
     for (const g of gpRows) {
-      const prefix = names[g.gp]; if (!prefix || (o.gps && o.gps.length && !o.gps.includes(g.gp))) continue;
+      const prefix = names[g.gp]; if (!prefix || (o.gps && o.gps.length ? !o.gps.includes(g.gp) : o.prefixes && !o.prefixes.includes(prefix))) continue;
       try {
         const list = g.sentUrl ? parseFtoList(await get(new URL(g.sentUrl, o.ftoUrl).href)) : [];
         const s = await sync('fto', 'sent', prefix, FTO_COLS, list);

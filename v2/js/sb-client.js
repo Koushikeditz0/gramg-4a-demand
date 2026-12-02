@@ -298,8 +298,14 @@
     return worker('GET', '/register?prefix=' + encodeURIComponent(prefix)).then(function (r) { return r.json(); });
   }
 
+  // Payment reports (Muster Track / FTO / block summary) the Raspberry Pi keeps in Cloudflare D1, same Worker
+  function payReport(kind, prefix) {
+    if (!workerUrl()) return Promise.reject(ApiError('NO_WORKER', 'PHOTO_WORKER_URL missing'));
+    return worker('GET', '/reports/' + kind + '?prefix=' + encodeURIComponent(prefix)).then(function (r) { return r.json(); });
+  }
+
   var api = {
-    signIn: signIn, signOut: signOut, rpc: rpc, shareReads: shareReads, quickRetry: quickRetry, callFunction: callFunction, storage: storage, photos: photos, register: register,
+    signIn: signIn, signOut: signOut, rpc: rpc, shareReads: shareReads, quickRetry: quickRetry, callFunction: callFunction, storage: storage, photos: photos, register: register, payReport: payReport,
     hasSession: function () { return !!session; },
     userId: function () { return session && session.user_id; },
     onAuthLost: null

@@ -34,6 +34,24 @@
     table.pd th{font-size:11.5px;padding:5px;} table.pd th.ph{background:#7a3b00;border-color:#8a4a10;} table.pd td{white-space:nowrap;} table.pd th.ac{background:#166534;}
     table.pd tr:first-child th:first-child,table.pd td.g{position:sticky;left:0;z-index:1;} table.pd td.g{background:#fff;} table.pd tr.tot td.g{background:#e2e8f0;} table.pd tr:first-child th:first-child{z-index:2;background:#1f4e79;}
     .err{background:#fee2e2;color:#991b1b;border-radius:8px;padding:12px;font-size:14px;}
+    .nm-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;} .nm-h .t{font-size:15px;font-weight:700;color:#1f4e79;} .nm-h .t small{font-weight:400;color:#64748b;font-size:12px;}
+    .nm-ord button{padding:5px 9px;font-size:12px;font-weight:600;} .nm-ord button.on{background:#1f4e79;color:#fff;}
+    .nm-top{display:flex;gap:12px;flex-wrap:wrap;align-items:stretch;margin-bottom:8px;}
+    .nm-big{background:#1f4e79;color:#fff;border-radius:10px;padding:10px 14px;min-width:150px;display:flex;flex-direction:column;justify-content:center;}
+    .nm-big b{font-size:30px;line-height:1.1;} .nm-big span{font-size:12px;opacity:.9;} .nm-big .nm-dl{margin-top:4px;font-size:12px;font-weight:700;opacity:1;}
+    .nm-dl.up{color:#86efac;} .nm-dl.down{color:#fca5a5;} .nm-dl.same{color:#cbd5e1;}
+    .nm-stats{display:flex;gap:8px;flex-wrap:wrap;} .nm-stats div{background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:8px 12px;display:flex;flex-direction:column;justify-content:center;min-width:92px;}
+    .nm-stats b{font-size:20px;} .nm-stats b small{font-size:12px;color:#64748b;font-weight:400;} .nm-stats span{font-size:11.5px;color:#64748b;}
+    .nm-trend,.nm-g8{display:flex;flex-direction:column;justify-content:flex-end;gap:2px;}
+    .nm-bars{display:flex;align-items:flex-end;gap:4px;height:60px;} .nm-bar{display:flex;flex-direction:column;align-items:center;gap:2px;width:18px;}
+    .nm-bar i{display:block;width:14px;background:#cbd5e1;border-radius:3px 3px 0 0;} .nm-bar.on i{background:#1f4e79;} .nm-bar span{font-size:9.5px;color:#64748b;}
+    .nm-note{background:#fef3c7;color:#92400e;border-radius:8px;padding:6px 10px;font-size:12.5px;margin-bottom:8px;}
+    table.nm-t th{font-size:12px;} table.nm-t th.l{text-align:left;} table.nm-t td{vertical-align:middle;}
+    tr.nm-gp{cursor:pointer;} tr.nm-gp:hover td{background:#f8fafc;} tr.nm-gp.zero td{color:#94a3b8;} tr.nm-gp.me td{background:#eff6ff;} tr.nm-gp.open td{background:#f1f5f9;}
+    .nm-car{display:inline-block;width:14px;color:#64748b;} .nm-sm{font-size:10.5px;font-weight:700;} .nm-sm.up{color:#166534;} .nm-sm.down{color:#b91c1c;} .nm-sm.same{color:#94a3b8;}
+    td.sh{min-width:120px;text-align:left;} table.nm-t th:nth-child(3){width:34%;} td.sh .nm-share{display:inline-block;vertical-align:middle;width:70px;height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden;margin-right:6px;} td.sh .nm-share i{display:block;height:100%;background:#2563eb;} td.sh span{font-size:11.5px;color:#475569;}
+    tr.nm-det td{background:#f8fafc;text-align:left;} .nm-detin{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;} .nm-w{flex:1;min-width:260px;}
+    table.nm-wt{width:auto;font-size:12px;} table.nm-wt th{background:#e2e8f0;color:#172033;border:1px solid #e2e8f0;padding:4px 8px;} table.nm-wt td{text-align:left;padding:4px 8px;background:#fff;} table.nm-wt td:last-child{text-align:right;}
   </style>
 </head>
 <body>
@@ -69,6 +87,11 @@
     <div class="muted" id="listNote"></div>
     <div class="table-wrap" style="max-height:65vh"><table id="listTbl" class="list"></table></div>
   </div>
+  <div class="card hidden" id="nmCard">
+    <div class="nm-h"><div class="t">📱 Today on NMMS <small>· whole block</small></div>
+      <div class="row nm-ord"><button data-nm-order="pd" class="on">By PD</button><button data-nm-order="name">A–Z</button></div></div>
+    <div id="nmBody"></div>
+  </div>
   <div class="card" id="pdCard">
     <div style="font-size:15px;font-weight:700;color:#7a3b00;margin-bottom:4px">PBA Mandays Status</div>
     <div class="muted" style="margin-bottom:6px">IAY (State Scheme House). Target 90 days a house · Expected PD = e-MR × 14 · Actual PD = the work's mandays (R6.12) split MR by MR, at most 15 on each filled MR · data as of the Last update above.</div>
@@ -79,6 +102,7 @@
 </div>
 <script src="./js/config.js?v=20261106b"></script>
 <script src="./js/iay-summary.js?v=20261110c"></script>
-<script src="./js/iay-report.js?v=20261112b"></script>
+<script src="./js/iay-nmms.js?v=20261203a"></script>
+<script src="./js/iay-report.js?v=20261203a"></script>
 </body>
 </html>

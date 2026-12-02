@@ -25,6 +25,7 @@
       s.length = 1; j.gps.forEach(function (g) { s.add(new Option(g.gp_name, g.jc_prefix)); });
       s.value = j.gps.some(function (g) { return g.jc_prefix === keep; }) ? keep : '';
       render();
+      nmms();
       return loadPd();
     }).catch(function (e) { fail(e.message === 'Failed to fetch' ? 'No internet connection. Try again.' : e.message); });
   }
@@ -92,14 +93,21 @@
   $('listClose').onclick = function () { $('listCard').classList.add('hidden'); };
   $('listXlsx').onclick = function () { if (list.rows.length) IS.exportList(list.rows, list.title, 'IAY_' + list.title.replace(/[^A-Za-z0-9-]+/g, '_')).catch(function (e) { fail(e.message); }); };
 
-  $('gp').onchange = function () { try { localStorage.setItem(GPK, $('gp').value); } catch (e) {} render(); renderPd(); };
-  $('past').onchange = $('ahead').onchange = $('refresh').onclick = load;
+  $('gp').onchange = function () { try { localStorage.setItem(GPK, $('gp').value); } catch (e) {} render(); renderPd(); nmms(); };
+  // Today on NMMS (whole block, Cloudflare D1 via the Worker; iay-nmms.js) — refreshed with the page
+  function nmms() {
+    if (!window.IayNmms || !data) return;
+    var s = $('gp'), name = s.value ? s.options[s.selectedIndex].text : '';
+    IayNmms.set(data.gps, name);
+  }
+  $('past').onchange = $('ahead').onchange = load;
+  $('refresh').onclick = function () { load(); if (window.IayNmms) IayNmms.load(); };
   $('xlsx').onclick = function () {
     if (!data) return;
     var m = IS.model(data, $('gp').value || null), one = $('gp').value && m.rows[0] ? m.rows[0].name : '';
     IS.exportXlsx(m, null, { titlePrefix: one ? one + ' — ' : '', fileTag: one }).catch(function (e) { fail(e.message); });
   };
-  setInterval(function () { if (!document.hidden) load(); }, 5 * 60 * 1000);
+  setInterval(function () { if (!document.hidden) { load(); if (window.IayNmms) IayNmms.load(); } }, 5 * 60 * 1000);
   setInterval(render, 60 * 1000);   // keep “x min ago” current
   document.addEventListener('visibilitychange', function () { if (!document.hidden && data) load(); });
   load();

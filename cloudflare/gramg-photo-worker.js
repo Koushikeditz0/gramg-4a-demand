@@ -75,6 +75,7 @@ async function reportPrefixes(token) {
      POST /reports/snap   {t:'fto_blk'|'delay', blk:'WB-08-005', day:'YYYY-MM-DD', rows:[[gp_name, n...]]}
    From the Report page (login token; GP must be in report_context):
      GET  /reports/mr?prefix=   GET /reports/fto?prefix=   GET /reports/block?prefix=
+   Today on NMMS: POST /reports/nmms (Pi key) · GET /reports/nmms?blk= (public) — see nmms() below
    --------------------------------------------------------------------- */
 const RP = {
   mr: { table: 'mr_track', kinds: ['pending', 'done'],
@@ -113,6 +114,9 @@ async function reports(req, env, url) {
   const q = (k) => url.searchParams.get(k) || '';
 
   // ---- Pi side ----
+  // ---- Today's NMMS PD of a block (public data from the public NMMS report) ----
+  if (route === 'nmms') return nmms(req, env, url);
+
   if (route === 'keys' || route === 'push' || route === 'snap') {
     if (!env.REGISTER_KEY) return json({ error: 'REGISTER_KEY_NOT_SET' }, 500);
     if (!sameText(req.headers.get('X-Register-Key'), env.REGISTER_KEY)) return json({ error: 'BAD_KEY' }, 403);
@@ -197,6 +201,45 @@ async function reports(req, env, url) {
     return new Response(JSON.stringify(out), { headers: hdr });
   }
   return json({ error: 'NOT_FOUND' }, 404);
+}
+
+/* Today on NMMS (block). Pi: POST /reports/nmms (X-Register-Key) {blk, day, rows:[[gp_name, works, msrs, pd, detail_json|null]]}
+   — the day's rows are replaced. Page (no login, the figures are public on the portal):
+   GET /reports/nmms?blk=WB-08-005 → { day, at, fields, rows (latest day, with detail), days:[[day, gp_name, pd, msrs, works]] (8 days) } */
+const NMMS_SQL = `CREATE TABLE IF NOT EXISTS nmms_block (blk TEXT NOT NULL, day TEXT NOT NULL, gp_name TEXT NOT NULL,
+  works INTEGER, msrs INTEGER, pd REAL, detail TEXT, at TEXT, PRIMARY KEY (blk, day, gp_name)) WITHOUT ROWID`;
+async function nmms(req, env, url) {
+  const db = env.REPORTS;
+  if (req.method === 'POST') {
+    if (!env.REGISTER_KEY) return json({ error: 'REGISTER_KEY_NOT_SET' }, 500);
+    if (!sameText(req.headers.get('X-Register-Key'), env.REGISTER_KEY)) return json({ error: 'BAD_KEY' }, 403);
+    const b = await req.json().catch(() => null);
+    if (!b || !BLK_RE.test(b.blk || '') || !DAY_RE.test(b.day || '')) return json({ error: 'BAD_INPUT' }, 400);
+    const rows = (Array.isArray(b.rows) ? b.rows : []).filter((r) => Array.isArray(r) && r[0]).slice(0, 100);
+    if (!(await writeBudget(env, rows.length * 2 + 2))) return json({ error: 'DAILY_WRITE_CAP' }, 429);
+    await db.prepare(NMMS_SQL).run();
+    const at = new Date().toISOString();
+    const up = db.prepare('INSERT OR REPLACE INTO nmms_block (blk, day, gp_name, works, msrs, pd, detail, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    const stmts = [db.prepare('DELETE FROM nmms_block WHERE blk = ? AND day = ?').bind(b.blk, b.day)];
+    for (const r of rows) stmts.push(up.bind(b.blk, b.day, String(r[0]).slice(0, 80), +r[1] || 0, +r[2] || 0, +r[3] || 0,
+      r[4] == null ? null : String(r[4]).slice(0, 60000), at));
+    stmts.push(stateStmt(env, 'nmms:' + b.blk, rows.length));
+    const w = await runBatch(env, stmts);
+    return json({ ok: true, rows: rows.length, w });
+  }
+  if (req.method !== 'GET') return json({ error: 'NOT_FOUND' }, 404);
+  const blk = url.searchParams.get('blk') || '';
+  if (!BLK_RE.test(blk)) return json({ error: 'BAD_BLOCK' }, 400);
+  const hdr = { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120' };
+  let last;
+  try { last = await db.prepare('SELECT max(day) AS day FROM nmms_block WHERE blk = ?').bind(blk).first(); }
+  catch (e) { return new Response(JSON.stringify({ day: null, rows: [], days: [] }), { headers: hdr }); }   // table not made yet
+  const day = last && last.day;
+  const rows = day ? await db.prepare('SELECT gp_name, works, msrs, pd, detail FROM nmms_block WHERE blk = ? AND day = ? ORDER BY pd DESC').bind(blk, day).raw() : [];
+  const from = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
+  const days = await db.prepare('SELECT day, gp_name, pd, msrs, works FROM nmms_block WHERE blk = ? AND day >= ? ORDER BY day').bind(blk, from).raw();
+  const st = await db.prepare('SELECT at FROM sync_state WHERE key = ?').bind('nmms:' + blk).first();
+  return new Response(JSON.stringify({ blk, day, at: st && st.at, fields: ['gp_name', 'works', 'msrs', 'pd', 'detail'], rows, days }), { headers: hdr });
 }
 
 export default {

@@ -45,6 +45,16 @@ CREATE TABLE IF NOT EXISTS delay_block (
   PRIMARY KEY (blk, day, gp_name)
 ) WITHOUT ROWID;
 
+-- Today's NMMS attendance (public NMMS Daily Attendance), block summary per GP. Same daily snapshot rule.
+-- (The Worker also creates this table by itself the first time, so running this again is optional.)
+CREATE TABLE IF NOT EXISTS nmms_block (
+  blk TEXT NOT NULL, day TEXT NOT NULL, gp_name TEXT NOT NULL,
+  works INTEGER, msrs INTEGER, pd REAL,
+  detail TEXT,                   -- latest day only: JSON [[work_code, mr_no, pd], ...] of that GP
+  at TEXT,
+  PRIMARY KEY (blk, day, gp_name)
+) WITHOUT ROWID;
+
 -- Last update time of each report per GP / block
 CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, at TEXT, total INTEGER) WITHOUT ROWID;
 

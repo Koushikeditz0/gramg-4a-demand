@@ -147,9 +147,11 @@ function makeRunner(o) {
     }
     throw new Error(step + ' — ' + last.message);
   }
-  const get = (url, step) => fetchPage(step || 'open ' + url.split('?')[0].split('/').pop(), url);
+  // the portal's compressed (gzip) answers to post-backs arrive broken (Z_DATA_ERROR), so ask for plain pages
+  const PLAIN = { 'Accept-Encoding': 'identity' };
+  const get = (url, step) => fetchPage(step || 'open ' + url.split('?')[0].split('/').pop(), url, { headers: PLAIN });
   const post = (form, fields, referer, step) => fetchPage(step || 'post-back', form.action,
-    { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: referer }, body: new URLSearchParams(fields).toString() });
+    { method: 'POST', headers: { ...PLAIN, 'Content-Type': 'application/x-www-form-urlencoded', Referer: referer, Origin: new URL(form.action).origin }, body: new URLSearchParams(fields).toString() });
   async function worker(method, route, body) {
     const r = await o.fetch(o.url + '/reports/' + route, { method, headers: { 'Content-Type': 'application/json', 'X-Register-Key': o.key }, body: body ? JSON.stringify(body) : undefined });
     const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}

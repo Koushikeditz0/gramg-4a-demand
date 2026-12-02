@@ -263,8 +263,16 @@ const savePay = () => { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs
 async function payRun(done) {
   const dist = CFG.regDist || reg.dist, blk = CFG.regBlock || reg.blk;
   if (!dist || !blk) throw new Error('District/Block not known yet — wait for one normal run, or set REGISTER_DISTRICT and REGISTER_BLOCK in .env');
-  log(`💳 Payment reports (${done ? 'pending + paid' : 'pending'}) for ${CFG.payGps.length ? CFG.payGps.join(', ') : 'every GP of ' + blk}…`);
-  const run = PAY.makeRunner({ url: CFG.payUrl, key: CFG.payKey, mtUrl: CFG.mtUrl, ftoUrl: CFG.ftoUrl, delayUrl: CFG.delayUrl, gps: CFG.payGps,
+  let prefixes = null;                                   // PAY_GPS empty → only the GPs active in Gram Setu (SQL v249)
+  if (!CFG.payGps.length && CFG.key) {
+    try {
+      const r = await nodeFetch(TRK_URL.replace('iay_sync_gp', 'pay_sync_gps'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: TRK_PUB }, body: JSON.stringify({ p_key: CFG.key }) });
+      if (r.ok) { const j = await r.json(); if (Array.isArray(j) && j.length) prefixes = j; }
+      else log(`  ⚠ Gram Setu GP list not read (HTTP ${r.status}${r.status === 404 ? ', SQL v249 not run yet' : ''}) — taking every GP of the block`);
+    } catch (e) { log('  ⚠ Gram Setu GP list not read (' + e.message + ') — taking every GP of the block'); }
+  }
+  log(`💳 Payment reports (${done ? 'pending + paid' : 'pending'}) for ${CFG.payGps.length ? CFG.payGps.join(', ') : prefixes ? 'Gram Setu GPs ' + prefixes.join(', ') : 'every GP of ' + blk}…`);
+  const run = PAY.makeRunner({ url: CFG.payUrl, key: CFG.payKey, mtUrl: CFG.mtUrl, ftoUrl: CFG.ftoUrl, delayUrl: CFG.delayUrl, gps: CFG.payGps, prefixes,
     dist, blk, maxRows: CFG.payMax, dry: CFG.dry || !CFG.payUrl, log, fetch: global.fetch });
   const out = await run({ done });
   if (CFG.dry || !CFG.payUrl) { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(path.join(CFG.dataDir, 'pay-dry.json'), JSON.stringify(out, null, 1)); log('  (dry run) result → data/pay-dry.json'); }

@@ -125,7 +125,7 @@ Data যায় Worker `gramg-photo` → Cloudflare D1 database `gs_reports`�
 | `PAY_EVERY_MIN` | দিনের run কত মিনিট পরপর (default 120, কমপক্ষে 60; আসলে `INTERVAL_MIN`-এর পরের run-এ চলে) |
 | `PAY_HOURS` | দিনের run কোন ঘণ্টায় (default `9-21`) |
 | `PAY_NIGHT_AT` | রাতের run (pending + paid), default `02:00` |
-| `PAY_GPS` | খালি = block-এর সব GP; নির্দিষ্ট চাইলে `PETLA,MATALHAT` |
+| `PAY_GPS` | খালি = শুধু Gram Setu-তে active GP-গুলো (SQL v249, `SYNC_KEY` দিয়ে পড়ে; নতুন GP যোগ করলে নিজে থেকে ধরে); v249 না চললে block-এর সব GP। নির্দিষ্ট চাইলে `PETLA,MATALHAT` |
 | `PAY_MAX_ROWS` | এক run-এ সর্বোচ্চ কত বদলানো row (default 6000) |
 | `MT_URL`, `FTO_URL`, `DELAY_URL` | Report-এর link। খালি রাখলে DINHATA-I 2026-27-এর link। **প্রতি এপ্রিলে** নতুন FY-র link বসাতে হবে (portal-এ report খুলে address bar থেকে copy) |
 

@@ -130,11 +130,33 @@ function makeRunner(o) {
   let budget = o.maxRows || 6000;
   // read the whole page first, then pause (a body left unread while we wait gets cut by the portal);
   // a dropped connection is tried again up to 3 times. `step` names the step in the log.
+  // the portal keeps the chosen State/District in the ASP.NET session: keep its cookies (also those set on a
+  // redirect, e.g. payload= link → Digest link), else every post-back starts a new empty session (0 districts)
+  const jar = new Map();
+  const keepCookies = (r) => {
+    const list = r.headers && typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [];
+    for (const c of list) { const m = c.match(/^\s*([^=;\s]+)=([^;]*)/); if (m) jar.set(m[1], m[2]); }
+  };
+  async function send(url, opts) {
+    let method = opts.method || 'GET', body = opts.body;
+    for (let hop = 0; hop < 6; hop++) {
+      const headers = { ...(opts.headers || {}) };
+      if (jar.size) headers.Cookie = [...jar].map(([k, v]) => k + '=' + v).join('; ');
+      const r = await o.fetch(url, { ...opts, method, body, headers, redirect: 'manual' });
+      keepCookies(r);
+      const to = r.status >= 300 && r.status < 400 && r.headers.get('location');
+      if (!to) return r;
+      try { await r.text(); } catch (e) {}
+      url = new URL(to, url).href;
+      if (r.status !== 307 && r.status !== 308) { method = 'GET'; body = undefined; }
+    }
+    throw new Error('too many redirects');
+  }
   async function fetchPage(step, url, opts) {
     let last;
     for (let i = 1; i <= 3; i++) {
       try {
-        const r = await o.fetch(url, opts);
+        const r = await send(url, opts);
         if (!r.ok) throw new Error('HTTP ' + r.status);
         const t = await r.text();
         await sleep(gap); return t;

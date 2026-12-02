@@ -273,9 +273,11 @@ async function payRun(done) {
   }
   log(`💳 Payment reports (${done ? 'pending + paid' : 'pending'}) for ${CFG.payGps.length ? CFG.payGps.join(', ') : prefixes ? 'Gram Setu GPs ' + prefixes.join(', ') : 'every GP of ' + blk}…`);
   const run = PAY.makeRunner({ url: CFG.payUrl, key: CFG.payKey, mtUrl: CFG.mtUrl, ftoUrl: CFG.ftoUrl, delayUrl: CFG.delayUrl, gps: CFG.payGps, prefixes,
-    dist, blk, maxRows: CFG.payMax, dry: CFG.dry || !CFG.payUrl, log, fetch: global.fetch, dataDir: CFG.dataDir });
+    dist, blk, maxRows: CFG.payMax, dry: CFG.dry || !CFG.payUrl, log, fetch: global.fetch, dataDir: CFG.dataDir,
+    names: pay.names || null, blkCode: env('PAY_BLOCK_CODE') });
   const out = await run({ done });
   if (CFG.dry || !CFG.payUrl) { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(path.join(CFG.dataDir, 'pay-dry.json'), JSON.stringify(out, null, 1)); log('  (dry run) result → data/pay-dry.json'); }
+  if (out.names && Object.keys(out.names).length) pay.names = out.names;      // GP name → code, kept for runs where Muster Track fails
   pay.last = { at: out.at, done, errors: out.errors, mr: out.mr.length, fto: out.fto.length }; savePay();
   log(`💳 Payment reports done${out.errors.length ? ' — ' + out.errors.length + ' problem(s)' : ''}.`);
 }

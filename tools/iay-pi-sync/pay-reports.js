@@ -218,16 +218,24 @@ function makeRunner(o) {
     return res;
   }
 
-  async function ftoReports(names, blkCode, day) {
-    const html = await get(o.ftoUrl);
+  // block code / GP code from the codes the portal puts in a page's own form address (block_code=3208005, panchayat_code=3208005014)
+  const codeIn = (html, k) => ((html.match(/<form\b[^>]*\saction\s*=\s*"([^"]*)"/i) || [])[1] || '').match(new RegExp(k + '=(\\d+)')) || [];
+  async function ftoReports(names, blkCode, day, html) {
+    html = html || await get(o.ftoUrl);
     const gpRows = parseFtoBlock(html);
     if (!o.dry) await worker('POST', 'snap', { t: 'fto_blk', blk: blkCode, day, rows: gpRows.map((g) => [g.gp, ...g.nums]) });
     log(`  💳 FTO Status block summary: ${gpRows.length} GP${o.dry ? ' (dry run)' : ''}`);
     const res = [];
     for (const g of gpRows) {
-      const prefix = names[g.gp]; if (!prefix || (o.gps && o.gps.length ? !o.gps.includes(g.gp) : o.prefixes && !o.prefixes.includes(prefix))) continue;
+      if (o.gps && o.gps.length && !o.gps.includes(g.gp)) continue;
+      let prefix = names[g.gp], page = null;
       try {
-        const list = g.sentUrl ? parseFtoList(await get(new URL(g.sentUrl, o.ftoUrl).href)) : [];
+        if (!prefix && g.sentUrl) {                      // GP code not known yet (Muster Track never worked): read it from the GP page
+          page = await get(new URL(g.sentUrl, o.ftoUrl).href);
+          prefix = panToPrefix(codeIn(page, 'panchayat_code')[1] || ''); if (prefix) names[g.gp] = prefix;
+        }
+        if (!prefix || (o.prefixes && !o.prefixes.includes(prefix))) continue;
+        const list = g.sentUrl ? parseFtoList(page || await get(new URL(g.sentUrl, o.ftoUrl).href)) : [];
         const s = await sync('fto', 'sent', prefix, FTO_COLS, list);
         log(`  💳 ${g.gp}: FTO sent to bank ${s.total} → ${s.dry ? 'dry run' : `${s.up} changed`}`);
         res.push({ gp: g.gp, ...s });
@@ -248,9 +256,16 @@ function makeRunner(o) {
     const names = {}, out = { at: new Date().toISOString(), mr: [], fto: [], errors: [] };
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
     try { out.mr = await musterTrack(done ? ['pending', 'done'] : ['pending'], names); } catch (e) { out.errors.push('Muster Track: ' + e.message); log('  ❌ Muster Track: ' + e.message); }
-    const blkCode = (Object.values(names)[0] || '').slice(0, 9);
-    if (!blkCode) { out.errors.push('block not known (Muster Track failed)'); return out; }
-    if (o.ftoUrl) { try { out.fto = await ftoReports(names, blkCode, day); } catch (e) { out.errors.push('FTO: ' + e.message); log('  ❌ FTO: ' + e.message); } }
+    // FTO and Delay do not depend on Muster Track: GP names → codes from the last good run, block code from the GP codes
+    if (!Object.keys(names).length && o.names) Object.assign(names, o.names);
+    out.names = names;
+    let blkCode = (Object.values(names)[0] || '').slice(0, 9) || o.blkCode || '', ftoHtml = null;
+    if (!blkCode && o.ftoUrl) {
+      try { ftoHtml = await get(o.ftoUrl); const c = codeIn(ftoHtml, 'block_code')[1] || ''; if (/^\d{7}$/.test(c)) blkCode = `WB-${c.slice(2, 4)}-${c.slice(4, 7)}`; }
+      catch (e) { out.errors.push('FTO: ' + e.message); log('  ❌ FTO: ' + e.message); }
+    }
+    if (!blkCode) { out.errors.push('block code not known (set PAY_BLOCK_CODE like WB-08-005)'); return out; }
+    if (o.ftoUrl) { try { out.fto = await ftoReports(names, blkCode, day, ftoHtml); } catch (e) { out.errors.push('FTO: ' + e.message); log('  ❌ FTO: ' + e.message); } }
     if (o.delayUrl) { try { out.delay = await delay(blkCode, day); } catch (e) { out.errors.push('Delay: ' + e.message); log('  ❌ Delay: ' + e.message); } }
     return out;
   };

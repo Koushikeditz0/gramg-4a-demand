@@ -273,7 +273,7 @@ async function payRun(done) {
   }
   log(`💳 Payment reports (${done ? 'pending + paid' : 'pending'}) for ${CFG.payGps.length ? CFG.payGps.join(', ') : prefixes ? 'Gram Setu GPs ' + prefixes.join(', ') : 'every GP of ' + blk}…`);
   const run = PAY.makeRunner({ url: CFG.payUrl, key: CFG.payKey, mtUrl: CFG.mtUrl, ftoUrl: CFG.ftoUrl, delayUrl: CFG.delayUrl, gps: CFG.payGps, prefixes,
-    dist, blk, maxRows: CFG.payMax, dry: CFG.dry || !CFG.payUrl, log, fetch: global.fetch });
+    dist, blk, maxRows: CFG.payMax, dry: CFG.dry || !CFG.payUrl, log, fetch: global.fetch, dataDir: CFG.dataDir });
   const out = await run({ done });
   if (CFG.dry || !CFG.payUrl) { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(path.join(CFG.dataDir, 'pay-dry.json'), JSON.stringify(out, null, 1)); log('  (dry run) result → data/pay-dry.json'); }
   pay.last = { at: out.at, done, errors: out.errors, mr: out.mr.length, fto: out.fto.length }; savePay();

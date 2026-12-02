@@ -183,10 +183,20 @@ function makeRunner(o) {
     if (!nDist || !nBlk || !nPan) throw new Error('Muster Track form not found (portal page changed?)');
     const pick = (name, text) => (form.sel[name] || []).find((x) => x.t.toUpperCase() === String(text).toUpperCase());
     const back = async (name, value) => { html = await post(form, { ...form.f, [name]: value, __EVENTTARGET: name, __EVENTARGUMENT: '' }, o.mtUrl, 'pick ' + name.split('$').pop()); form = formOf(html, o.mtUrl); };
-    if (!pick(nDist, o.dist) && nState) await back(nState, form.f[nState]);
-    const d = pick(nDist, o.dist); if (!d) throw new Error('District ' + o.dist + ' not in Muster Track list');
+    const keep = (why) => {                                // save the page the portal gave, to see what went wrong
+      if (!o.dataDir) return why;
+      try { require('fs').writeFileSync(require('path').join(o.dataDir, 'muster-track-debug.html'), html); return why + ' (page saved: data/muster-track-debug.html)'; } catch (e) { return why; }
+    };
+    if (!pick(nDist, o.dist) && nState) {                 // state is not chosen yet: choose West Bengal (state_code in the link, else 32)
+      const code = (o.mtUrl.match(/state_code=(\d+)/) || [])[1] || '32';
+      const st = (form.sel[nState] || []).find((x) => x.v === code || /WEST BENGAL/i.test(x.t));
+      if (!st) throw new Error(keep('State ' + code + ' not in Muster Track list'));
+      await back(nState, st.v);
+    }
+    const d = pick(nDist, o.dist);
+    if (!d) throw new Error(keep('District ' + o.dist + ' not in Muster Track list (' + (form.sel[nDist] || []).length + ' districts seen)'));
     if (form.f[nDist] !== d.v || !pick(nBlk, o.blk)) await back(nDist, d.v);
-    const b = pick(nBlk, o.blk); if (!b) throw new Error('Block ' + o.blk + ' not in Muster Track list');
+    const b = pick(nBlk, o.blk); if (!b) throw new Error(keep('Block ' + o.blk + ' not in Muster Track list'));
     if (form.f[nBlk] !== b.v || !(form.sel[nPan] || []).some((x) => /^\d{10}$/.test(x.v))) await back(nBlk, b.v);
     const pans = (form.sel[nPan] || []).filter((x) => /^\d{10}$/.test(x.v)).map((x) => ({ code: x.v, name: x.t.toUpperCase(), prefix: panToPrefix(x.v) }));
     for (const p of pans) names[p.name] = p.prefix;

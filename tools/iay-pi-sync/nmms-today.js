@@ -176,7 +176,7 @@ function makeNmms(o) {
       try { res.push(await oneDay(d, false)); } catch (e) { log(`  ⚠ NMMS ${dmyToIso(d)}: ${e.message}`); }
     }
     for (const r of res) {
-      if (!o.dry && o.blkCode) await worker({ blk: o.blkCode, day: r.day, rows: r.rows.map((x) => [x.name, x.works, x.msrs, x.pd, x.detail ? JSON.stringify(x.detail) : null]) });
+      if (!o.dry && o.blkCode) await worker({ blk: o.blkCode, name: String(o.blk).toUpperCase(), day: r.day, rows: r.rows.map((x) => [x.name, x.works, x.msrs, x.pd, x.detail ? JSON.stringify(x.detail) : null]) });
       log(`  📱 NMMS ${r.day}${r.latest && latest !== t ? ' (today not offered yet — latest day)' : ''}: ${r.rows.length} GP, ${r.rows.reduce((s, x) => s + x.pd, 0)} PD${o.dry || !o.blkCode ? ' (dry run)' : ''}`);
     }
     return { latest: dmyToIso(latest), today: latest === t, days: res, stored: res.filter((r) => !r.latest).map((r) => r.day) };

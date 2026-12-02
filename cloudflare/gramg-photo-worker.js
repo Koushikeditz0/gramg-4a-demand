@@ -203,7 +203,7 @@ async function reports(req, env, url) {
   return json({ error: 'NOT_FOUND' }, 404);
 }
 
-/* Today on NMMS (block). Pi: POST /reports/nmms (X-Register-Key) {blk, day, rows:[[gp_name, works, msrs, pd, detail_json|null]]}
+/* Today on NMMS (block). Pi: POST /reports/nmms (X-Register-Key) {blk, name, day, rows:[[gp_name, works, msrs, pd, detail_json|null]]}
    — the day's rows are replaced. Page (no login, the figures are public on the portal):
    GET /reports/nmms?blk=WB-08-005 → { day, at, fields, rows (latest day, with detail), days:[[day, gp_name, pd, msrs, works]] (8 days) } */
 const NMMS_SQL = `CREATE TABLE IF NOT EXISTS nmms_block (blk TEXT NOT NULL, day TEXT NOT NULL, gp_name TEXT NOT NULL,
@@ -224,6 +224,8 @@ async function nmms(req, env, url) {
     for (const r of rows) stmts.push(up.bind(b.blk, b.day, String(r[0]).slice(0, 80), +r[1] || 0, +r[2] || 0, +r[3] || 0,
       r[4] == null ? null : String(r[4]).slice(0, 60000), at));
     stmts.push(stateStmt(env, 'nmms:' + b.blk, rows.length));
+    if (b.name) { await db.prepare('CREATE TABLE IF NOT EXISTS nmms_meta (blk TEXT PRIMARY KEY, name TEXT) WITHOUT ROWID').run();
+      stmts.push(db.prepare('INSERT OR REPLACE INTO nmms_meta (blk, name) VALUES (?, ?)').bind(b.blk, String(b.name).slice(0, 60))); }
     const w = await runBatch(env, stmts);
     return json({ ok: true, rows: rows.length, w });
   }
@@ -239,7 +241,8 @@ async function nmms(req, env, url) {
   const from = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
   const days = await db.prepare('SELECT day, gp_name, pd, msrs, works FROM nmms_block WHERE blk = ? AND day >= ? ORDER BY day').bind(blk, from).raw();
   const st = await db.prepare('SELECT at FROM sync_state WHERE key = ?').bind('nmms:' + blk).first();
-  return new Response(JSON.stringify({ blk, day, at: st && st.at, fields: ['gp_name', 'works', 'msrs', 'pd', 'detail'], rows, days }), { headers: hdr });
+  let name = null; try { const n = await db.prepare('SELECT name FROM nmms_meta WHERE blk = ?').bind(blk).first(); name = n && n.name; } catch (e) {}
+  return new Response(JSON.stringify({ blk, block: name, day, at: st && st.at, fields: ['gp_name', 'works', 'msrs', 'pd', 'detail'], rows, days }), { headers: hdr });
 }
 
 export default {

@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS nmms_block (
   PRIMARY KEY (blk, day, gp_name)
 ) WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS nmms_meta (blk TEXT PRIMARY KEY, name TEXT) WITHOUT ROWID;   -- block name for the card
+
 -- Last update time of each report per GP / block
 CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, at TEXT, total INTEGER) WITHOUT ROWID;
 

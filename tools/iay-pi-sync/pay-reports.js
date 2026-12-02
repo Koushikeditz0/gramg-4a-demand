@@ -128,15 +128,28 @@ function makeRunner(o) {
   // o: { url, key, mtUrl, ftoUrl, delayUrl, gps:[], dist, blk, maxRows, dry, log, dataDir, fetch, gap }
   const gap = o.gap ?? 3000, log = o.log || console.log;
   let budget = o.maxRows || 6000;
-  async function get(url) {
-    const r = await o.fetch(url); if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + url.split('?')[0]);
-    await sleep(gap); return r.text();
+  // read the whole page first, then pause (a body left unread while we wait gets cut by the portal);
+  // a dropped connection is tried again up to 3 times. `step` names the step in the log.
+  async function fetchPage(step, url, opts) {
+    let last;
+    for (let i = 1; i <= 3; i++) {
+      try {
+        const r = await o.fetch(url, opts);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const t = await r.text();
+        await sleep(gap); return t;
+      } catch (e) {
+        last = e; const why = (e.cause && (e.cause.code || e.cause.message)) || '';
+        log(`    … ${step}: ${e.message}${why ? ' (' + why + ')' : ''}${i < 3 ? ', trying again' : ''}`);
+        if (/^HTTP 4/.test(e.message)) break;
+        await sleep(Math.max(gap, 5000) * i);
+      }
+    }
+    throw new Error(step + ' — ' + last.message);
   }
-  async function post(form, fields, referer) {
-    const r = await o.fetch(form.action, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: referer }, body: new URLSearchParams(fields).toString() });
-    if (!r.ok) throw new Error('HTTP ' + r.status + ' (post-back)');
-    await sleep(gap); return r.text();
-  }
+  const get = (url, step) => fetchPage(step || 'open ' + url.split('?')[0].split('/').pop(), url);
+  const post = (form, fields, referer, step) => fetchPage(step || 'post-back', form.action,
+    { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: referer }, body: new URLSearchParams(fields).toString() });
   async function worker(method, route, body) {
     const r = await o.fetch(o.url + '/reports/' + route, { method, headers: { 'Content-Type': 'application/json', 'X-Register-Key': o.key }, body: body ? JSON.stringify(body) : undefined });
     const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) {}
@@ -163,11 +176,11 @@ function makeRunner(o) {
   }
 
   async function musterTrack(kinds, names) {
-    let html = await get(o.mtUrl), form = formOf(html, o.mtUrl);
+    let html = await get(o.mtUrl, 'open Muster Track'), form = formOf(html, o.mtUrl);
     const nState = fieldName(form, 'ddl_state'), nDist = fieldName(form, 'ddl_dist'), nBlk = fieldName(form, 'ddl_blk'), nPan = fieldName(form, 'ddl_pan'), nPay = 'ctl00$ContentPlaceHolder1$Rbtn_pay';
     if (!nDist || !nBlk || !nPan) throw new Error('Muster Track form not found (portal page changed?)');
     const pick = (name, text) => (form.sel[name] || []).find((x) => x.t.toUpperCase() === String(text).toUpperCase());
-    const back = async (name, value) => { html = await post(form, { ...form.f, [name]: value, __EVENTTARGET: name, __EVENTARGUMENT: '' }, o.mtUrl); form = formOf(html, o.mtUrl); };
+    const back = async (name, value) => { html = await post(form, { ...form.f, [name]: value, __EVENTTARGET: name, __EVENTARGUMENT: '' }, o.mtUrl, 'pick ' + name.split('$').pop()); form = formOf(html, o.mtUrl); };
     if (!pick(nDist, o.dist) && nState) await back(nState, form.f[nState]);
     const d = pick(nDist, o.dist); if (!d) throw new Error('District ' + o.dist + ' not in Muster Track list');
     if (form.f[nDist] !== d.v || !pick(nBlk, o.blk)) await back(nDist, d.v);
@@ -182,7 +195,7 @@ function makeRunner(o) {
       try {
         const fields = { ...form.f, [nPan]: p.code, [nPay]: kind === 'done' ? '0' : '1', __EVENTTARGET: '', __EVENTARGUMENT: '' };
         if (btn) fields[btn.name] = btn.value || 'submit';
-        html = await post(form, fields, o.mtUrl); form = formOf(html, o.mtUrl);
+        html = await post(form, fields, o.mtUrl, `${p.name} ${kind}`); form = formOf(html, o.mtUrl);
         const list = parseMusterTrack(html, kind);
         const s = await sync('mr', kind, p.prefix, MR_COLS, list);
         log(`  💳 ${p.name}: Muster Track ${kind} ${s.total} rows → ${s.dry ? 'dry run' : `${s.up} changed, ${s.del} removed${s.left ? `, ${s.left} next run` : ''}`}`);

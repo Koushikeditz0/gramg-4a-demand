@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends tzdata ca-certi
 WORKDIR /app
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund && npm cache clean --force
-COPY vbr-core.js iay-sync.js ./
+COPY vbr-core.js iay-sync.js pay-reports.js ./
 USER node
 VOLUME ["/data"]
 CMD ["node", "iay-sync.js"]

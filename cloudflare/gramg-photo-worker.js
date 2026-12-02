@@ -28,7 +28,7 @@ const REG_MAX = 8 * 1024 * 1024;
 const CORS = {
   'Access-Control-Allow-Origin': '*',          // login token, not cookies: any origin is safe
   'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Register-Key',
   'Access-Control-Max-Age': '86400'
 };
 function json(obj, status) {
@@ -66,10 +66,148 @@ async function reportPrefixes(token) {
   return ((ctx && ctx.gps) || []).map((g) => g.jc_prefix).filter(Boolean);
 }
 
+/* ---------------------------------------------------------------------
+   Payment reports in Cloudflare D1 (binding REPORTS = database gs_reports,
+   tables in cloudflare/d1-reports-schema.sql). Nothing goes to Supabase.
+   From the Pi (header X-Register-Key, same secret as Work Register):
+     GET  /reports/keys?t=mr|fto&kind=pending|done|sent&prefix=WB-..   → {keys:[[k,h],...]}
+     POST /reports/push   {t, kind, prefix, rows:[[k,h,...]], del:[k], total}   (max 300 rows+keys)
+     POST /reports/snap   {t:'fto_blk'|'delay', blk:'WB-08-005', day:'YYYY-MM-DD', rows:[[gp_name, n...]]}
+   From the Report page (login token; GP must be in report_context):
+     GET  /reports/mr?prefix=   GET /reports/fto?prefix=   GET /reports/block?prefix=
+   --------------------------------------------------------------------- */
+const RP = {
+  mr: { table: 'mr_track', kinds: ['pending', 'done'],
+    cols: ['work_code', 'mr_no', 'staff', 'rec', 'closure', 'fill', 'wl_date', 'wl_no', 'fto_no', 'fto_date', 'sign1', 'sign2', 'stage', 'stage_days'] },
+  fto: { table: 'fto_list', kinds: ['sent'],
+    cols: ['fto_date', 'head', 'txn', 'amt', 'txn_ok', 'amt_ok', 'txn_rej', 'amt_rej', 'amt_net', 'invalid'] }
+};
+const BLK = {
+  fto_blk: { table: 'fto_block', cols: ['total', 's1_done', 's1_pend', 's2_done', 's2_pend', 'sent_fto', 'sent_txn', 'done_fto', 'done_txn',
+    'part_fto', 'part_txn_ok', 'part_txn_pend', 'pend_fto', 'pend_txn', 'r_ok', 'r_invalid', 'r_rej', 'r_total'] },
+  delay: { table: 'delay_block', cols: ['att_t1', 'mb_t4', 'wl_t5', 'sig1_t6', 'sig2_t7'] }
+};
+const BLK_RE = /^WB-\d{2}-\d{3}$/;
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const cell = (v) => v == null || v === '' ? null : typeof v === 'number' ? (isFinite(v) ? v : null) : String(v).slice(0, 300);
+const utcDay = () => new Date().toISOString().slice(0, 10);
+
+async function writeBudget(env, n) {          // stop before the D1 free limit (100,000 rows written per UTC day)
+  const u = await env.REPORTS.prepare('SELECT w FROM usage_day WHERE day = ?').bind(utcDay()).first();
+  return ((u && u.w) || 0) + n <= (+env.D1_WRITE_CAP || 80000);
+}
+async function runBatch(env, stmts) {
+  if (!stmts.length) return 0;
+  let w = 0;
+  for (const x of await env.REPORTS.batch(stmts)) w += (x.meta && x.meta.rows_written) || 0;
+  await env.REPORTS.prepare('INSERT INTO usage_day (day, w) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET w = w + excluded.w').bind(utcDay(), w).run();
+  return w;
+}
+const stateStmt = (env, key, total) => env.REPORTS.prepare(
+  'INSERT INTO sync_state (key, at, total) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET at = excluded.at, total = excluded.total'
+).bind(key, new Date().toISOString(), total == null ? null : +total || 0);
+
+async function reports(req, env, url) {
+  if (!env.REPORTS) return json({ error: 'NO_D1' }, 503);
+  const route = url.pathname.slice('/reports/'.length);
+  const q = (k) => url.searchParams.get(k) || '';
+
+  // ---- Pi side ----
+  if (route === 'keys' || route === 'push' || route === 'snap') {
+    if (!env.REGISTER_KEY) return json({ error: 'REGISTER_KEY_NOT_SET' }, 500);
+    if (!sameText(req.headers.get('X-Register-Key'), env.REGISTER_KEY)) return json({ error: 'BAD_KEY' }, 403);
+
+    if (route === 'keys' && req.method === 'GET') {
+      const d = RP[q('t')];
+      if (!d || !d.kinds.includes(q('kind')) || !PREFIX_RE.test(q('prefix'))) return json({ error: 'BAD_INPUT' }, 400);
+      const r = await env.REPORTS.prepare(`SELECT k, h FROM ${d.table} WHERE prefix = ? AND kind = ?`).bind(q('prefix'), q('kind')).raw();
+      return json({ keys: r });
+    }
+    if (req.method !== 'POST') return json({ error: 'NOT_FOUND' }, 404);
+    const b = await req.json().catch(() => null);
+    if (!b) return json({ error: 'BAD_JSON' }, 400);
+
+    if (route === 'push') {
+      const d = RP[b.t];
+      if (!d || !d.kinds.includes(b.kind) || !PREFIX_RE.test(b.prefix || '')) return json({ error: 'BAD_INPUT' }, 400);
+      const rows = Array.isArray(b.rows) ? b.rows : [], del = Array.isArray(b.del) ? b.del : [];
+      if (rows.length + del.length > 300) return json({ error: 'TOO_MANY' }, 413);
+      if (!(await writeBudget(env, rows.length + del.length + 1))) return json({ error: 'DAILY_WRITE_CAP' }, 429);
+      const cols = ['prefix', 'kind', 'k', 'h', ...d.cols, 'at'];
+      const up = env.REPORTS.prepare(`INSERT INTO ${d.table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
+        ON CONFLICT(prefix, kind, k) DO UPDATE SET ${cols.slice(3).map((c) => c + ' = excluded.' + c).join(', ')}`);
+      const rm = env.REPORTS.prepare(`DELETE FROM ${d.table} WHERE prefix = ? AND kind = ? AND k = ?`);
+      const at = new Date().toISOString(), stmts = [];
+      for (const r of rows) if (Array.isArray(r) && r.length === d.cols.length + 2 && r[0]) stmts.push(up.bind(b.prefix, b.kind, ...r.map(cell), at));
+      for (const k of del) if (k) stmts.push(rm.bind(b.prefix, b.kind, String(k).slice(0, 300)));
+      if (b.total != null) stmts.push(stateStmt(env, `${b.t}:${b.kind}:${b.prefix}`, b.total));
+      const w = await runBatch(env, stmts);
+      return json({ ok: true, up: rows.length, del: del.length, w });
+    }
+    if (route === 'snap') {
+      const d = BLK[b.t];
+      if (!d || !BLK_RE.test(b.blk || '') || !DAY_RE.test(b.day || '')) return json({ error: 'BAD_INPUT' }, 400);
+      const rows = (Array.isArray(b.rows) ? b.rows : []).filter((r) => Array.isArray(r) && r.length === d.cols.length + 1 && r[0]).slice(0, 100);
+      if (!(await writeBudget(env, rows.length + 1))) return json({ error: 'DAILY_WRITE_CAP' }, 429);
+      const cols = ['blk', 'day', 'gp_name', ...d.cols, 'at'];
+      const up = env.REPORTS.prepare(`INSERT INTO ${d.table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
+        ON CONFLICT(blk, day, gp_name) DO UPDATE SET ${cols.slice(3).map((c) => c + ' = excluded.' + c).join(', ')}`);
+      const at = new Date().toISOString();
+      const stmts = rows.map((r) => up.bind(b.blk, b.day, String(r[0]).slice(0, 80), ...r.slice(1).map((v) => +v || 0), at));
+      stmts.push(stateStmt(env, `${b.t}:${b.blk}`, rows.length));
+      const w = await runBatch(env, stmts);
+      return json({ ok: true, rows: rows.length, w });
+    }
+    return json({ error: 'NOT_FOUND' }, 404);
+  }
+
+  // ---- Report page side (login token) ----
+  if (req.method !== 'GET') return json({ error: 'NOT_FOUND' }, 404);
+  const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!token) return json({ error: 'NOT_LOGGED_IN' }, 401);
+  const prefix = q('prefix');
+  if (!PREFIX_RE.test(prefix)) return json({ error: 'BAD_PREFIX' }, 400);
+  const ok = await reportPrefixes(token);
+  if (ok === 'login') return json({ error: 'JWT expired' }, 401);
+  if (!ok.includes(prefix)) return json({ error: 'NOT_AUTHORIZED' }, 403);
+  const db = env.REPORTS, hdr = { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'private, max-age=60' };
+  const states = async (keys) => {
+    const r = await db.prepare(`SELECT key, at, total FROM sync_state WHERE key IN (${keys.map(() => '?').join(', ')})`).bind(...keys).all();
+    const o = {}; for (const x of r.results || []) o[x.key.split(':').slice(0, -1).join(':')] = { at: x.at, total: x.total }; return o;
+  };
+
+  if (route === 'mr' || route === 'fto') {
+    const d = RP[route];
+    const rows = await db.prepare(`SELECT kind, k, ${d.cols.join(', ')} FROM ${d.table} WHERE prefix = ?`).bind(prefix).raw();
+    const st = await states(d.kinds.map((k) => `${route}:${k}:${prefix}`));
+    return new Response(JSON.stringify({ fields: ['kind', 'k', ...d.cols], rows, at: st }), { headers: hdr });
+  }
+  if (route === 'block') {
+    const blk = prefix.slice(0, 9), out = { blk };
+    for (const t of ['fto_blk', 'delay']) {
+      const d = BLK[t];
+      const last = await db.prepare(`SELECT max(day) AS day FROM ${d.table} WHERE blk = ?`).bind(blk).first();
+      const day = last && last.day;
+      const rows = day ? await db.prepare(`SELECT gp_name, ${d.cols.join(', ')} FROM ${d.table} WHERE blk = ? AND day = ? ORDER BY gp_name`).bind(blk, day).raw() : [];
+      const from = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+      const trend = await db.prepare(`SELECT day, ${d.cols.map((c) => 'sum(' + c + ')').join(', ')} FROM ${d.table} WHERE blk = ? AND day >= ? GROUP BY day ORDER BY day`).bind(blk, from).raw();
+      out[t] = { day, fields: ['gp_name', ...d.cols], rows, trend };
+    }
+    out.at = await states(['fto_blk:' + blk, 'delay:' + blk]);
+    return new Response(JSON.stringify(out), { headers: hdr });
+  }
+  return json({ error: 'NOT_FOUND' }, 404);
+}
+
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const url = new URL(req.url);
+
+    if (url.pathname.startsWith('/reports/')) {
+      try { return await reports(req, env, url); }
+      catch (e) { return json({ error: 'WORKER_ERROR', message: String(e && e.message || e) }, 500); }
+    }
 
     if (url.pathname === '/register' && req.method === 'PUT') {
       try {

@@ -117,7 +117,7 @@
     status('');
     S.page = p;
     [].forEach.call(document.querySelectorAll('#nav button'), function (b) { b.classList.toggle('on', b.dataset.p === p); });
-    ['home', 'pipe', 'works', 'reg', 'caste', 'ekyc', 'notes'].forEach(function (x) { $('p-' + x).classList.toggle('hidden', x !== p); });
+    ['home', 'pipe', 'pay', 'works', 'reg', 'caste', 'ekyc', 'notes'].forEach(function (x) { $('p-' + x).classList.toggle('hidden', x !== p); });
     renderKind();
     window.scrollTo(0, 0);
     render();
@@ -136,6 +136,7 @@
     else if (S.page === 'pipe') loadMrs();
     else if (S.page === 'works') loadWorks();
     else if (S.page === 'reg') loadReg();
+    else if (S.page === 'pay' && window.ReportPay) window.ReportPay.show({ gp: S.gp, prefix: gpPrefix(), name: gpName(), status: status, loading: loading, csv: csv, errText: errText });
     else if (S.page === 'caste') loadCaste();
     else if (S.page === 'ekyc') loadEkyc();
     else if (S.page === 'notes') loadAllNotes();

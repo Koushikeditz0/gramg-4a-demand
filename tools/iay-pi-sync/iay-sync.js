@@ -40,7 +40,21 @@ const CFG = {
   regKey: env('REGISTER_KEY'),                            // same text as the Worker secret REGISTER_KEY
   regAt: env('REGISTER_AT', '21:00'),                     // once a day, the first run after this time (IST)
   regDist: env('REGISTER_DISTRICT'), regBlock: env('REGISTER_BLOCK'),
-  regNow: process.argv.includes('--register-now')
+  regNow: process.argv.includes('--register-now'),
+  // Payment reports (Muster Track, FTO, Delay) → Worker /reports → Cloudflare D1. Same Worker + key as Work Register.
+  payUrl: (env('PAY_URL') || env('REGISTER_URL')).replace(/\/+$/, ''),
+  payKey: env('PAY_KEY') || env('REGISTER_KEY'),
+  payOn: env('PAY_REPORTS', 'on').toLowerCase() !== 'off',
+  payEvery: Math.max(60, +env('PAY_EVERY_MIN', '120') || 120),   // minutes between daytime runs (min 60)
+  payHours: env('PAY_HOURS', '9-21'),                            // daytime runs only between these hours (IST)
+  payNightAt: env('PAY_NIGHT_AT', '02:00'),                      // night run: pending + done (paid) + all
+  payGps: env('PAY_GPS').split(',').map(s => s.trim().toUpperCase()).filter(Boolean),   // empty = every GP of the block
+  payMax: Math.max(500, +env('PAY_MAX_ROWS', '6000') || 6000),   // changed rows sent per run (D1 free = 100,000 writes/day)
+  mtUrl: env('MT_URL', 'https://vbgramgrep.dord.gov.in/VBGRAMG/dynamic_muster_track.aspx?lflag=eng&state_code=32&fin_year=2026-2027&state_name=WEST+BENGAL&Digest=sMQXBG9vwygHuIs2aBFYlA'),
+  ftoUrl: env('FTO_URL', 'https://vbgramgrep.dord.gov.in/VBGRAMG/FTO/FTOReport.aspx?payload=dhio20avSS-%2DlJ_oddNpKHgNIMM4KROmyIy0KM4YFffzOcHc9lhx0xkzTv2xLkKaIb_zVqT-IB7QIBlNQLPo5rU6XmHvt0eZc5ZW5jLC5QQlyAD4Lza10H7bofsUJ5XikgR978Y7mcCPS2Fbt8qsjNr2sYdc2luwlT5E8n5O4o33hOIr5aWD3zV1Xx47zRBUZ_XUbIoCk4_m-lcIDyfZtrl-0ewU63wHtxztGNJfvCa4pMW3412f09s3Qh1PrkorSBlA8s9lrkBs4ZXjfOAURy7-o1JVeglXL4l4NN3smjnT4jmuCusAZgJ-efKVVNff'),
+  delayUrl: env('DELAY_URL', 'https://vbgramgrep.dord.gov.in/vbgramg/no_of_mrs_report.aspx?payload=ij1IvDBavqSjudQJUN4jUI2WchG0HRfkfMEOC0Ru0Y2BmVOT0DNAnpne5hNbvyl4w2KdKDitI2X-fCN16rps_dB9m2AxO1qVVtQy3hxu69ofLdTPadpxaiHXv9Xvl2HfKeUWM_jyHb_RAa7aC4Nt7W5amvQhFLomhwDhMPNzSSYW6fNvK1LXqMhY6BPy-B66l8yRJQZvAAqHgQ0lp_X0ks6KC3Ts6_WgeLeJbaLceZ-ZCi35wH6A7LC_JczM5ikJAYJ3_h32zdOABxNgPbzaevZDc96jW3jsbdJ81Z9zKOd4qWarIb0OdJqjbxC62P9y'),
+  payNow: process.argv.includes('--pay-now'),
+  payDone: process.argv.includes('--with-done')
 };
 const TRK_URL = 'https://wbzybizfpdalpukfzefk.supabase.co/rest/v1/rpc/iay_sync_gp';
 const TRK_PUB = 'sb_publishable_fCY9paYMNTyepXdI7YRhkw_2u85P7bn';   // public key (same as the website)
@@ -241,6 +255,37 @@ async function registerTick() {
   try { await registerRun(); } catch (e) { log('❌ Work Register failed: ' + e.message); }
 }
 
+// ---------------- Payment reports → D1 (every PAY_EVERY_MIN in PAY_HOURS, plus one night run) ----------------
+const PAY = require('./pay-reports.js');
+const PAY_FILE = () => path.join(CFG.dataDir, 'pay.json');
+const pay = (() => { try { return JSON.parse(fs.readFileSync(PAY_FILE(), 'utf8')); } catch (e) { return {}; } })();   // { lastAt, nightDay, last }
+const savePay = () => { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(PAY_FILE(), JSON.stringify(pay, null, 2)); } catch (e) {} };
+async function payRun(done) {
+  const dist = CFG.regDist || reg.dist, blk = CFG.regBlock || reg.blk;
+  if (!dist || !blk) throw new Error('District/Block not known yet — wait for one normal run, or set REGISTER_DISTRICT and REGISTER_BLOCK in .env');
+  log(`💳 Payment reports (${done ? 'pending + paid' : 'pending'}) for ${CFG.payGps.length ? CFG.payGps.join(', ') : 'every GP of ' + blk}…`);
+  const run = PAY.makeRunner({ url: CFG.payUrl, key: CFG.payKey, mtUrl: CFG.mtUrl, ftoUrl: CFG.ftoUrl, delayUrl: CFG.delayUrl, gps: CFG.payGps,
+    dist, blk, maxRows: CFG.payMax, dry: CFG.dry || !CFG.payUrl, log, fetch: global.fetch });
+  const out = await run({ done });
+  if (CFG.dry || !CFG.payUrl) { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(path.join(CFG.dataDir, 'pay-dry.json'), JSON.stringify(out, null, 1)); log('  (dry run) result → data/pay-dry.json'); }
+  pay.last = { at: out.at, done, errors: out.errors, mr: out.mr.length, fto: out.fto.length }; savePay();
+  log(`💳 Payment reports done${out.errors.length ? ' — ' + out.errors.length + ' problem(s)' : ''}.`);
+}
+function inRange(spec) {
+  const m = String(spec).match(/^(\d{1,2})-(\d{1,2})$/); if (!m) return true;
+  const h = +new Date().toLocaleString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }), a = +m[1], b = +m[2];
+  return a <= b ? (h >= a && h <= b) : (h >= a || h <= b);
+}
+async function payTick() {
+  if (!CFG.payOn || !CFG.payUrl || !CFG.payKey) return;
+  const n = istNow();
+  let done = false;
+  if (n.hm >= CFG.payNightAt && n.hm < '06:00' && pay.nightDay !== n.date) { pay.nightDay = n.date; done = true; }
+  else if (!inRange(CFG.payHours) || Date.now() - (pay.lastAt || 0) < (CFG.payEvery - 5) * 60000) return;
+  pay.lastAt = Date.now(); savePay();                    // counts as a run even if it fails (portal stays unbothered)
+  try { await payRun(done); } catch (e) { log('❌ Payment reports failed: ' + e.message); }
+}
+
 // ---------------- one full run ----------------
 const status = { lastStart: null, lastEnd: null, ok: [], failed: [], error: null };
 function saveStatus() { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(path.join(CFG.dataDir, 'status.json'), JSON.stringify(status, null, 2)); } catch (e) {} }
@@ -289,6 +334,11 @@ function inHours() {
   return a <= b ? (h >= a && h <= b) : (h >= a || h <= b);   // e.g. 6-0 = 06:00 till 00:59 (past midnight)
 }
 async function loop() {
+  if (CFG.payNow) {                                      // --pay-now [--with-done] [--dry-run]
+    if (!CFG.payUrl && !CFG.dry) { log('❌ REGISTER_URL (or PAY_URL) is empty in .env (add --dry-run to only save data/pay-dry.json)'); process.exit(1); }
+    if (CFG.payUrl && !CFG.payKey && !CFG.dry) { log('❌ REGISTER_KEY (or PAY_KEY) is empty in .env'); process.exit(1); }
+    try { await payRun(CFG.payDone); } catch (e) { log('❌ ' + e.message); process.exit(1); } return;
+  }
   if (!CFG.key && !CFG.dry && !CFG.regNow) { log('❌ SYNC_KEY is missing. Put the key from IAY Tracker → “Tampermonkey live sync” in .env'); process.exit(1); }
   if (!/^iay_[0-9a-f]{48}$/.test(CFG.key) && !CFG.dry && !CFG.regNow) { log('❌ SYNC_KEY does not look right (it starts with iay_).'); process.exit(1); }
   if (CFG.regNow) {
@@ -299,6 +349,7 @@ async function loop() {
   if (CFG.digestNow) { if (!CFG.ntfyUrl) { log('❌ NTFY_URL is empty in .env'); process.exit(1); } try { await sendDigest(); } catch (e) { log('❌ ' + e.message); process.exit(1); } return; }
   if (CFG.ntfyUrl && !CFG.once) { setInterval(digestTick, 60000); log(`🔔 Morning summary at ${CFG.digestAt} → ${CFG.ntfyUrl}/${CFG.ntfyTopic}`); }
   if (CFG.regUrl) log(`📒 Work Register once a day after ${CFG.regAt}${CFG.regKey ? '' : ' — ⚠ REGISTER_KEY missing, so it is OFF'}`);
+  if (CFG.payOn && CFG.payUrl && CFG.payKey) log(`💳 Payment reports every ${CFG.payEvery} min in hours ${CFG.payHours} IST + night run at ${CFG.payNightAt}`);
   log(`IAY Pi Sync started — every ${CFG.every} min, hours ${CFG.hours} IST, ${CFG.gps.length ? CFG.gps.join(', ') : 'whole block'}${CFG.dry ? ' (dry run)' : ''}`);
   for (;;) {
     if (CFG.once || inHours()) {
@@ -306,6 +357,7 @@ async function loop() {
       saveStatus();
       if (!CFG.once) await registerTick();
     } else log('… outside active hours, waiting');
+    if (!CFG.once) await payTick();
     if (CFG.once) break;
     await new Promise(r => setTimeout(r, CFG.every * 60000));
   }

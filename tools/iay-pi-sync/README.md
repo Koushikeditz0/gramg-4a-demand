@@ -102,3 +102,37 @@ docker compose run --rm iay-pi-sync node iay-sync.js --register-now --dry-run
 এখনই একবার পাঠানো: `docker compose run --rm iay-pi-sync node iay-sync.js --register-now`
 
 চলতি FY-র Booked/Paid আসে `R612_URL`-এর `fin_year=`-এর FY থেকে। **প্রতি এপ্রিলে** নতুন FY-র R6.12 link `.env`-এর `R612_URL`-এ বসাতে হবে।
+
+## 💳 Payment reports → Cloudflare D1 (2026-12-02)
+
+Gram Setu Report page-এর **💳 Payment** tab-এর জন্য Pi এই public report-গুলো পড়ে (login লাগে না):
+
+| Report | কখন | কী রাখে |
+|---|---|---|
+| Dynamic Muster Track, *payment pending* | সকাল ৯টা থেকে রাত ৯টা, প্রতি ২ ঘণ্টায় | প্রতিটা MR: fill, WL, FTO, 1st / 2nd sign কোন ধাপে, কত দিন আটকে |
+| Dynamic Muster Track, *payment done* | রাত ২টোয় একবার | যেগুলোর FTO sign হয়ে গেছে |
+| R8.1.1 FTO Status (block) + FTO sent to Bank (GP) | প্রতি run-এ | প্রতি GP-র sign/bank বাকি, প্রতি FTO-র টাকা, rejected, invalid A/c |
+| R14.3 Delay Monitoring (block) | প্রতি run-এ | T+1 থেকে T+7 দেরির সংখ্যা |
+
+Data যায় Worker `gramg-photo` → Cloudflare D1 database `gs_reports`। **Supabase-এ কিছু লেখা হয় না।** শুধু বদলানো row পাঠানো হয়, আর Worker দিনে 80,000 write-এর বেশি নেয় না (D1 free = 100,000)। প্রথম দিন পুরো block একসাথে না ঢুকলে বাকিটা পরের run-গুলোতে নিজে থেকে ঢোকে।
+
+**আলাদা কিছু বসাতে হয় না:** `REGISTER_URL` আর `REGISTER_KEY` থাকলেই এটা চালু হয়ে যায় (Work Register-এর একই Worker আর key)। বন্ধ রাখতে `.env`-এ `PAY_REPORTS=off`।
+
+ঐচ্ছিক settings (`.env`):
+
+| নাম | কাজ |
+|---|---|
+| `PAY_EVERY_MIN` | দিনের run কত মিনিট পরপর (default 120, কমপক্ষে 60; আসলে `INTERVAL_MIN`-এর পরের run-এ চলে) |
+| `PAY_HOURS` | দিনের run কোন ঘণ্টায় (default `9-21`) |
+| `PAY_NIGHT_AT` | রাতের run (pending + paid), default `02:00` |
+| `PAY_GPS` | খালি = block-এর সব GP; নির্দিষ্ট চাইলে `PETLA,MATALHAT` |
+| `PAY_MAX_ROWS` | এক run-এ সর্বোচ্চ কত বদলানো row (default 6000) |
+| `MT_URL`, `FTO_URL`, `DELAY_URL` | Report-এর link। খালি রাখলে DINHATA-I 2026-27-এর link। **প্রতি এপ্রিলে** নতুন FY-র link বসাতে হবে (portal-এ report খুলে address bar থেকে copy) |
+
+Test (কিছু পাঠায় না, `data/pay-dry.json` বানায়):
+
+```bash
+docker compose run --rm iay-pi-sync node iay-sync.js --pay-now --dry-run
+```
+
+এখনই একবার পাঠানো: `docker compose run --rm iay-pi-sync node iay-sync.js --pay-now` (paid সহ: শেষে `--with-done`)

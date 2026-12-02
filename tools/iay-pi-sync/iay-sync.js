@@ -54,7 +54,13 @@ const CFG = {
   ftoUrl: env('FTO_URL', 'https://vbgramgrep.dord.gov.in/VBGRAMG/FTO/FTOReport.aspx?payload=dhio20avSS-%2DlJ_oddNpKHgNIMM4KROmyIy0KM4YFffzOcHc9lhx0xkzTv2xLkKaIb_zVqT-IB7QIBlNQLPo5rU6XmHvt0eZc5ZW5jLC5QQlyAD4Lza10H7bofsUJ5XikgR978Y7mcCPS2Fbt8qsjNr2sYdc2luwlT5E8n5O4o33hOIr5aWD3zV1Xx47zRBUZ_XUbIoCk4_m-lcIDyfZtrl-0ewU63wHtxztGNJfvCa4pMW3412f09s3Qh1PrkorSBlA8s9lrkBs4ZXjfOAURy7-o1JVeglXL4l4NN3smjnT4jmuCusAZgJ-efKVVNff'),
   delayUrl: env('DELAY_URL', 'https://vbgramgrep.dord.gov.in/vbgramg/no_of_mrs_report.aspx?payload=ij1IvDBavqSjudQJUN4jUI2WchG0HRfkfMEOC0Ru0Y2BmVOT0DNAnpne5hNbvyl4w2KdKDitI2X-fCN16rps_dB9m2AxO1qVVtQy3hxu69ofLdTPadpxaiHXv9Xvl2HfKeUWM_jyHb_RAa7aC4Nt7W5amvQhFLomhwDhMPNzSSYW6fNvK1LXqMhY6BPy-B66l8yRJQZvAAqHgQ0lp_X0ks6KC3Ts6_WgeLeJbaLceZ-ZCi35wH6A7LC_JczM5ikJAYJ3_h32zdOABxNgPbzaevZDc96jW3jsbdJ81Z9zKOd4qWarIb0OdJqjbxC62P9y'),
   payNow: process.argv.includes('--pay-now'),
-  payDone: process.argv.includes('--with-done')
+  payDone: process.argv.includes('--with-done'),
+  // Today's NMMS person-days of the whole block (public NMMS Daily Attendance) → Worker /reports → D1
+  nmmsOn: env('NMMS_TODAY', 'on').toLowerCase() !== 'off',
+  nmmsEvery: Math.max(30, +env('NMMS_EVERY_MIN', '60') || 60),  // minutes between runs (also limited by INTERVAL_MIN)
+  nmmsHours: env('NMMS_HOURS', '7-20'),                          // only between these hours (IST)
+  nmmsUrl: env('NMMS_URL'),                                      // empty = built-in link
+  nmmsNow: process.argv.includes('--nmms-now')
 };
 const TRK_URL = 'https://wbzybizfpdalpukfzefk.supabase.co/rest/v1/rpc/iay_sync_gp';
 const TRK_PUB = 'sb_publishable_fCY9paYMNTyepXdI7YRhkw_2u85P7bn';   // public key (same as the website)
@@ -296,6 +302,33 @@ async function payTick() {
   try { await payRun(done); } catch (e) { log('❌ Payment reports failed: ' + e.message); }
 }
 
+// ---------------- Today's NMMS PD of the block → D1 (every NMMS_EVERY_MIN in NMMS_HOURS) ----------------
+const NMMS = require('./nmms-today.js');
+let nmmsLast = 0;
+async function nmmsRun() {
+  const dist = CFG.regDist || reg.dist, blk = CFG.regBlock || reg.blk;
+  if (!dist || !blk) throw new Error('District/Block not known yet — wait for one normal run, or set REGISTER_DISTRICT and REGISTER_BLOCK in .env');
+  const blkCode = env('PAY_BLOCK_CODE') || (Object.values(pay.names || {})[0] || '').slice(0, 9);
+  if (!blkCode && !CFG.dry) throw new Error('block code not known — set PAY_BLOCK_CODE (like WB-08-005) in .env, or let one payment run finish');
+  const file = path.join(CFG.dataDir, 'nmms.json');
+  let st = {}; try { st = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {}
+  const dry = CFG.dry || !CFG.payUrl;
+  const run = NMMS.makeNmms({ url: CFG.payUrl, key: CFG.payKey, nmmsUrl: CFG.nmmsUrl, dist, blk, blkCode, dry, log, fetch: global.fetch,
+    doneDays: new Set(st.blk === blkCode ? st.done || [] : []) });
+  const out = await run();
+  if (!dry) {                                            // older days are stored once; keep the last 14
+    const done = [...new Set([...(st.blk === blkCode ? st.done || [] : []), ...out.stored])].sort().slice(-14);
+    try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(file, JSON.stringify({ blk: blkCode, done, last: out.latest, at: new Date().toISOString() })); } catch (e) {}
+  }
+  if (CFG.dry || !CFG.payUrl) { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(path.join(CFG.dataDir, 'nmms-dry.json'), JSON.stringify(out, null, 1)); log('  (dry run) result → data/nmms-dry.json'); }
+}
+async function nmmsTick() {
+  if (!CFG.nmmsOn || !CFG.payUrl || !CFG.payKey || !inRange(CFG.nmmsHours)) return;
+  if (Date.now() - nmmsLast < (CFG.nmmsEvery - 5) * 60000) return;
+  nmmsLast = Date.now();
+  try { await nmmsRun(); } catch (e) { log('❌ NMMS today failed: ' + e.message); }
+}
+
 // ---------------- one full run ----------------
 const status = { lastStart: null, lastEnd: null, ok: [], failed: [], error: null };
 function saveStatus() { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(path.join(CFG.dataDir, 'status.json'), JSON.stringify(status, null, 2)); } catch (e) {} }
@@ -349,6 +382,10 @@ async function loop() {
     if (CFG.payUrl && !CFG.payKey && !CFG.dry) { log('❌ REGISTER_KEY (or PAY_KEY) is empty in .env'); process.exit(1); }
     try { await payRun(CFG.payDone); } catch (e) { log('❌ ' + e.message); process.exit(1); } return;
   }
+  if (CFG.nmmsNow) {                                     // --nmms-now [--dry-run]
+    if (!CFG.dry && (!CFG.payUrl || !CFG.payKey)) { log('❌ REGISTER_URL and REGISTER_KEY are needed in .env (or add --dry-run)'); process.exit(1); }
+    try { await nmmsRun(); } catch (e) { log('❌ ' + e.message); process.exit(1); } return;
+  }
   if (!CFG.key && !CFG.dry && !CFG.regNow) { log('❌ SYNC_KEY is missing. Put the key from IAY Tracker → “Tampermonkey live sync” in .env'); process.exit(1); }
   if (!/^iay_[0-9a-f]{48}$/.test(CFG.key) && !CFG.dry && !CFG.regNow) { log('❌ SYNC_KEY does not look right (it starts with iay_).'); process.exit(1); }
   if (CFG.regNow) {
@@ -359,6 +396,7 @@ async function loop() {
   if (CFG.digestNow) { if (!CFG.ntfyUrl) { log('❌ NTFY_URL is empty in .env'); process.exit(1); } try { await sendDigest(); } catch (e) { log('❌ ' + e.message); process.exit(1); } return; }
   if (CFG.ntfyUrl && !CFG.once) { setInterval(digestTick, 60000); log(`🔔 Morning summary at ${CFG.digestAt} → ${CFG.ntfyUrl}/${CFG.ntfyTopic}`); }
   if (CFG.regUrl) log(`📒 Work Register once a day after ${CFG.regAt}${CFG.regKey ? '' : ' — ⚠ REGISTER_KEY missing, so it is OFF'}`);
+  if (CFG.nmmsOn && CFG.payUrl && CFG.payKey) log(`📱 NMMS today (block) every ${CFG.nmmsEvery} min in hours ${CFG.nmmsHours} IST`);
   if (CFG.payOn && CFG.payUrl && CFG.payKey) log(`💳 Payment reports every ${CFG.payEvery} min in hours ${CFG.payHours} IST + night run at ${CFG.payNightAt}`);
   log(`IAY Pi Sync started — every ${CFG.every} min, hours ${CFG.hours} IST, ${CFG.gps.length ? CFG.gps.join(', ') : 'whole block'}${CFG.dry ? ' (dry run)' : ''}`);
   for (;;) {
@@ -368,6 +406,7 @@ async function loop() {
       if (!CFG.once) await registerTick();
     } else log('… outside active hours, waiting');
     if (!CFG.once) await payTick();
+    if (!CFG.once) await nmmsTick();
     if (CFG.once) break;
     await new Promise(r => setTimeout(r, CFG.every * 60000));
   }

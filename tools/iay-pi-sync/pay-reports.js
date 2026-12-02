@@ -46,14 +46,15 @@ function formOf(html, base) {
   for (const m of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi)) {
     const name = attr(m[1], 'name'); if (!name) continue;
     const opts = [...m[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)].map((o) => ({ v: attr(o[1], 'value') || '', t: strip(o[2]), on: /\sselected\b/i.test(o[1]) }));
-    sel[name] = opts; f[name] = (opts.find((o) => o.on) || opts[0] || {}).v || '';
+    sel[name] = opts;
+    if (opts.length) f[name] = (opts.find((o) => o.on) || opts[0]).v || '';   // a browser never posts an empty list; ASP.NET rejects '' (event validation)
   }
   const fm = html.match(/<form\b[^>]*\saction\s*=\s*"([^"]*)"/i);
   const action = fm ? new URL(dec(fm[1]), base).href : base;
   const btn = (suffix) => { for (const m of html.matchAll(/<input\b[^>]*>/gi)) { const n = attr(m[0], 'name'); if (n && n.endsWith(suffix)) return { name: n, value: attr(m[0], 'value') || '' }; } return null; };
   return { f, sel, action, btn };
 }
-const fieldName = (form, suffix) => Object.keys(form.f).find((k) => k.endsWith(suffix)) || '';
+const fieldName = (form, suffix) => [...Object.keys(form.f), ...Object.keys(form.sel)].find((k) => k.endsWith(suffix)) || '';
 
 // ---------------- parsers ----------------
 const DMY = /^(\d{2})[-/](\d{2})[-/](\d{4})$/;
@@ -207,7 +208,7 @@ function makeRunner(o) {
     const back = async (name, value) => { html = await post(form, { ...form.f, [name]: value, __EVENTTARGET: name, __EVENTARGUMENT: '' }, o.mtUrl, 'pick ' + name.split('$').pop()); form = formOf(html, o.mtUrl); };
     const keep = (why) => {                                // save the page the portal gave, to see what went wrong
       if (!o.dataDir) return why;
-      try { require('fs').writeFileSync(require('path').join(o.dataDir, 'muster-track-debug.html'), html); return why + ' (page saved: data/muster-track-debug.html)'; } catch (e) { return why; }
+      try { require('fs').writeFileSync(require('path').join(o.dataDir, 'muster-track-debug.html'), html); const tt = strip((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').slice(0, 80); return why + ' (page saved: data/muster-track-debug.html' + (tt ? ', title: ' + tt : '') + ')'; } catch (e) { return why; }
     };
     if (!pick(nDist, o.dist) && nState) {                 // state is not chosen yet: choose West Bengal (state_code in the link, else 32)
       const code = (o.mtUrl.match(/state_code=(\d+)/) || [])[1] || '32';

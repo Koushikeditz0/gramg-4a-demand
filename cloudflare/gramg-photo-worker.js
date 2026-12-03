@@ -116,6 +116,17 @@ async function reports(req, env, url) {
   // ---- Pi side ----
   // ---- Today's NMMS PD of a block (public data from the public NMMS report) ----
   if (route === 'nmms') return nmms(req, env, url);
+  // TEST: can Cloudflare's own servers open the public NMMS report? (if yes, the page can read it live without the Pi)
+  if (route === 'nmms-probe') {
+    const t0 = Date.now();
+    try {
+      const r = await fetch('https://vbgramgrep.dord.gov.in/vbgramg/NMMS_DailyAttendance.aspx?payload=IzziLNAymJchlcnPPacnsdQoI-ngHemmVBANi0W1zLOIojjaqznheXKmUrJz5koid96Il_lQ5mXgyt7BarQWJIoGc63C1lqjyk8OS8WvNlw',
+        { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36', Accept: 'text/html', 'Accept-Encoding': 'identity' }, redirect: 'follow' });
+      const h = await r.text();
+      return json({ ok: r.ok, status: r.status, ms: Date.now() - t0, bytes: h.length, colo: (req.cf && req.cf.colo) || '',
+        title: ((h.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').trim().slice(0, 80), stateList: /<select[^>]*state/i.test(h) });
+    } catch (e) { return json({ ok: false, error: String(e && e.message || e), ms: Date.now() - t0 }); }
+  }
 
   if (route === 'keys' || route === 'push' || route === 'snap') {
     if (!env.REGISTER_KEY) return json({ error: 'REGISTER_KEY_NOT_SET' }, 500);

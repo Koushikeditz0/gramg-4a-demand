@@ -314,7 +314,7 @@ async function nmmsRun() {
   let st = {}; try { st = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {}
   const dry = CFG.dry || !CFG.payUrl;
   const run = NMMS.makeNmms({ url: CFG.payUrl, key: CFG.payKey, nmmsUrl: CFG.nmmsUrl, dist, blk, blkCode, dry, log, fetch: global.fetch,
-    doneDays: new Set(st.blk === blkCode ? st.done || [] : []) });
+    doneDays: new Set(st.blk === blkCode ? st.done || [] : []), allGps: Object.keys(pay.names || {}) });
   const out = await run();
   if (!dry) {                                            // older days are stored once; keep the last 14
     const done = [...new Set([...(st.blk === blkCode ? st.done || [] : []), ...out.stored])].sort().slice(-14);

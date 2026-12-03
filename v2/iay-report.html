@@ -34,30 +34,8 @@
     table.pd th{font-size:11.5px;padding:5px;} table.pd th.ph{background:#7a3b00;border-color:#8a4a10;} table.pd td{white-space:nowrap;} table.pd th.ac{background:#166534;}
     table.pd tr:first-child th:first-child,table.pd td.g{position:sticky;left:0;z-index:1;} table.pd td.g{background:#fff;} table.pd tr.tot td.g{background:#e2e8f0;} table.pd tr:first-child th:first-child{z-index:2;background:#1f4e79;}
     .err{background:#fee2e2;color:#991b1b;border-radius:8px;padding:12px;font-size:14px;}
-    #nmCard{padding:0;overflow:hidden;}
-    .nm-wrap{display:flex;min-height:300px;} .nm-left{background:#1f4e79;color:#fff;padding:14px 16px;width:280px;flex:none;display:flex;flex-direction:column;gap:8px;}
-    .nm-tag{font-size:12px;font-weight:700;letter-spacing:.04em;} .nm-pill{display:inline-block;border:1.5px solid #fff;border-radius:999px;padding:1px 8px;margin-right:4px;}
-    .nm-blk{font-size:15px;font-weight:700;} .nm-big{font-size:46px;font-weight:800;line-height:1;} .nm-big small{font-size:15px;font-weight:700;margin-left:6px;}
-    .nm-vs{font-size:12px;opacity:.95;} .nm-st{display:flex;gap:16px;} .nm-st b{display:block;font-size:19px;} .nm-st span{font-size:12px;opacity:.85;}
-    .nm-bars{display:flex;align-items:flex-end;gap:5px;height:44px;margin-top:6px;} .nm-bars i{flex:1;background:rgba(255,255,255,.25);border-radius:3px 3px 0 0;} .nm-bars i.on{background:#7dd3fc;}
-    .nm-bars.sm{height:46px;width:190px;margin:0;} .nm-bars.sm i{background:#cbd5e1;} .nm-bars.sm i.on{background:#1f4e79;}
-    .nm-bx{display:flex;justify-content:space-between;font-size:11.5px;opacity:.85;} .nm-warn{background:#fef3c7;color:#92400e;border-radius:6px;padding:5px 8px;font-size:12px;}
-    .nm-src{margin-top:auto;font-size:11.5px;opacity:.8;}
-    .nm-chg{font-weight:700;font-size:11.5px;white-space:nowrap;} .nm-chg.up{color:#15803d;} .nm-chg.down{color:#b91c1c;} .nm-chg.same{color:#94a3b8;}
-    .nm-left .nm-chg.up{color:#86efac;} .nm-left .nm-chg.down{color:#fca5a5;} .nm-left .nm-chg.same{color:#cbd5e1;}
-    .nm-right{flex:1;min-width:0;padding:10px 14px;display:flex;flex-direction:column;} .nm-rh{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-size:14px;}
-    .nm-ord{display:flex;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;} .nm-ord button{border-radius:0;background:#fff;padding:5px 11px;font-size:12.5px;} .nm-ord button.on{background:#1f4e79;color:#fff;}
-    .nm-list{max-height:430px;overflow:auto;}
-    .nm-row{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid #edf2f7;cursor:pointer;} .nm-row:hover{background:#f8fafc;} .nm-row.me{background:#eff6ff;} .nm-row.open{background:#f1f5f9;}
-    .nm-row.zero b,.nm-row.zero .nm-pc{color:#94a3b8;} .nm-car{width:12px;color:#1f4e79;font-weight:700;}
-    .nm-nm{flex:1;min-width:0;} .nm-nm b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .nm-nm span{font-size:12px;color:#64748b;}
-    .nm-bar{width:150px;height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden;} .nm-bar i{display:block;height:100%;background:#2563eb;border-radius:4px;}
-    .nm-pc{width:42px;text-align:right;font-size:12.5px;color:#475569;} .nm-pd{width:70px;text-align:right;} .nm-pd b{display:block;font-size:19px;}
-    .nm-det{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-end;padding:8px 8px 10px 26px;background:#f8fafc;border-bottom:1px solid #e2e8f0;} .nm-w{flex:1;min-width:240px;} .nm-g8{display:flex;flex-direction:column;gap:2px;}
-    table.nm-wt{width:auto;font-size:12px;} table.nm-wt th{background:#e2e8f0;color:#172033;border:1px solid #e2e8f0;padding:4px 8px;} table.nm-wt td{text-align:left;padding:4px 8px;background:#fff;} table.nm-wt td:last-child{text-align:right;}
-    .nm-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 14px;border-top:1px solid #e2e8f0;background:#f8fafc;font-size:12.5px;}
-    .nm-foot button{background:#fff;border:1px solid #cbd5e1;} .nm-dot.ok{color:#16a34a;} .nm-dot.old{color:#d97706;}
-    @media (max-width:700px){ .nm-wrap{flex-direction:column;} .nm-left{width:auto;} .nm-bar{width:60px;} .nm-pc{display:none;} .nm-list{max-height:none;} .nm-g8{display:none;} }
+    .nmlink{display:flex;align-items:center;gap:6px;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:9px 12px;margin-bottom:8px;font-size:13.5px;color:#1f4e79;text-decoration:none;}
+    .nmlink span{margin-left:auto;font-weight:700;} .nmlink:hover{background:#eff6ff;}
   </style>
 </head>
 <body>
@@ -66,6 +44,7 @@
     <h1>PBAY Muster Roll Summary</h1>
     <div id="sub">Loading…</div>
   </div>
+  <a id="nmLink" class="nmlink hidden" href="./nmms.html" target="_blank" rel="noopener">📱 <b>Today on NMMS</b> — whole block PD, GP-wise <span>Open ›</span></a>
   <div id="lastBox" class="last hidden"><span id="lastDot">●</span> <b>Last update:</b> <span id="lastTxt"></span></div>
   <div class="card">
     <div class="row" style="justify-content:space-between">
@@ -93,7 +72,6 @@
     <div class="muted" id="listNote"></div>
     <div class="table-wrap" style="max-height:65vh"><table id="listTbl" class="list"></table></div>
   </div>
-  <div class="card hidden" id="nmCard"><div id="nmBody"></div></div>
   <div class="card" id="pdCard">
     <div style="font-size:15px;font-weight:700;color:#7a3b00;margin-bottom:4px">PBA Mandays Status</div>
     <div class="muted" style="margin-bottom:6px">IAY (State Scheme House). Target 90 days a house · Expected PD = e-MR × 14 · Actual PD = the work's mandays (R6.12) split MR by MR, at most 15 on each filled MR · data as of the Last update above.</div>
@@ -104,7 +82,6 @@
 </div>
 <script src="./js/config.js?v=20261106b"></script>
 <script src="./js/iay-summary.js?v=20261110c"></script>
-<script src="./js/iay-nmms.js?v=20261203a"></script>
-<script src="./js/iay-report.js?v=20261203a"></script>
+<script src="./js/iay-report.js?v=20261203b"></script>
 </body>
 </html>

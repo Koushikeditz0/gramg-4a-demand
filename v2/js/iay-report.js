@@ -94,20 +94,22 @@
   $('listXlsx').onclick = function () { if (list.rows.length) IS.exportList(list.rows, list.title, 'IAY_' + list.title.replace(/[^A-Za-z0-9-]+/g, '_')).catch(function (e) { fail(e.message); }); };
 
   $('gp').onchange = function () { try { localStorage.setItem(GPK, $('gp').value); } catch (e) {} render(); renderPd(); nmms(); };
-  // Today on NMMS (whole block, Cloudflare D1 via the Worker; iay-nmms.js) — refreshed with the page
-  function nmms() {
-    if (!window.IayNmms || !data) return;
-    var s = $('gp'), name = s.value ? s.options[s.selectedIndex].text : '';
-    IayNmms.set(data.gps, name);
+  // Today on NMMS has its own page (nmms.html); here only a link to it
+  function nmms() {                       // link to the own page Today on NMMS (nmms.html, whole block)
+    if (!data || !data.gps.length) return;
+    var p = data.gps[0].jc_prefix || '', s = $('gp'), name = s.value ? s.options[s.selectedIndex].text : '';
+    if (!/^WB-\d{2}-\d{3}/.test(p)) return;
+    $('nmLink').href = './nmms.html?b=' + p.slice(0, 9) + (name ? '&gp=' + encodeURIComponent(name) : '');
+    $('nmLink').classList.remove('hidden');
   }
   $('past').onchange = $('ahead').onchange = load;
-  $('refresh').onclick = function () { load(); if (window.IayNmms) IayNmms.load(); };
+  $('refresh').onclick = load;
   $('xlsx').onclick = function () {
     if (!data) return;
     var m = IS.model(data, $('gp').value || null), one = $('gp').value && m.rows[0] ? m.rows[0].name : '';
     IS.exportXlsx(m, null, { titlePrefix: one ? one + ' — ' : '', fileTag: one }).catch(function (e) { fail(e.message); });
   };
-  setInterval(function () { if (!document.hidden) { load(); if (window.IayNmms) IayNmms.load(); } }, 5 * 60 * 1000);
+  setInterval(function () { if (!document.hidden) load(); }, 5 * 60 * 1000);
   setInterval(render, 60 * 1000);   // keep “x min ago” current
   document.addEventListener('visibilitychange', function () { if (!document.hidden && data) load(); });
   load();

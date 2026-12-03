@@ -139,7 +139,7 @@ docker compose run --rm iay-pi-sync node iay-sync.js --pay-now --dry-run
 
 ## আজকের NMMS PD (পুরো Block) → Cloudflare D1
 
-Public "NMMS Daily Attendance" report (login লাগে না) থেকে Block-এর প্রতিটা GP-র আজকের Works, Muster roll আর Persondays পড়ে Worker `/reports/snap` (t `nmms`) দিয়ে D1 table `nmms_block`-এ রাখে। PBAY Muster Roll Summary page (`iay-report.html`) "Today on NMMS" box-এ দেখায়। Supabase ছোঁয় না। Payment reports-এর `REGISTER_URL` + `REGISTER_KEY` দিয়েই চলে; block code আসে `PAY_BLOCK_CODE` বা আগের payment run থেকে।
+Public "NMMS Daily Attendance" report (login লাগে না) থেকে Block-এর প্রতিটা GP-র আজকের Works, Muster roll আর Persondays পড়ে Worker `/reports/snap` (t `nmms`) দিয়ে D1 table `nmms_block`-এ রাখে। আলাদা public page `v2/nmms.html?b=WB-08-005`-এ দেখায় (PBAY Muster Roll Summary-তে শুধু link)। Website-এ বসাতে `nmms.html?b=WB-08-005&embed=1` iframe-এ দেওয়া যায়। Supabase ছোঁয় না। Payment reports-এর `REGISTER_URL` + `REGISTER_KEY` দিয়েই চলে; block code আসে `PAY_BLOCK_CODE` বা আগের payment run থেকে।
 
 | নাম | কাজ |
 |---|---|

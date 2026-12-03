@@ -27,7 +27,9 @@
       return { name: r[0], works: +r[1] || 0, msrs: +r[2] || 0, pd: +r[3] || 0, detail: det };
     });
     var have = {}; out.forEach(function (r) { have[letters(r.name)] = 1; });
-    state.gps.forEach(function (g) { if (!have[letters(g.gp_name)]) out.push({ name: String(g.gp_name).toUpperCase(), works: 0, msrs: 0, pd: 0, detail: [], zero: true }); });
+    // every GP of the block: the Pi's list, the GPs seen in the last days, and (PBA page) the page's own GP list
+    var names = (d.gps || []).concat((d.days || []).map(function (x) { return x[1]; }), state.gps.map(function (g) { return g.gp_name; }));
+    names.forEach(function (n) { var k = letters(n); if (k && !have[k]) { have[k] = 1; out.push({ name: String(n).toUpperCase(), works: 0, msrs: 0, pd: 0, detail: [], zero: true }); } });
     return out;
   }
   function byDay(d) {       // { day: { pd, gp: { NAME: pd } } }
@@ -144,6 +146,17 @@
     if (t.closest('#nmXlsx')) { excel(); return; }
     if (t.closest('#nmRef')) load();
   });
+
+  // own page (nmms.html?b=WB-08-005): start by itself and refresh every 5 minutes
+  var own = document.body && document.body.getAttribute('data-nmms');
+  if (own) {
+    var b = (location.search.match(/[?&]b=(WB-\d{2}-\d{3})/i) || location.hash.match(/b=(WB-\d{2}-\d{3})/i) || [])[1] || own;
+    state.blk = b.toUpperCase();
+    try { var g = (location.search.match(/[?&]gp=([^&]+)/) || [])[1]; if (g) state.pick = decodeURIComponent(g.replace(/\+/g, ' ')); } catch (e) {}
+    load();
+    setInterval(function () { if (!document.hidden) load(); }, 5 * 60 * 1000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && state.data) load(); });
+  }
 
   // called by iay-report.js after the GP list is loaded: gps = [{gp_name, jc_prefix}], pickName = picked GP's name ('' = all)
   window.IayNmms = {

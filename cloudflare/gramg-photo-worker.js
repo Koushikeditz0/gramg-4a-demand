@@ -203,7 +203,7 @@ async function reports(req, env, url) {
   return json({ error: 'NOT_FOUND' }, 404);
 }
 
-/* Today on NMMS (block). Pi: POST /reports/nmms (X-Register-Key) {blk, name, day, rows:[[gp_name, works, msrs, pd, detail_json|null]]}
+/* Today on NMMS (block). Pi: POST /reports/nmms (X-Register-Key) {blk, name, all?:[gp_name], day, rows:[[gp_name, works, msrs, pd, detail_json|null]]}
    — the day's rows are replaced. Page (no login, the figures are public on the portal):
    GET /reports/nmms?blk=WB-08-005 → { day, at, fields, rows (latest day, with detail), days:[[day, gp_name, pd, msrs, works]] (8 days) } */
 const NMMS_SQL = `CREATE TABLE IF NOT EXISTS nmms_block (blk TEXT NOT NULL, day TEXT NOT NULL, gp_name TEXT NOT NULL,
@@ -226,6 +226,11 @@ async function nmms(req, env, url) {
     stmts.push(stateStmt(env, 'nmms:' + b.blk, rows.length));
     if (b.name) { await db.prepare('CREATE TABLE IF NOT EXISTS nmms_meta (blk TEXT PRIMARY KEY, name TEXT) WITHOUT ROWID').run();
       stmts.push(db.prepare('INSERT OR REPLACE INTO nmms_meta (blk, name) VALUES (?, ?)').bind(b.blk, String(b.name).slice(0, 60))); }
+    if (Array.isArray(b.all) && b.all.length) {          // every GP of the block, so the page can show 0 for GPs not on NMMS today
+      await db.prepare('CREATE TABLE IF NOT EXISTS nmms_gps (blk TEXT NOT NULL, gp_name TEXT NOT NULL, PRIMARY KEY (blk, gp_name)) WITHOUT ROWID').run();
+      const ins = db.prepare('INSERT OR IGNORE INTO nmms_gps (blk, gp_name) VALUES (?, ?)');
+      for (const n of b.all.slice(0, 100)) if (n) stmts.push(ins.bind(b.blk, String(n).slice(0, 80)));
+    }
     const w = await runBatch(env, stmts);
     return json({ ok: true, rows: rows.length, w });
   }
@@ -242,7 +247,8 @@ async function nmms(req, env, url) {
   const days = await db.prepare('SELECT day, gp_name, pd, msrs, works FROM nmms_block WHERE blk = ? AND day >= ? ORDER BY day').bind(blk, from).raw();
   const st = await db.prepare('SELECT at FROM sync_state WHERE key = ?').bind('nmms:' + blk).first();
   let name = null; try { const n = await db.prepare('SELECT name FROM nmms_meta WHERE blk = ?').bind(blk).first(); name = n && n.name; } catch (e) {}
-  return new Response(JSON.stringify({ blk, block: name, day, at: st && st.at, fields: ['gp_name', 'works', 'msrs', 'pd', 'detail'], rows, days }), { headers: hdr });
+  let gps = []; try { gps = (await db.prepare('SELECT gp_name FROM nmms_gps WHERE blk = ? ORDER BY gp_name').bind(blk).raw()).map((r) => r[0]); } catch (e) {}
+  return new Response(JSON.stringify({ blk, block: name, gps, day, at: st && st.at, fields: ['gp_name', 'works', 'msrs', 'pd', 'detail'], rows, days }), { headers: hdr });
 }
 
 export default {

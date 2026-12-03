@@ -44,6 +44,20 @@
     .nm-foot button{background:#fff;border:1px solid #cbd5e1;} .nm-dot.ok{color:#16a34a;} .nm-dot.old{color:#d97706;}
     @media (max-width:700px){ .nm-wrap{flex-direction:column;} .nm-left{width:auto;} .nm-bar{width:60px;} .nm-pc{display:none;} .nm-list{max-height:none;} .nm-g8{display:none;} }
     .nm-list{max-height:none;}
+    /* glass look (Koushik 2026-12-03: "a little glossy") */
+    html,body{background:linear-gradient(160deg,#dbeafe 0%,#eef2ff 40%,#f1f5f9 100%) fixed;}
+    #nmCard{background:rgba(255,255,255,.72);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);
+      border:1px solid rgba(255,255,255,.8);border-radius:16px;box-shadow:0 10px 30px rgba(30,64,120,.14),inset 0 1px 0 rgba(255,255,255,.9);}
+    .nm-left{position:relative;overflow:hidden;background:linear-gradient(150deg,#2563a8 0%,#1f4e79 45%,#173a5c 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.25);}
+    .nm-left::before{content:"";position:absolute;inset:0 0 55% 0;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0));pointer-events:none;}
+    .nm-left::after{content:"";position:absolute;width:220px;height:220px;right:-80px;bottom:-90px;border-radius:50%;background:radial-gradient(circle,rgba(125,211,252,.35),rgba(125,211,252,0) 70%);pointer-events:none;}
+    .nm-left > *{position:relative;z-index:1;}
+    .nm-pill{background:rgba(255,255,255,.15);backdrop-filter:blur(4px);}
+    .nm-bars i{background:rgba(255,255,255,.28);box-shadow:inset 0 1px 0 rgba(255,255,255,.35);} .nm-bars i.on{background:linear-gradient(180deg,#bae6fd,#38bdf8);box-shadow:0 0 12px rgba(56,189,248,.55);}
+    .nm-bars.sm i{box-shadow:none;}
+    .nm-bar i{background:linear-gradient(90deg,#3b82f6,#60a5fa);box-shadow:0 0 6px rgba(59,130,246,.35);}
+    .nm-row:hover{background:rgba(239,246,255,.7);} .nm-foot{background:rgba(248,250,252,.6);}
+    .nm-foot button,.nm-ord{background:rgba(255,255,255,.8);box-shadow:0 1px 2px rgba(15,23,42,.06);}
   </style>
 </head>
 <body data-nmms="WB-08-005">

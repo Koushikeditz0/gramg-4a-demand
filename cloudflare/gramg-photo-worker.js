@@ -326,7 +326,11 @@ function nmmsClient() {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: pg.url, Origin: new URL(f.action).origin } }); };
   return { get, post };
 }
-async function nmmsRead(blk, names, wantDays) {
+async function nmmsRead(blk, names, wantDays, trace) {
+  const tr = (x) => { if (trace) trace.push(x); };
+  const peek = (p) => ({ url: p.url.replace(/payload=[^&]+/, 'payload=…').slice(0, 160), text: hstrip(p.html).slice(0, 500),
+    links: [...p.html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 12).map((m) => hstrip(m[2]).slice(0, 30) + ' → ' + hdec(m[1]).slice(0, 120)),
+    selects: Object.fromEntries(Object.entries(hform(p.html, p.url).sel).map(([k, v]) => [k, v.length + ' options, e.g. ' + v.slice(0, 3).map((o) => o.v + '=' + o.t).join(' | ')])) });
   // blk WB-08-005 → state 32, district 3208, block 3208005
   const [, d2, b3] = blk.match(/^WB-(\d{2})-(\d{3})$/), dCode = '32' + d2, bCode = dCode + b3;
   const c = nmmsClient();
@@ -335,6 +339,7 @@ async function nmmsRead(blk, names, wantDays) {
   if (!nSt) throw new Error('NMMS form not found');
   const st = f.sel[nSt].find((x) => x.v === '32' || /WEST BENGAL/i.test(x.t)); if (!st) throw new Error('West Bengal not in list');
   pg = await c.post(pg, { [nSt]: st.v, __EVENTTARGET: nSt, __EVENTARGUMENT: '' }); f = hform(pg.html, pg.url);
+  tr({ step: 'state picked', submit: f.sub, ...peek(pg) });
   const nDt = Object.keys(f.sel).find((n) => /attendance|date/i.test(n));
   const dates = nDt ? f.sel[nDt].map((x) => x.v).filter((v) => /^\d{2}\/\d{2}\/\d{4}$/.test(v)) : [];
   if (!dates.length) throw new Error('NMMS shows no dates');
@@ -343,9 +348,11 @@ async function nmmsRead(blk, names, wantDays) {
     const dmy = dates[out.dates.indexOf(want.day)];
     const fields = { [nDt]: dmy, __EVENTTARGET: '', __EVENTARGUMENT: '' }; if (f.sub) fields[f.sub[0]] = f.sub[1];
     let p = await c.post(withDates, fields), blkRow = null, ok = true;
+    tr({ step: 'date ' + dmy + ' posted', fields: Object.keys(fields), ...peek(p) });
     for (const [what, code, name] of [['state', '32', 'WEST BENGAL'], ['district', dCode, names.dist], ['block', bCode, names.blk]]) {
-      const x = hpick(hlevel(p.html), code, name);
-      if (!x) { ok = false; break; }
+      const lv = hlevel(p.html), x = hpick(lv, code, name);
+      tr({ step: what + ' level', looking: code + ' / ' + (name || ''), rows: lv.slice(0, 20).map((r) => r.name + ' (' + r.pd + ') → ' + r.link.slice(0, 120)), found: x ? x.name : null });
+      if (!x) { ok = false; tr({ step: what + ' not found', ...peek(p) }); break; }
       if (what === 'block') { blkRow = x; out.block = x.name; }
       p = await c.get(new URL(x.link, p.url).href, { headers: { Referer: p.url } });
     }
@@ -395,6 +402,12 @@ async function nmms(req, env, url) {
   const blk = url.searchParams.get('blk') || '';
   if (!BLK_RE.test(blk)) return json({ error: 'BAD_BLOCK' }, 400);
   const hdr = { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' };
+  if (url.searchParams.get('debug') === '1') {         // what the live reader sees, step by step (nothing saved)
+    const trace = [];
+    try { await nmmsRead(blk, { dist: url.searchParams.get('dn') || '', blk: url.searchParams.get('bn') || '' }, (d) => [{ day: d[0], detail: false }], trace); }
+    catch (e) { trace.push({ error: String(e && e.message || e) }); }
+    return new Response(JSON.stringify(trace, null, 1), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+  }
   let liveErr = null;
   if (url.searchParams.get('live') !== '0') {
     try { await nmmsLive(env, blk, url.searchParams.get('force') === '1', { dn: url.searchParams.get('dn') || '', bn: url.searchParams.get('bn') || '' }); } catch (e) { liveErr = String(e && e.message || e).slice(0, 200); }

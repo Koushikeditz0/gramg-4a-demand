@@ -208,8 +208,18 @@ async function reports(req, env, url) {
    GET /reports/nmms?blk=WB-08-005 (reads the portal itself when the last reading is > 5 min old; &live=0 = only D1) → { day, at, fields, rows (latest day, with detail), days:[[day, gp_name, pd, msrs, works]] (8 days) } */
 const NMMS_SQL = `CREATE TABLE IF NOT EXISTS nmms_block (blk TEXT NOT NULL, day TEXT NOT NULL, gp_name TEXT NOT NULL,
   works INTEGER, msrs INTEGER, pd REAL, detail TEXT, at TEXT, PRIMARY KEY (blk, day, gp_name)) WITHOUT ROWID`;
+// every table the NMMS card needs, made here if the schema file was never run in this D1 database
+async function nmmsTables(env) {
+  await env.REPORTS.batch([
+    env.REPORTS.prepare(NMMS_SQL),
+    env.REPORTS.prepare('CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, at TEXT, total INTEGER) WITHOUT ROWID'),
+    env.REPORTS.prepare('CREATE TABLE IF NOT EXISTS usage_day (day TEXT PRIMARY KEY, w INTEGER) WITHOUT ROWID'),
+    env.REPORTS.prepare('CREATE TABLE IF NOT EXISTS nmms_meta (blk TEXT PRIMARY KEY, name TEXT) WITHOUT ROWID')
+  ]);
+}
 async function saveDay(env, b) {
   const db = env.REPORTS;
+  await nmmsTables(env);
   const rows = (Array.isArray(b.rows) ? b.rows : []).filter((r) => Array.isArray(r) && r[0]).slice(0, 100);
   if (!(await writeBudget(env, rows.length * 2 + 2))) return { error: 'DAILY_WRITE_CAP' };
   await db.prepare(NMMS_SQL).run();
@@ -352,7 +362,7 @@ async function nmmsRead(blk, names, wantDays) {
 }
 async function nmmsLive(env, blk, force, hint) {
   const db = env.REPORTS;
-  await db.prepare(NMMS_SQL).run();
+  await nmmsTables(env);
   const st = await db.prepare('SELECT key, at FROM sync_state WHERE key IN (?, ?)').bind('nmms:' + blk, 'nmmslock:' + blk).all();
   const at = {}; for (const x of st.results || []) at[x.key.split(':')[0]] = Date.parse(x.at) || 0;
   if (!force && Date.now() - (at.nmms || 0) < LIVE_MS) return null;           // fresh enough

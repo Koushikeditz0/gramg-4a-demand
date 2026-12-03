@@ -56,7 +56,7 @@ const CFG = {
   payNow: process.argv.includes('--pay-now'),
   payDone: process.argv.includes('--with-done'),
   // Today's NMMS person-days of the whole block (public NMMS Daily Attendance) → Worker /reports → D1
-  nmmsOn: env('NMMS_TODAY', 'on').toLowerCase() !== 'off',
+  nmmsOn: env('NMMS_TODAY', 'off').toLowerCase() === 'on',     // off: the Worker now reads NMMS live itself (2026-12-03)
   nmmsEvery: Math.max(30, +env('NMMS_EVERY_MIN', '60') || 60),  // minutes between runs (also limited by INTERVAL_MIN)
   nmmsHours: env('NMMS_HOURS', '7-20'),                          // only between these hours (IST)
   nmmsUrl: env('NMMS_URL'),                                      // empty = built-in link

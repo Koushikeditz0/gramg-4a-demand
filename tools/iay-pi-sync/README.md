@@ -143,7 +143,7 @@ Public "NMMS Daily Attendance" report (login লাগে না) থেকে B
 
 | নাম | কাজ |
 |---|---|
-| `NMMS_TODAY` | `off` দিলে বন্ধ (default on) |
+| `NMMS_TODAY` | default **off**: এখন Worker নিজেই page খুললে NMMS live পড়ে (5 মিনিট মনে রাখে)। Pi দিয়েও পড়াতে চাইলে `on` |
 | `NMMS_EVERY_MIN` | কত মিনিট পরপর (default 60, কমপক্ষে 30; আসলে `INTERVAL_MIN`-এর পরের run-এ চলে) |
 | `NMMS_HOURS` | কোন ঘণ্টায় (default `7-20`) |
 

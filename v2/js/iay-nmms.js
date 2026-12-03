@@ -67,7 +67,7 @@
     var mine = state.pick ? letters(state.pick) : '', maxPd = Math.max.apply(null, m.rows.map(function (r) { return r.pd; }).concat([1]));
 
     var left =
-      '<div class="nm-left">' +
+      '<div class="nm-left"><i class="nm-shine"></i>' +
         '<button id="nmRef" class="nm-ref' + (state.busy ? ' spin' : '') + '" title="Refresh — read NMMS now" aria-label="Refresh">↻</button>' + '<div class="nm-tag"><span class="nm-pill">● NMMS</span> ' + esc(dlong(d.day).toUpperCase()) + '</div>' +
         '<div class="nm-blk">' + esc(d.block || 'Whole block') + '</div>' +
         '<div class="nm-big">' + nf(tot.pd) + '<small>PD</small></div>' +

@@ -75,7 +75,7 @@ async function reportPrefixes(token) {
      POST /reports/snap   {t:'fto_blk'|'delay', blk:'WB-08-005', day:'YYYY-MM-DD', rows:[[gp_name, n...]]}
    From the Report page (login token; GP must be in report_context):
      GET  /reports/mr?prefix=   GET /reports/fto?prefix=   GET /reports/block?prefix=
-   Today on NMMS: POST /reports/nmms (Pi key) · GET /reports/nmms?blk= (public) — see nmms() below
+   Today on NMMS: GET /reports/nmms?blk= (public, live from the portal, 5 min) · POST /reports/nmms (Pi key, optional) — see nmms() below
    --------------------------------------------------------------------- */
 const RP = {
   mr: { table: 'mr_track', kinds: ['pending', 'done'],
@@ -116,17 +116,6 @@ async function reports(req, env, url) {
   // ---- Pi side ----
   // ---- Today's NMMS PD of a block (public data from the public NMMS report) ----
   if (route === 'nmms') return nmms(req, env, url);
-  // TEST: can Cloudflare's own servers open the public NMMS report? (if yes, the page can read it live without the Pi)
-  if (route === 'nmms-probe') {
-    const t0 = Date.now();
-    try {
-      const r = await fetch('https://vbgramgrep.dord.gov.in/vbgramg/NMMS_DailyAttendance.aspx?payload=IzziLNAymJchlcnPPacnsdQoI-ngHemmVBANi0W1zLOIojjaqznheXKmUrJz5koid96Il_lQ5mXgyt7BarQWJIoGc63C1lqjyk8OS8WvNlw',
-        { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36', Accept: 'text/html', 'Accept-Encoding': 'identity' }, redirect: 'follow' });
-      const h = await r.text();
-      return json({ ok: r.ok, status: r.status, ms: Date.now() - t0, bytes: h.length, colo: (req.cf && req.cf.colo) || '',
-        title: ((h.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').trim().slice(0, 80), stateList: /<select[^>]*state/i.test(h) });
-    } catch (e) { return json({ ok: false, error: String(e && e.message || e), ms: Date.now() - t0 }); }
-  }
 
   if (route === 'keys' || route === 'push' || route === 'snap') {
     if (!env.REGISTER_KEY) return json({ error: 'REGISTER_KEY_NOT_SET' }, 500);
@@ -216,9 +205,171 @@ async function reports(req, env, url) {
 
 /* Today on NMMS (block). Pi: POST /reports/nmms (X-Register-Key) {blk, name, all?:[gp_name], day, rows:[[gp_name, works, msrs, pd, detail_json|null]]}
    — the day's rows are replaced. Page (no login, the figures are public on the portal):
-   GET /reports/nmms?blk=WB-08-005 → { day, at, fields, rows (latest day, with detail), days:[[day, gp_name, pd, msrs, works]] (8 days) } */
+   GET /reports/nmms?blk=WB-08-005 (reads the portal itself when the last reading is > 5 min old; &live=0 = only D1) → { day, at, fields, rows (latest day, with detail), days:[[day, gp_name, pd, msrs, works]] (8 days) } */
 const NMMS_SQL = `CREATE TABLE IF NOT EXISTS nmms_block (blk TEXT NOT NULL, day TEXT NOT NULL, gp_name TEXT NOT NULL,
   works INTEGER, msrs INTEGER, pd REAL, detail TEXT, at TEXT, PRIMARY KEY (blk, day, gp_name)) WITHOUT ROWID`;
+async function saveDay(env, b) {
+  const db = env.REPORTS;
+  const rows = (Array.isArray(b.rows) ? b.rows : []).filter((r) => Array.isArray(r) && r[0]).slice(0, 100);
+  if (!(await writeBudget(env, rows.length * 2 + 2))) return { error: 'DAILY_WRITE_CAP' };
+  await db.prepare(NMMS_SQL).run();
+  const at = new Date().toISOString();
+  const up = db.prepare('INSERT OR REPLACE INTO nmms_block (blk, day, gp_name, works, msrs, pd, detail, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  const stmts = [db.prepare('DELETE FROM nmms_block WHERE blk = ? AND day = ?').bind(b.blk, b.day)];
+  for (const r of rows) stmts.push(up.bind(b.blk, b.day, String(r[0]).slice(0, 80), +r[1] || 0, +r[2] || 0, +r[3] || 0,
+    r[4] == null ? null : String(r[4]).slice(0, 60000), at));
+  stmts.push(stateStmt(env, 'nmms:' + b.blk, rows.length));
+  if (b.name) { await db.prepare('CREATE TABLE IF NOT EXISTS nmms_meta (blk TEXT PRIMARY KEY, name TEXT) WITHOUT ROWID').run();
+    stmts.push(db.prepare('INSERT OR REPLACE INTO nmms_meta (blk, name) VALUES (?, ?)').bind(b.blk, String(b.name).slice(0, 60))); }
+  if (Array.isArray(b.all) && b.all.length) {          // every GP of the block, so the page can show 0 for GPs not on NMMS today
+    await db.prepare('CREATE TABLE IF NOT EXISTS nmms_gps (blk TEXT NOT NULL, gp_name TEXT NOT NULL, PRIMARY KEY (blk, gp_name)) WITHOUT ROWID').run();
+    const ins = db.prepare('INSERT OR IGNORE INTO nmms_gps (blk, gp_name) VALUES (?, ?)');
+    for (const n of b.all.slice(0, 100)) if (n) stmts.push(ins.bind(b.blk, String(n).slice(0, 80)));
+  }
+  const w = await runBatch(env, stmts);
+  return { rows: rows.length, w };
+}
+
+/* ---- Live: when the page asks and the last reading is older than 5 minutes, the Worker reads the public
+   NMMS Daily Attendance report itself (Cloudflare Mumbai can open it; tested 2026-12-03), saves it in D1 and answers.
+   State → date → State → District → Block (matched by the code in the link, else by name) → one row per GP,
+   plus the block's one muster-roll page (work code, MR no, PD). Older days are filled in a few at a time. ---- */
+const NMMS_URL = 'https://vbgramgrep.dord.gov.in/vbgramg/NMMS_DailyAttendance.aspx?payload=IzziLNAymJchlcnPPacnsdQoI-ngHemmVBANi0W1zLOIojjaqznheXKmUrJz5koid96Il_lQ5mXgyt7BarQWJIoGc63C1lqjyk8OS8WvNlw';
+const LIVE_MS = 5 * 60000;
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
+const hdec = (s) => String(s || '').replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) =>
+  e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1)) : (ENT[e.toLowerCase()] ?? m));
+const hstrip = (s) => hdec(String(s || '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+const hattr = (tag, n) => { const m = tag.match(new RegExp('\\s' + n + '\\s*=\\s*(?:"([^"]*)"|\'([^\']*)\')', 'i')); return m ? hdec(m[1] ?? m[2]) : null; };
+const hnum = (s) => +String(s || '').replace(/[^\d.-]/g, '') || 0;
+const hletters = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function hform(html, base) {
+  const f = {}, sel = {};
+  for (const m of html.matchAll(/<input\b[^>]*>/gi)) {
+    const t = m[0], name = hattr(t, 'name'); if (!name) continue;
+    const type = (hattr(t, 'type') || 'text').toLowerCase();
+    if (type === 'hidden' || type === 'text') f[name] = hattr(t, 'value') || '';
+    else if ((type === 'radio' || type === 'checkbox') && /\schecked\b/i.test(t)) f[name] = hattr(t, 'value') || 'on';
+    else if (type === 'submit' && !f.__submit) f.__submit = [name, hattr(t, 'value') || 'Submit'];
+  }
+  for (const m of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi)) {
+    const name = hattr(m[1], 'name'); if (!name) continue;
+    const opts = [...m[2].matchAll(/<option\b([^>]*)>([\s\S]*?)<\/option>/gi)].map((o) => ({ v: hattr(o[1], 'value') || '', t: hstrip(o[2]), on: /\sselected\b/i.test(o[1]) }));
+    sel[name] = opts; f[name] = (opts.find((o) => o.on) || opts[0] || {}).v || '';
+  }
+  const sub = f.__submit; delete f.__submit;
+  const fm = html.match(/<form\b[^>]*\saction\s*=\s*"([^"]*)"/i);
+  return { f, sel, sub, action: fm ? new URL(hdec(fm[1]), base).href : base };
+}
+function hrows(html) {                                   // every <tr> without a table inside → { t:[text], a:[href] }
+  const out = [];
+  for (const m of String(html).matchAll(/<tr\b[\s\S]*?(?=<tr\b|<\/table>)/gi)) {
+    if (/<table\b/i.test(m[0])) continue;
+    const t = [], a = [];
+    for (const c of m[0].matchAll(/<t([dh])\b[^>]*>([\s\S]*?)(?=<t[dh]\b|<\/tr>|$)/gi)) {
+      const inner = c[2].replace(/<\/t[dh]>\s*$/i, '');
+      t.push(hstrip(inner)); const h = inner.match(/<a\b[^>]*href\s*=\s*["']([^"']*)["']/i); a.push(h ? hdec(h[1]) : '');
+    }
+    out.push({ t, a });
+  }
+  return out;
+}
+const hlevel = (html) => hrows(html).filter(({ t }) => t.length >= 5 && /^\d+$/.test(t[0]) && !/^total$/i.test(t[1]) && !/^\d*$/.test(t[1]))
+  .map(({ t, a }) => ({ name: t[1].toUpperCase(), works: hnum(t[2]), msrs: hnum(t[3]), pd: hnum(t[4]), link: a[1] || '', mlink: a[3] || '' }));
+const WCODE = /\d{10}(?:\/[A-Z0-9]+){3,4}/i;
+function hmrs(html) {
+  const out = [];
+  for (const { t } of hrows(html)) {
+    if (t.length < 7 || !/^\d+$/.test(t[0])) continue;
+    const m = WCODE.exec(t[4]); if (!m || !/^\d+$/.test(t[5])) continue;
+    out.push({ gp: t[3].toUpperCase(), code: m[0].toUpperCase(), mr: t[5], pd: hnum(t[6]) });
+  }
+  return out;
+}
+// the row of this place: a link carrying its code (district 3208 / block 3208005), else the same name
+function hpick(list, code, name) {
+  const re = code ? new RegExp('(?:^|[=&_])' + code + '(?:$|[&#])') : null;
+  const k = hletters(name);
+  return (re && list.find((x) => x.link && re.test(x.link))) || (k && list.find((x) => x.link && hletters(x.name) === k)) || null;
+}
+const isoDmy = (s) => { const m = String(s).match(/^(\d{2})\/(\d{2})\/(\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+
+function nmmsClient() {
+  const jar = new Map();
+  async function get(url, opts = {}) {
+    let method = opts.method || 'GET', body = opts.body;
+    for (let hop = 0; hop < 6; hop++) {
+      const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36', Accept: 'text/html', 'Accept-Encoding': 'identity', ...(opts.headers || {}) };
+      if (jar.size) headers.Cookie = [...jar].map(([k, v]) => k + '=' + v).join('; ');
+      const r = await fetch(url, { method, body, headers, redirect: 'manual' });
+      const sc = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [];
+      for (const c of sc) { const m = c.match(/^\s*([^=;\s]+)=([^;]*)/); if (m) jar.set(m[1], m[2]); }
+      const to = r.status >= 300 && r.status < 400 && r.headers.get('location');
+      if (!to) { if (!r.ok) throw new Error('portal HTTP ' + r.status); return { html: await r.text(), url }; }
+      await r.text(); url = new URL(to, url).href;
+      if (r.status !== 307 && r.status !== 308) { method = 'GET'; body = undefined; }
+    }
+    throw new Error('too many redirects');
+  }
+  const post = (pg, fields) => { const f = hform(pg.html, pg.url);
+    return get(f.action, { method: 'POST', body: new URLSearchParams({ ...f.f, ...fields }).toString(),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Referer: pg.url, Origin: new URL(f.action).origin } }); };
+  return { get, post };
+}
+async function nmmsRead(blk, names, wantDays) {
+  // blk WB-08-005 → state 32, district 3208, block 3208005
+  const [, d2, b3] = blk.match(/^WB-(\d{2})-(\d{3})$/), dCode = '32' + d2, bCode = dCode + b3;
+  const c = nmmsClient();
+  let pg = await c.get(NMMS_URL), f = hform(pg.html, pg.url);
+  const nSt = Object.keys(f.sel).find((n) => /state/i.test(n));
+  if (!nSt) throw new Error('NMMS form not found');
+  const st = f.sel[nSt].find((x) => x.v === '32' || /WEST BENGAL/i.test(x.t)); if (!st) throw new Error('West Bengal not in list');
+  pg = await c.post(pg, { [nSt]: st.v, __EVENTTARGET: nSt, __EVENTARGUMENT: '' }); f = hform(pg.html, pg.url);
+  const nDt = Object.keys(f.sel).find((n) => /attendance|date/i.test(n));
+  const dates = nDt ? f.sel[nDt].map((x) => x.v).filter((v) => /^\d{2}\/\d{2}\/\d{4}$/.test(v)) : [];
+  if (!dates.length) throw new Error('NMMS shows no dates');
+  const withDates = pg, out = { dates: dates.slice(0, 8).map(isoDmy), days: [] };
+  for (const want of wantDays(out.dates)) {
+    const dmy = dates[out.dates.indexOf(want.day)];
+    const fields = { [nDt]: dmy, __EVENTTARGET: '', __EVENTARGUMENT: '' }; if (f.sub) fields[f.sub[0]] = f.sub[1];
+    let p = await c.post(withDates, fields), blkRow = null, ok = true;
+    for (const [what, code, name] of [['state', '32', 'WEST BENGAL'], ['district', dCode, names.dist], ['block', bCode, names.blk]]) {
+      const x = hpick(hlevel(p.html), code, name);
+      if (!x) { ok = false; break; }
+      if (what === 'block') { blkRow = x; out.block = x.name; }
+      p = await c.get(new URL(x.link, p.url).href, { headers: { Referer: p.url } });
+    }
+    const day = { day: want.day, rows: ok ? hlevel(p.html).map(({ name, works, msrs, pd }) => ({ name, works, msrs, pd })) : [] };
+    if (ok && want.detail && blkRow && blkRow.mlink) {
+      try {
+        const m = await c.get(new URL(blkRow.mlink, p.url).href, { headers: { Referer: p.url } }), list = hmrs(m.html);
+        for (const r of day.rows) r.detail = list.filter((x) => hletters(x.gp) === hletters(r.name)).map((x) => [x.code, x.mr, x.pd]);
+      } catch (e) {}
+    }
+    out.days.push(day);
+  }
+  return out;
+}
+async function nmmsLive(env, blk, force, hint) {
+  const db = env.REPORTS;
+  await db.prepare(NMMS_SQL).run();
+  const st = await db.prepare('SELECT key, at FROM sync_state WHERE key IN (?, ?)').bind('nmms:' + blk, 'nmmslock:' + blk).all();
+  const at = {}; for (const x of st.results || []) at[x.key.split(':')[0]] = Date.parse(x.at) || 0;
+  if (!force && Date.now() - (at.nmms || 0) < LIVE_MS) return null;           // fresh enough
+  if (Date.now() - (at.nmmslock || 0) < 45000) return null;                    // someone else is reading right now
+  await stateStmt(env, 'nmmslock:' + blk, null).run();
+  let meta = null; try { meta = await db.prepare('SELECT name FROM nmms_meta WHERE blk = ?').bind(blk).first(); } catch (e) {}
+  const have = new Set((await db.prepare('SELECT DISTINCT day FROM nmms_block WHERE blk = ?').bind(blk).raw()).map((r) => r[0]));
+  const res = await nmmsRead(blk, { dist: hint.dn, blk: (meta && meta.name) || hint.bn }, (dates) => {
+    const list = [{ day: dates[0], detail: true }];                           // newest day, with works
+    for (const d of dates.slice(1)) if (!have.has(d) && list.length < 3) list.push({ day: d });   // 2 missing older days per reading
+    return list;
+  });
+  for (const d of res.days) {
+    await saveDay(env, { blk, name: res.block, day: d.day, rows: d.rows.map((x) => [x.name, x.works, x.msrs, x.pd, x.detail ? JSON.stringify(x.detail) : null]) });
+  }
+  return res;
+}
 async function nmms(req, env, url) {
   const db = env.REPORTS;
   if (req.method === 'POST') {
@@ -226,29 +377,18 @@ async function nmms(req, env, url) {
     if (!sameText(req.headers.get('X-Register-Key'), env.REGISTER_KEY)) return json({ error: 'BAD_KEY' }, 403);
     const b = await req.json().catch(() => null);
     if (!b || !BLK_RE.test(b.blk || '') || !DAY_RE.test(b.day || '')) return json({ error: 'BAD_INPUT' }, 400);
-    const rows = (Array.isArray(b.rows) ? b.rows : []).filter((r) => Array.isArray(r) && r[0]).slice(0, 100);
-    if (!(await writeBudget(env, rows.length * 2 + 2))) return json({ error: 'DAILY_WRITE_CAP' }, 429);
-    await db.prepare(NMMS_SQL).run();
-    const at = new Date().toISOString();
-    const up = db.prepare('INSERT OR REPLACE INTO nmms_block (blk, day, gp_name, works, msrs, pd, detail, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
-    const stmts = [db.prepare('DELETE FROM nmms_block WHERE blk = ? AND day = ?').bind(b.blk, b.day)];
-    for (const r of rows) stmts.push(up.bind(b.blk, b.day, String(r[0]).slice(0, 80), +r[1] || 0, +r[2] || 0, +r[3] || 0,
-      r[4] == null ? null : String(r[4]).slice(0, 60000), at));
-    stmts.push(stateStmt(env, 'nmms:' + b.blk, rows.length));
-    if (b.name) { await db.prepare('CREATE TABLE IF NOT EXISTS nmms_meta (blk TEXT PRIMARY KEY, name TEXT) WITHOUT ROWID').run();
-      stmts.push(db.prepare('INSERT OR REPLACE INTO nmms_meta (blk, name) VALUES (?, ?)').bind(b.blk, String(b.name).slice(0, 60))); }
-    if (Array.isArray(b.all) && b.all.length) {          // every GP of the block, so the page can show 0 for GPs not on NMMS today
-      await db.prepare('CREATE TABLE IF NOT EXISTS nmms_gps (blk TEXT NOT NULL, gp_name TEXT NOT NULL, PRIMARY KEY (blk, gp_name)) WITHOUT ROWID').run();
-      const ins = db.prepare('INSERT OR IGNORE INTO nmms_gps (blk, gp_name) VALUES (?, ?)');
-      for (const n of b.all.slice(0, 100)) if (n) stmts.push(ins.bind(b.blk, String(n).slice(0, 80)));
-    }
-    const w = await runBatch(env, stmts);
-    return json({ ok: true, rows: rows.length, w });
+    const r = await saveDay(env, b);
+    if (r.error) return json(r, 429);
+    return json({ ok: true, ...r });
   }
   if (req.method !== 'GET') return json({ error: 'NOT_FOUND' }, 404);
   const blk = url.searchParams.get('blk') || '';
   if (!BLK_RE.test(blk)) return json({ error: 'BAD_BLOCK' }, 400);
-  const hdr = { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=120' };
+  const hdr = { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' };
+  let liveErr = null;
+  if (url.searchParams.get('live') !== '0') {
+    try { await nmmsLive(env, blk, url.searchParams.get('force') === '1', { dn: url.searchParams.get('dn') || '', bn: url.searchParams.get('bn') || '' }); } catch (e) { liveErr = String(e && e.message || e).slice(0, 200); }
+  }
   let last;
   try { last = await db.prepare('SELECT max(day) AS day FROM nmms_block WHERE blk = ?').bind(blk).first(); }
   catch (e) { return new Response(JSON.stringify({ day: null, rows: [], days: [] }), { headers: hdr }); }   // table not made yet
@@ -259,7 +399,7 @@ async function nmms(req, env, url) {
   const st = await db.prepare('SELECT at FROM sync_state WHERE key = ?').bind('nmms:' + blk).first();
   let name = null; try { const n = await db.prepare('SELECT name FROM nmms_meta WHERE blk = ?').bind(blk).first(); name = n && n.name; } catch (e) {}
   let gps = []; try { gps = (await db.prepare('SELECT gp_name FROM nmms_gps WHERE blk = ? ORDER BY gp_name').bind(blk).raw()).map((r) => r[0]); } catch (e) {}
-  return new Response(JSON.stringify({ blk, block: name, gps, day, at: st && st.at, fields: ['gp_name', 'works', 'msrs', 'pd', 'detail'], rows, days }), { headers: hdr });
+  return new Response(JSON.stringify({ blk, block: name, gps, day, at: st && st.at, live: !liveErr, error: liveErr, fields: ['gp_name', 'works', 'msrs', 'pd', 'detail'], rows, days }), { headers: hdr });
 }
 
 export default {

@@ -3,7 +3,7 @@
    portal itself when its last reading is older than 5 minutes and keeps it in Cloudflare D1 (no login: the figures are public).
    Left panel: block PD, GPs working, MRs, works, change since the day before, 8 days of bars.
    Right: one row per GP (works · MRs, share bar, %, PD); tap a GP → its works (work code, MR no, PD) and its own 8 days.
-   Footer: updated time, Excel, Refresh. */
+   Footer: updated time, Excel. Refresh = round button, top-right corner of the left tile. */
 (function () {
   'use strict';
   var CFG = window.GRAMG_CONFIG || {};
@@ -68,7 +68,7 @@
 
     var left =
       '<div class="nm-left">' +
-        '<div class="nm-tag"><span class="nm-pill">● NMMS</span> ' + esc(dlong(d.day).toUpperCase()) + '</div>' +
+        '<button id="nmRef" class="nm-ref' + (state.busy ? ' spin' : '') + '" title="Refresh — read NMMS now" aria-label="Refresh">↻</button>' + '<div class="nm-tag"><span class="nm-pill">● NMMS</span> ' + esc(dlong(d.day).toUpperCase()) + '</div>' +
         '<div class="nm-blk">' + esc(d.block || 'Whole block') + '</div>' +
         '<div class="nm-big">' + nf(tot.pd) + '<small>PD</small></div>' +
         (prev ? '<div class="nm-vs">' + chg(tot.pd, days[prev].pd) + ' vs ' + esc(dshort(prev)) + '</div>' : '') +
@@ -108,7 +108,7 @@
     var foot = '<div class="nm-foot"><div><span class="nm-dot ' + (d.at && Date.now() - new Date(d.at).getTime() < 2 * 3600000 ? 'ok' : 'old') + '">●</span> Updated <b>' + (d.at ? esc(hhmm(d.at)) : '—') + '</b> · ' + esc(dlong(d.day)) +
       ' · live from NMMS, read again every 5 minutes' + (d.error ? ' <span style="color:#b45309">· last reading failed, showing the saved one</span>' : '') +
       ' <span class="muted">· a GP with no attendance is not on the NMMS report, so it shows 0</span></div>' +
-      '<div class="row"><button id="nmXlsx">⬇ Excel</button><button id="nmRef">' + (state.busy ? '…' : '↻ Refresh') + '</button></div></div>';
+      '<div class="row"><button id="nmXlsx">⬇ Excel</button></div></div>';
 
     box.innerHTML = '<div class="nm-wrap">' + left + right + '</div>' + foot;
   }

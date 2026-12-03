@@ -246,6 +246,9 @@ async function saveDay(env, b) {
    plus the block's one muster-roll page (work code, MR no, PD). Older days are filled in a few at a time. ---- */
 const NMMS_URL = 'https://vbgramgrep.dord.gov.in/vbgramg/NMMS_DailyAttendance.aspx?payload=IzziLNAymJchlcnPPacnsdQoI-ngHemmVBANi0W1zLOIojjaqznheXKmUrJz5koid96Il_lQ5mXgyt7BarQWJIoGc63C1lqjyk8OS8WvNlw';
 const LIVE_MS = 5 * 60000;
+// the report's links carry no codes (payload=…), so district / block are found by name. Known blocks here;
+// others can pass &dn=&bn= once (the block name is then kept in nmms_meta).
+const NMMS_NAMES = { 'WB-08-005': { dist: 'COOCH BEHAR', blk: 'DINHATA-I' } };
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" };
 const hdec = (s) => String(s || '').replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) =>
   e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : +e.slice(1)) : (ENT[e.toLowerCase()] ?? m));
@@ -356,6 +359,7 @@ async function nmmsRead(blk, names, wantDays, trace) {
       if (what === 'block') { blkRow = x; out.block = x.name; }
       p = await c.get(new URL(x.link, p.url).href, { headers: { Referer: p.url } });
     }
+    if (!ok) { out.missing = (out.missing || []).concat(want.day); continue; }   // not on the report that day (or name not matched): save nothing
     const day = { day: want.day, rows: ok ? hlevel(p.html).map(({ name, works, msrs, pd }) => ({ name, works, msrs, pd })) : [] };
     if (ok && want.detail && blkRow && blkRow.mlink) {
       try {
@@ -377,11 +381,13 @@ async function nmmsLive(env, blk, force, hint) {
   await stateStmt(env, 'nmmslock:' + blk, null).run();
   let meta = null; try { meta = await db.prepare('SELECT name FROM nmms_meta WHERE blk = ?').bind(blk).first(); } catch (e) {}
   const have = new Set((await db.prepare('SELECT DISTINCT day FROM nmms_block WHERE blk = ?').bind(blk).raw()).map((r) => r[0]));
-  const res = await nmmsRead(blk, { dist: hint.dn, blk: (meta && meta.name) || hint.bn }, (dates) => {
+  const known = NMMS_NAMES[blk] || {};
+  const res = await nmmsRead(blk, { dist: hint.dn || known.dist, blk: hint.bn || known.blk || (meta && meta.name) }, (dates) => {
     const list = [{ day: dates[0], detail: true }];                           // newest day, with works
     for (const d of dates.slice(1)) if (!have.has(d) && list.length < 3) list.push({ day: d });   // 2 missing older days per reading
     return list;
   });
+  if (!res.days.some((d) => d.day === res.dates[0])) throw new Error('block not found on the NMMS report for ' + res.dates[0] + ' (district/block name?)');
   for (const d of res.days) {
     await saveDay(env, { blk, name: res.block, day: d.day, rows: d.rows.map((x) => [x.name, x.works, x.msrs, x.pd, x.detail ? JSON.stringify(x.detail) : null]) });
   }
@@ -404,7 +410,7 @@ async function nmms(req, env, url) {
   const hdr = { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' };
   if (url.searchParams.get('debug') === '1') {         // what the live reader sees, step by step (nothing saved)
     const trace = [];
-    try { await nmmsRead(blk, { dist: url.searchParams.get('dn') || '', blk: url.searchParams.get('bn') || '' }, (d) => [{ day: d[0], detail: false }], trace); }
+    try { await nmmsRead(blk, { dist: url.searchParams.get('dn') || (NMMS_NAMES[blk] || {}).dist || '', blk: url.searchParams.get('bn') || (NMMS_NAMES[blk] || {}).blk || '' }, (d) => [{ day: d[0], detail: false }], trace); }
     catch (e) { trace.push({ error: String(e && e.message || e) }); }
     return new Response(JSON.stringify(trace, null, 1), { headers: { ...CORS, 'Content-Type': 'application/json' } });
   }

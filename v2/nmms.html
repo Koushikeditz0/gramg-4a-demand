@@ -58,6 +58,16 @@
     .nm-bar i{background:linear-gradient(90deg,#3b82f6,#60a5fa);box-shadow:0 0 6px rgba(59,130,246,.35);}
     .nm-row:hover{background:rgba(239,246,255,.7);} .nm-foot{background:rgba(248,250,252,.6);}
     .nm-foot button,.nm-ord{background:rgba(255,255,255,.8);box-shadow:0 1px 2px rgba(15,23,42,.06);}
+    /* more gloss + orange glow (Koushik 2026-12-03) */
+    html,body{background:radial-gradient(ellipse 60% 45% at 100% 0%,rgba(251,146,60,.28),rgba(251,146,60,0) 70%),radial-gradient(ellipse 55% 40% at 0% 100%,rgba(253,186,116,.22),rgba(253,186,116,0) 70%),linear-gradient(160deg,#dbeafe 0%,#eef2ff 45%,#fff7ed 100%) fixed;}
+    #nmCard{background:rgba(255,255,255,.62);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);
+      box-shadow:0 14px 40px rgba(30,64,120,.18),0 0 0 1px rgba(251,146,60,.18),0 0 30px rgba(251,146,60,.16),inset 0 1px 0 #fff;}
+    .nm-left{background:linear-gradient(150deg,#2b6cb6 0%,#1f4e79 48%,#152f4d 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),inset 0 -1px 0 rgba(0,0,0,.2);}
+    .nm-left::before{inset:0 0 50% 0;background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.06) 70%,rgba(255,255,255,0));border-radius:0 0 50% 50%/0 0 18px 18px;}
+    .nm-left::after{width:260px;height:260px;right:-90px;bottom:-100px;background:radial-gradient(circle,rgba(251,146,60,.55),rgba(249,115,22,.18) 45%,rgba(249,115,22,0) 70%);}
+    .nm-bars i.on{background:linear-gradient(180deg,#fed7aa,#fb923c);box-shadow:0 0 14px rgba(251,146,60,.7),inset 0 1px 0 rgba(255,255,255,.7);}
+    .nm-bar i{background:linear-gradient(90deg,#3b82f6,#60a5fa 70%,#fb923c);box-shadow:0 0 8px rgba(59,130,246,.4),inset 0 1px 0 rgba(255,255,255,.5);}
+    .nm-pill{background:rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.35);}
   </style>
 </head>
 <body data-nmms="WB-08-005">

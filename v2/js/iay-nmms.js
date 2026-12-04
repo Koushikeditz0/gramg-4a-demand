@@ -75,7 +75,7 @@
         '<div class="nm-st"><div><b>' + tot.gps + '</b><span>GPs working</span></div><div><b>' + nf(tot.msrs) + '</b><span>MRs</span></div><div><b>' + nf(tot.works) + '</b><span>works</span></div></div>' +
         bars(m.keys.map(function (k) { return { day: k, v: k === d.day ? tot.pd : days[k].pd }; }), 'nm-bars') +
         '<div class="nm-bx"><span>' + esc(dshort(m.keys[0])) + '</span><span>' + esc(dlong(d.day)) + '</span></div>' +
-        (!isToday ? '<div class="nm-warn">Today is not on the NMMS report yet — showing ' + esc(dlong(d.day)) + '.</div>' : '') +
+        (d.pending ? '<div class="nm-warn">' + esc(d.block || 'This block') + ' has no NMMS attendance for ' + esc(dlong(d.pending)) + ' yet' + (d.at ? ' (checked ' + esc(hhmm(d.at)) + ')' : '') + ' — showing ' + esc(dlong(d.day)) + '.</div>' : !isToday ? '<div class="nm-warn">Today is not on the NMMS report yet — showing ' + esc(dlong(d.day)) + '.</div>' : '') +
         '<div class="nm-src">Gram Setu · from NMMS public report' + (d.at ? ' · ' + esc(hhmm(d.at)) : '') + '</div>' +
       '</div>';
 

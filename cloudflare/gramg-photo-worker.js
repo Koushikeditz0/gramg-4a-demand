@@ -387,7 +387,13 @@ async function nmmsLive(env, blk, force, hint) {
     for (const d of dates.slice(1)) if (!have.has(d) && list.length < 3) list.push({ day: d });   // 2 missing older days per reading
     return list;
   });
-  if (!res.days.some((d) => d.day === res.dates[0])) throw new Error('block not found on the NMMS report for ' + res.dates[0] + ' (district/block name?)');
+  const newest = res.dates[0], gotNewest = res.days.some((d) => d.day === newest);
+  if (!gotNewest) {
+    // Early morning the newest date is on the list but this block has no attendance yet.
+    // If the block was read before (names are right), just remember "checked, not yet"; otherwise it is a real error.
+    if (!have.size && !res.days.length) throw new Error('block not found on the NMMS report for ' + newest + ' (district/block name?)');
+    await db.batch([stateStmt(env, 'nmms:' + blk, null), stateStmt(env, 'nmmsnone:' + blk, +newest.replace(/-/g, ''))]);
+  } else await stateStmt(env, 'nmmsnone:' + blk, 0).run();
   for (const d of res.days) {
     await saveDay(env, { blk, name: res.block, day: d.day, rows: d.rows.map((x) => [x.name, x.works, x.msrs, x.pd, x.detail ? JSON.stringify(x.detail) : null]) });
   }
@@ -427,8 +433,9 @@ async function nmms(req, env, url) {
   const days = await db.prepare('SELECT day, gp_name, pd, msrs, works FROM nmms_block WHERE blk = ? AND day >= ? ORDER BY day').bind(blk, from).raw();
   const st = await db.prepare('SELECT at FROM sync_state WHERE key = ?').bind('nmms:' + blk).first();
   let name = null; try { const n = await db.prepare('SELECT name FROM nmms_meta WHERE blk = ?').bind(blk).first(); name = n && n.name; } catch (e) {}
+  let pending = null; try { const pn = await db.prepare('SELECT total FROM sync_state WHERE key = ?').bind('nmmsnone:' + blk).first(); const v = String(pn && pn.total || ''); if (/^\d{8}$/.test(v)) { const iso = v.slice(0, 4) + '-' + v.slice(4, 6) + '-' + v.slice(6); if (!day || iso > day) pending = iso; } } catch (e) {}
   let gps = []; try { gps = (await db.prepare('SELECT gp_name FROM nmms_gps WHERE blk = ? ORDER BY gp_name').bind(blk).raw()).map((r) => r[0]); } catch (e) {}
-  return new Response(JSON.stringify({ blk, block: name, gps, day, at: st && st.at, live: !liveErr, error: liveErr, fields: ['gp_name', 'works', 'msrs', 'pd', 'detail'], rows, days }), { headers: hdr });
+  return new Response(JSON.stringify({ blk, block: name, gps, day, pending, at: st && st.at, live: !liveErr, error: liveErr, fields: ['gp_name', 'works', 'msrs', 'pd', 'detail'], rows, days }), { headers: hdr });
 }
 
 export default {

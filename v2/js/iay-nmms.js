@@ -103,13 +103,13 @@
       var pv = prev ? (days[prev].gp[k] || 0) : null;
       var h = '<div class="nm-row' + (r.zero ? ' zero' : '') + (mine === k ? ' me' : '') + (open ? ' open' : '') + '" data-k="' + esc(k) + '">' +
         '<span class="nm-car">' + (open ? '⌄' : '›') + '</span>' +
-        '<div class="nm-nm"><b>' + esc(r.name) + '</b><span>' + (r.zero ? 'no attendance' : nf(r.works) + ' works · ' + nf(r.msrs) + ' MRs') + (lm && lm[k] != null ? ' · ' + attTxt(r.pd, lm[k]) : '') + '</span></div>' +
+        '<div class="nm-nm"><b>' + esc(r.name) + '</b><span>' + (r.zero ? 'no attendance' : nf(r.works) + ' works · ' + nf(r.msrs) + ' MRs') + '</span></div>' +
         // with labour numbers the bar and % = attendance of that GP's own labour (Koushik 2026-12-05); else share of the block
         (lm && lm[k] ? '<div class="nm-bar" title="' + esc(attTxt(r.pd, lm[k])) + '"><i style="width:' + Math.min(100, Math.round(r.pd * 100 / lm[k])) + '%"></i></div>' +
           '<div class="nm-pc">' + Math.round(r.pd * 100 / lm[k]) + '%</div>'
         : '<div class="nm-bar"><i style="width:' + Math.round(r.pd * 100 / maxPd) + '%"></i></div>' +
           '<div class="nm-pc">' + share + '%</div>') +
-        '<div class="nm-pd"><b>' + nf(r.pd) + '</b>' + (pv != null ? chg(r.pd, pv) : '') + '</div>' +
+        '<div class="nm-pd"><b>' + nf(r.pd) + (lm && lm[k] != null ? '<small class="nm-of">/' + nf(lm[k]) + '</small>' : '') + '</b>' + (pv != null ? chg(r.pd, pv) : '') + '</div>' +
       '</div>';
       if (open) {
         var w = {};

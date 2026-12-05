@@ -14,7 +14,7 @@
   var WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var dlong = function (iso) { var d = new Date(iso + 'T00:00:00'); return isNaN(d) ? iso : WD[d.getDay()] + ' ' + d.getDate() + ' ' + MO[d.getMonth()]; };
   var dshort = function (iso) { var d = new Date(iso + 'T00:00:00'); return isNaN(d) ? iso : d.getDate() + ' ' + MO[d.getMonth()]; };
-  var state = { data: null, blk: '', gps: [], pick: '', open: {}, order: 'pd', busy: false };
+  var state = { data: null, lab: null, blk: '', gps: [], pick: '', open: {}, order: 'pd', busy: false };
 
   function istToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()); }
   function hhmm(t) { return new Date(t).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' }); }
@@ -58,6 +58,13 @@
     o.shownDay = j.day; o.day = t; o.rows = [];
     return o;
   }
+  // Non-PBA labour on muster rolls per GP (Daily Mandays All − IAY), read by the Worker at 5 AM and 10 AM (2026-12-05)
+  function labMap() {
+    var l = state.lab, o = null;
+    if (l && l.rows && l.rows.length) { o = {}; l.rows.forEach(function (r) { o[letters(r[0])] = Math.max(0, (+r[1] || 0) - (+r[2] || 0)); }); }
+    return o;
+  }
+  function attTxt(att, lab) { return nf(att) + ' / ' + nf(lab) + ' labour' + (lab ? ' (' + Math.round(att * 100 / lab) + '%)' : ''); }
   function model() {
     var d = state.data, rows = rowsWithZero(d), days = byDay(d), keys = Object.keys(days).sort().slice(-8);
     if (keys.indexOf(d.day) < 0) keys = keys.concat([d.day]).sort().slice(-8);
@@ -72,7 +79,8 @@
     if (!d) { box.innerHTML = '<div class="muted" style="padding:12px">Loading…</div>'; return; }
     if (!d.day) { box.innerHTML = '<div class="muted" style="padding:12px">' + (d.error ? 'Could not read the NMMS report just now (' + esc(d.error) + '). It will try again in a few minutes.' : 'No attendance on the NMMS report yet.') + '</div>'; return; }
     var m = model(), tot = m.tot, days = m.days, prev = m.prev, isToday = d.day === istToday();
-    if (d.shownDay) prev = null;            // all 0 before attendance: no red ▼ against yesterday
+    if (d.shownDay) prev = null;
+    var lm = labMap(), labTot = 0; if (lm) for (var lk in lm) labTot += lm[lk];            // all 0 before attendance: no red ▼ against yesterday
     var sorted = m.rows.slice().sort(state.order === 'name' ? function (a, b) { return a.name < b.name ? -1 : 1; } : function (a, b) { return b.pd - a.pd || (a.name < b.name ? -1 : 1); });
     var mine = state.pick ? letters(state.pick) : '', maxPd = Math.max.apply(null, m.rows.map(function (r) { return r.pd; }).concat([1]));
 
@@ -80,9 +88,10 @@
       '<div class="nm-left"><i class="nm-shine"></i>' +
         '<button id="nmRef" class="nm-ref' + (state.busy ? ' spin' : '') + '" title="Refresh — read NMMS now" aria-label="Refresh">↻</button>' + '<div class="nm-tag"><span class="nm-pill">● NMMS</span> ' + esc(dlong(d.day).toUpperCase()) + '</div>' +
         '<div class="nm-blk">' + esc(d.block || 'Whole block') + '</div>' +
-        '<div class="nm-big">' + nf(tot.pd) + '<small>PD</small></div>' +
+        '<div class="nm-big">' + nf(tot.pd) + (lm && labTot ? '<span class="nm-of">/' + nf(labTot) + '</span>' : '') + '<small>PD</small></div>' +
         (prev ? '<div class="nm-vs">' + chg(tot.pd, days[prev].pd) + ' vs ' + esc(dshort(prev)) + '</div>' : '') +
         '<div class="nm-st"><div><b>' + tot.gps + '</b><span>GPs working</span></div><div><b>' + nf(tot.msrs) + '</b><span>MRs</span></div><div><b>' + nf(tot.works) + '</b><span>works</span></div></div>' +
+        (lm && labTot ? '<div class="nm-att"><div><em>' + Math.round(tot.pd * 100 / labTot) + '%</em> of labour on NMMS</div><div class="nm-attbar"><i style="width:' + Math.min(100, Math.round(tot.pd * 100 / labTot)) + '%"></i></div></div>' : '') +
         bars(m.keys.map(function (k) { return { day: k, v: k === d.day ? tot.pd : days[k].pd }; }), 'nm-bars') +
         '<div class="nm-bx"><span>' + esc(dshort(m.keys[0])) + '</span><span>' + esc(dlong(d.day)) + '</span></div>' +
         (d.shownDay ? '<div class="nm-note">No NMMS attendance yet today' + (d.at ? ' · checked ' + esc(hhmm(d.at)) : '') + '</div>' : '') +
@@ -95,9 +104,12 @@
       var h = '<div class="nm-row' + (r.zero ? ' zero' : '') + (mine === k ? ' me' : '') + (open ? ' open' : '') + '" data-k="' + esc(k) + '">' +
         '<span class="nm-car">' + (open ? '⌄' : '›') + '</span>' +
         '<div class="nm-nm"><b>' + esc(r.name) + '</b><span>' + (r.zero ? 'no attendance' : nf(r.works) + ' works · ' + nf(r.msrs) + ' MRs') + '</span></div>' +
-        '<div class="nm-bar"><i style="width:' + Math.round(r.pd * 100 / maxPd) + '%"></i></div>' +
-        '<div class="nm-pc">' + share + '%</div>' +
-        '<div class="nm-pd"><b>' + nf(r.pd) + '</b>' + (pv != null ? chg(r.pd, pv) : '') + '</div>' +
+        // with labour numbers the bar and % = attendance of that GP's own labour (Koushik 2026-12-05); else share of the block
+        (lm && lm[k] ? '<div class="nm-bar" title="' + esc(attTxt(r.pd, lm[k])) + '"><i style="width:' + Math.min(100, Math.round(r.pd * 100 / lm[k])) + '%"></i></div>' +
+          '<div class="nm-pc">' + Math.round(r.pd * 100 / lm[k]) + '%</div>'
+        : '<div class="nm-bar"><i style="width:' + Math.round(r.pd * 100 / maxPd) + '%"></i></div>' +
+          '<div class="nm-pc">' + share + '%</div>') +
+        '<div class="nm-pd"><b>' + nf(r.pd) + (lm && lm[k] != null ? '<small class="nm-of">/' + nf(lm[k]) + '</small>' : '') + '</b>' + (pv != null ? chg(r.pd, pv) : '') + '</div>' +
       '</div>';
       if (open) {
         var w = {};
@@ -144,6 +156,8 @@
     if (!state.blk || !CFG.PHOTO_WORKER_URL) return Promise.resolve();
     state.busy = true; if (state.data) render();
     var hint = HINT[state.blk] || {};
+    fetch(CFG.PHOTO_WORKER_URL.replace(/\/+$/, '') + '/reports/labour?blk=' + encodeURIComponent(state.blk))
+      .then(function (r) { return r.ok ? r.json() : null; }).then(function (j) { if (j && j.rows) { state.lab = j; if (state.data) render(); } }).catch(function () {});
     return fetch(CFG.PHOTO_WORKER_URL.replace(/\/+$/, '') + '/reports/nmms?blk=' + encodeURIComponent(state.blk) + (force ? '&force=1' : '') +
       (hint.dn ? '&dn=' + encodeURIComponent(hint.dn) + '&bn=' + encodeURIComponent(hint.bn) : ''), { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); })

@@ -116,6 +116,7 @@ async function reports(req, env, url) {
   // ---- Pi side ----
   // ---- Today's NMMS PD of a block (public data from the public NMMS report) ----
   if (route === 'nmms') return nmms(req, env, url);
+  if (route === 'labour') return labour(req, env, url);
 
   if (route === 'keys' || route === 'push' || route === 'snap') {
     if (!env.REGISTER_KEY) return json({ error: 'REGISTER_KEY_NOT_SET' }, 500);
@@ -436,6 +437,73 @@ async function nmms(req, env, url) {
   let pending = null; try { const pn = await db.prepare('SELECT total FROM sync_state WHERE key = ?').bind('nmmsnone:' + blk).first(); const v = String(pn && pn.total || ''); if (/^\d{8}$/.test(v)) { const iso = v.slice(0, 4) + '-' + v.slice(4, 6) + '-' + v.slice(6); if (!day || iso > day) pending = iso; } } catch (e) {}
   let gps = []; try { gps = (await db.prepare('SELECT gp_name FROM nmms_gps WHERE blk = ? ORDER BY gp_name').bind(blk).raw()).map((r) => r[0]); } catch (e) {}
   return new Response(JSON.stringify({ blk, block: name, gps, day, pending, at: st && st.at, live: !liveErr, error: liveErr, fields: ['gp_name', 'works', 'msrs', 'pd', 'detail'], rows, days }), { headers: hdr });
+}
+
+// ---------------- Labour on muster rolls per GP (Daily Mandays / dpc_sms_new.aspx), All and IAY only ----------------
+// Column 5 "Maximum Expected Unskilled Labour Engagement as per e-Muster Roll". All − IAY = labour that should show on NMMS.
+// Read twice a day: the first page open after 5 AM and after 10 AM IST (Koushik 2026-12-05).
+const LABOUR_URLS = { 'WB-08-005': 'https://vbgramgrep.dord.gov.in/VBGRAMG/dpc_sms_new.aspx?payload=s-EAE7318qZfbkKMa-nWI2_GDaT6IMk1M_V-hq6VAudr_MipzGZjnvSVvg75mqcE4kjYF6lc4iN1fstgH1S5hukIYTkOcNcCXPPrlbaQqjwFPveOWbCQSIYl-LQTxEwr2u1nrEeGD47KdV6nGbpMxp_k4Dj6MQgCuHhzVVBo8zyUDtMHv5uDvv_zEhGKKYSTnBIX9YqfxCCHbYqgOUkPPwN8tc6jUfDiJuk3kBv1vJMHCulwsrOBMiOFRkkbsGaAh32Gst2KWg7IykDbYNxCTpqD4b2VYpLIvedgTqIS3zsdhAsBISmKoiUGZL1oate87UfP7HYFb-AjDpn5FxSnFu9jWjYZu9t0fhwTd4lc6Es' };
+const LABOUR_IAY = /state scheme house for individual/i;     // the "IAY" scheme in the Work type list
+const LABOUR_SLOTS = [5, 10];                                // IST hours
+function labourDue(lastAt) {            // the newest 5 AM / 10 AM IST slot that has passed, later than the last reading?
+  const ist = new Date(Date.now() + 19800000), h = ist.getUTCHours();
+  const day0 = Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()) - 19800000;   // today 00:00 IST in UTC ms
+  const past = LABOUR_SLOTS.filter((x) => x <= h);
+  const slot = past.length ? day0 + past[past.length - 1] * 3600000 : day0 - 86400000 + LABOUR_SLOTS[LABOUR_SLOTS.length - 1] * 3600000;
+  return (lastAt || 0) < slot;
+}
+function labourRows(html) {           // GP rows of the result table only (the page is big)
+  const i = html.search(/Maximum Expected Unskilled/i); if (i < 0) return [];
+  const j = html.indexOf('</table>', i), part = html.slice(Math.max(0, html.lastIndexOf('<table', i)), j < 0 ? undefined : j + 8);
+  return hrows(part).filter(({ t }) => t.length >= 8 && /^\d+$/.test(t[0]) && !/^total$/i.test(t[1]) && /[A-Z]/i.test(t[1]))
+    .map(({ t }) => ({ name: t[1].toUpperCase(), n: hnum(t[4]), msrs: hnum(t[7]) }));
+}
+async function labourRead(blk, trace) {
+  const tr = (x) => { if (trace) trace.push(x); };
+  const u = LABOUR_URLS[blk]; if (!u) throw new Error('no Daily Mandays link for ' + blk);
+  const c = nmmsClient();
+  const pg = await c.get(u), f = hform(pg.html, pg.url);
+  const upd = isoDmy((hstrip(pg.html).match(/last Updated on\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i) || [])[1]);
+  const all = labourRows(pg.html);
+  tr({ step: 'all', updated: upd, rows: all.length, first: all.slice(0, 3), selects: Object.keys(f.sel) });
+  if (!all.length) throw new Error('Daily Mandays: no GP rows (link changed?)');
+  const nSc = Object.keys(f.sel).find((n) => f.sel[n].some((o) => LABOUR_IAY.test(o.v)));
+  if (!nSc) throw new Error('Daily Mandays: IAY scheme not in the list');
+  const fields = { [nSc]: f.sel[nSc].find((o) => LABOUR_IAY.test(o.v)).v, __EVENTTARGET: '', __EVENTARGUMENT: '' }; if (f.sub) fields[f.sub[0]] = f.sub[1];
+  const p2 = await c.post(pg, fields), iay = labourRows(p2.html);
+  tr({ step: 'iay', rows: iay.length, first: iay.slice(0, 3) });
+  const im = {}; for (const r of iay) im[hletters(r.name)] = r.n;
+  return { day: upd || new Date(Date.now() + 19800000).toISOString().slice(0, 10), rows: all.map((r) => [r.name, r.n, im[hletters(r.name)] || 0]) };
+}
+async function labour(req, env, url) {
+  const db = env.REPORTS, blk = url.searchParams.get('blk') || '';
+  if (req.method !== 'GET') return json({ error: 'NOT_FOUND' }, 404);
+  if (!BLK_RE.test(blk)) return json({ error: 'BAD_BLOCK' }, 400);
+  const hdr = { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' };
+  if (url.searchParams.get('debug') === '1') {
+    const trace = []; try { await labourRead(blk, trace); } catch (e) { trace.push({ error: String(e && e.message || e) }); }
+    return new Response(JSON.stringify(trace, null, 1), { headers: { ...CORS, 'Content-Type': 'application/json' } });
+  }
+  await db.batch([db.prepare('CREATE TABLE IF NOT EXISTS nmms_labour (blk TEXT NOT NULL, day TEXT NOT NULL, gp_name TEXT NOT NULL, all_n INTEGER, iay_n INTEGER, PRIMARY KEY (blk, day, gp_name)) WITHOUT ROWID'),
+    db.prepare('CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, at TEXT, total INTEGER) WITHOUT ROWID')]);
+  const st = await db.prepare('SELECT key, at FROM sync_state WHERE key IN (?, ?)').bind('lab:' + blk, 'lablock:' + blk).all();
+  const at = {}; for (const x of st.results || []) at[x.key.split(':')[0]] = Date.parse(x.at) || 0;
+  let err = null;
+  if ((url.searchParams.get('force') === '1' || labourDue(at.lab)) && Date.now() - (at.lablock || 0) > 60000) {
+    await stateStmt(env, 'lablock:' + blk, null).run();
+    try {
+      const r = await labourRead(blk);
+      if (await writeBudget(env, r.rows.length + 1)) {
+        await db.batch(r.rows.map((x) => db.prepare('INSERT INTO nmms_labour (blk, day, gp_name, all_n, iay_n) VALUES (?, ?, ?, ?, ?) ON CONFLICT(blk, day, gp_name) DO UPDATE SET all_n = excluded.all_n, iay_n = excluded.iay_n')
+          .bind(blk, r.day, x[0], x[1], x[2])).concat([stateStmt(env, 'lab:' + blk, r.rows.length)]));
+      }
+    } catch (e) { err = String(e && e.message || e).slice(0, 200); }
+  }
+  const last = await db.prepare('SELECT max(day) AS day FROM nmms_labour WHERE blk = ?').bind(blk).first();
+  const day = last && last.day;
+  const rows = day ? await db.prepare('SELECT gp_name, all_n, iay_n FROM nmms_labour WHERE blk = ? AND day = ? ORDER BY gp_name').bind(blk, day).raw() : [];
+  const s2 = await db.prepare('SELECT at FROM sync_state WHERE key = ?').bind('lab:' + blk).first();
+  return new Response(JSON.stringify({ blk, day, at: s2 && s2.at, error: err, fields: ['gp_name', 'all', 'iay'], rows }), { headers: hdr });
 }
 
 export default {

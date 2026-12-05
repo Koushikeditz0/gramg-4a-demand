@@ -115,7 +115,7 @@
       '<div class="nm-ord"><button data-nm-order="pd" class="' + (state.order === 'pd' ? 'on' : '') + '">PD</button><button data-nm-order="name" class="' + (state.order === 'name' ? 'on' : '') + '">A–Z</button></div></div>' +
       '<div class="nm-list">' + list + '</div></div>';
 
-    var foot = '<div class="nm-foot"><div><span class="nm-dot ' + (d.at && Date.now() - new Date(d.at).getTime() < 2 * 3600000 ? 'ok' : 'old') + '">●</span> Updated <b>' + (d.at ? esc(hhmm(d.at)) : '—') + '</b> · ' + esc(dlong(d.day)) +
+    var foot = '<div class="nm-foot"><div><span class="nm-dot ' + (d.at && Date.now() - new Date(d.at).getTime() < 2 * 3600000 ? 'ok' : 'old') + '">●</span> Updated <b>' + (d.at ? esc(hhmm(d.at)) : '—') + '</b> · ' + esc(dlong(d.at ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(d.at)) : d.day)) +
       ' · live from NMMS, read again every 5 minutes' + (d.error ? ' <span style="color:#b45309">· last reading failed, showing the saved one</span>' : '') +
       ' <span class="muted">· a GP with no attendance is not on the NMMS report, so it shows 0</span></div>' +
       '<div class="row"><button id="nmXlsx">⬇ Excel</button></div></div>';

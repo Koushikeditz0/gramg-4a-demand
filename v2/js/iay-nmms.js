@@ -91,7 +91,7 @@
         '<div class="nm-big">' + nf(tot.pd) + '<small>PD</small></div>' +
         (prev ? '<div class="nm-vs">' + chg(tot.pd, days[prev].pd) + ' vs ' + esc(dshort(prev)) + '</div>' : '') +
         '<div class="nm-st"><div><b>' + tot.gps + '</b><span>GPs working</span></div><div><b>' + nf(tot.msrs) + '</b><span>MRs</span></div><div><b>' + nf(tot.works) + '</b><span>works</span></div></div>' +
-        (lm && labTot ? '<div class="nm-att"><div><b>' + nf(tot.pd) + '</b> of <b>' + nf(labTot) + '</b> Non-PBA labour on NMMS <em>' + Math.round(tot.pd * 100 / labTot) + '%</em></div><div class="nm-attbar"><i style="width:' + Math.min(100, Math.round(tot.pd * 100 / labTot)) + '%"></i></div></div>' : '') +
+        (lm && labTot ? '<div class="nm-att"><div><b>' + nf(tot.pd) + '</b> of <b>' + nf(labTot) + '</b> labour on NMMS <em>' + Math.round(tot.pd * 100 / labTot) + '%</em></div><div class="nm-attbar"><i style="width:' + Math.min(100, Math.round(tot.pd * 100 / labTot)) + '%"></i></div></div>' : '') +
         bars(m.keys.map(function (k) { return { day: k, v: k === d.day ? tot.pd : days[k].pd }; }), 'nm-bars') +
         '<div class="nm-bx"><span>' + esc(dshort(m.keys[0])) + '</span><span>' + esc(dlong(d.day)) + '</span></div>' +
         (d.shownDay ? '<div class="nm-note">No NMMS attendance yet today' + (d.at ? ' · checked ' + esc(hhmm(d.at)) : '') + '</div>' : '') +

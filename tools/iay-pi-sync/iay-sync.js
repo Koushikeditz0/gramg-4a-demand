@@ -57,8 +57,8 @@ const CFG = {
   payDone: process.argv.includes('--with-done'),
   // Today's NMMS person-days of the whole block (public NMMS Daily Attendance) → Worker /reports → D1
   nmmsOn: env('NMMS_TODAY', 'off').toLowerCase() === 'on',     // off: the Worker now reads NMMS live itself (2026-12-03)
-  nmmsEvery: Math.max(30, +env('NMMS_EVERY_MIN', '60') || 60),  // minutes between runs (also limited by INTERVAL_MIN)
-  nmmsHours: env('NMMS_HOURS', '7-20'),                          // only between these hours (IST)
+  nmmsEvery: Math.max(5, +env('NMMS_EVERY_MIN', '10') || 10),   // minutes between runs (own timer, 2026-12-05)
+  nmmsHours: env('NMMS_HOURS', '5-22'),                          // only between these hours (IST); mates mark from 5 AM
   nmmsUrl: env('NMMS_URL'),                                      // empty = built-in link
   nmmsNow: process.argv.includes('--nmms-now')
 };
@@ -304,7 +304,7 @@ async function payTick() {
 
 // ---------------- Today's NMMS PD of the block → D1 (every NMMS_EVERY_MIN in NMMS_HOURS) ----------------
 const NMMS = require('./nmms-today.js');
-let nmmsLast = 0;
+let nmmsLast = 0, nmmsBusy = false;
 async function nmmsRun() {
   const dist = CFG.regDist || reg.dist, blk = CFG.regBlock || reg.blk;
   if (!dist || !blk) throw new Error('District/Block not known yet — wait for one normal run, or set REGISTER_DISTRICT and REGISTER_BLOCK in .env');
@@ -324,9 +324,9 @@ async function nmmsRun() {
 }
 async function nmmsTick() {
   if (!CFG.nmmsOn || !CFG.payUrl || !CFG.payKey || !inRange(CFG.nmmsHours)) return;
-  if (Date.now() - nmmsLast < (CFG.nmmsEvery - 5) * 60000) return;
-  nmmsLast = Date.now();
-  try { await nmmsRun(); } catch (e) { log('❌ NMMS today failed: ' + e.message); }
+  if (nmmsBusy || Date.now() - nmmsLast < CFG.nmmsEvery * 60000 - 30000) return;
+  nmmsLast = Date.now(); nmmsBusy = true;
+  try { await nmmsRun(); } catch (e) { log('❌ NMMS today failed: ' + e.message); } finally { nmmsBusy = false; }
 }
 
 // ---------------- one full run ----------------
@@ -396,6 +396,7 @@ async function loop() {
   if (CFG.digestNow) { if (!CFG.ntfyUrl) { log('❌ NTFY_URL is empty in .env'); process.exit(1); } try { await sendDigest(); } catch (e) { log('❌ ' + e.message); process.exit(1); } return; }
   if (CFG.ntfyUrl && !CFG.once) { setInterval(digestTick, 60000); log(`🔔 Morning summary at ${CFG.digestAt} → ${CFG.ntfyUrl}/${CFG.ntfyTopic}`); }
   if (CFG.regUrl) log(`📒 Work Register once a day after ${CFG.regAt}${CFG.regKey ? '' : ' — ⚠ REGISTER_KEY missing, so it is OFF'}`);
+  if (CFG.nmmsOn && CFG.payUrl && CFG.payKey && !CFG.once) { setInterval(nmmsTick, 60000); nmmsTick(); }
   if (CFG.nmmsOn && CFG.payUrl && CFG.payKey) log(`📱 NMMS today (block) every ${CFG.nmmsEvery} min in hours ${CFG.nmmsHours} IST`);
   if (CFG.payOn && CFG.payUrl && CFG.payKey) log(`💳 Payment reports every ${CFG.payEvery} min in hours ${CFG.payHours} IST + night run at ${CFG.payNightAt}`);
   log(`IAY Pi Sync started — every ${CFG.every} min, hours ${CFG.hours} IST, ${CFG.gps.length ? CFG.gps.join(', ') : 'whole block'}${CFG.dry ? ' (dry run)' : ''}`);
@@ -406,7 +407,6 @@ async function loop() {
       if (!CFG.once) await registerTick();
     } else log('… outside active hours, waiting');
     if (!CFG.once) await payTick();
-    if (!CFG.once) await nmmsTick();
     if (CFG.once) break;
     await new Promise(r => setTimeout(r, CFG.every * 60000));
   }

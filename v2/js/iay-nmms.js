@@ -49,6 +49,15 @@
     return '<span class="nm-chg ' + (x > 0 ? 'up' : x < 0 ? 'down' : 'same') + '">' + (x > 0 ? '▲' : x < 0 ? '▼' : '=') + ' ' + nf(Math.abs(x)) + '</span>';
   }
 
+  // After midnight (IST) the page shows TODAY with every GP at 0 until NMMS has attendance (Koushik 2026-12-05);
+  // the last saved day stays in the 8-day bars and is the "vs" day.
+  function toToday(j) {
+    var t = istToday();
+    if (!j || !j.day || j.day >= t) return j;
+    var o = {}; for (var k in j) o[k] = j[k];
+    o.shownDay = j.day; o.day = t; o.rows = [];
+    return o;
+  }
   function model() {
     var d = state.data, rows = rowsWithZero(d), days = byDay(d), keys = Object.keys(days).sort().slice(-8);
     if (keys.indexOf(d.day) < 0) keys = keys.concat([d.day]).sort().slice(-8);
@@ -63,6 +72,7 @@
     if (!d) { box.innerHTML = '<div class="muted" style="padding:12px">Loading…</div>'; return; }
     if (!d.day) { box.innerHTML = '<div class="muted" style="padding:12px">' + (d.error ? 'Could not read the NMMS report just now (' + esc(d.error) + '). It will try again in a few minutes.' : 'No attendance on the NMMS report yet.') + '</div>'; return; }
     var m = model(), tot = m.tot, days = m.days, prev = m.prev, isToday = d.day === istToday();
+    if (d.shownDay) prev = null;            // all 0 before attendance: no red ▼ against yesterday
     var sorted = m.rows.slice().sort(state.order === 'name' ? function (a, b) { return a.name < b.name ? -1 : 1; } : function (a, b) { return b.pd - a.pd || (a.name < b.name ? -1 : 1); });
     var mine = state.pick ? letters(state.pick) : '', maxPd = Math.max.apply(null, m.rows.map(function (r) { return r.pd; }).concat([1]));
 
@@ -75,7 +85,7 @@
         '<div class="nm-st"><div><b>' + tot.gps + '</b><span>GPs working</span></div><div><b>' + nf(tot.msrs) + '</b><span>MRs</span></div><div><b>' + nf(tot.works) + '</b><span>works</span></div></div>' +
         bars(m.keys.map(function (k) { return { day: k, v: k === d.day ? tot.pd : days[k].pd }; }), 'nm-bars') +
         '<div class="nm-bx"><span>' + esc(dshort(m.keys[0])) + '</span><span>' + esc(dlong(d.day)) + '</span></div>' +
-        (d.pending ? '<div class="nm-warn">' + esc(d.block || 'This block') + ' has no NMMS attendance for ' + esc(dlong(d.pending)) + ' yet' + (d.at ? ' (checked ' + esc(hhmm(d.at)) + ')' : '') + ' — showing ' + esc(dlong(d.day)) + '.</div>' : !isToday ? '<div class="nm-warn">Today is not on the NMMS report yet — showing ' + esc(dlong(d.day)) + '.</div>' : '') +
+        (d.shownDay ? '<div class="nm-note">No NMMS attendance yet today' + (d.at ? ' · checked ' + esc(hhmm(d.at)) : '') + '</div>' : '') +
         '<div class="nm-src">Gram Setu · from NMMS public report' + (d.at ? ' · ' + esc(hhmm(d.at)) : '') + '</div>' +
       '</div>';
 
@@ -137,7 +147,7 @@
     return fetch(CFG.PHOTO_WORKER_URL.replace(/\/+$/, '') + '/reports/nmms?blk=' + encodeURIComponent(state.blk) + (force ? '&force=1' : '') +
       (hint.dn ? '&dn=' + encodeURIComponent(hint.dn) + '&bn=' + encodeURIComponent(hint.bn) : ''), { cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); })
-      .then(function (j) { state.busy = false; state.data = j; $('nmCard').classList.remove('hidden'); render(); })
+      .then(function (j) { state.busy = false; state.data = toToday(j); $('nmCard').classList.remove('hidden'); render(); })
       .catch(function () { state.busy = false; $('nmCard').classList.remove('hidden'); if (state.data) render(); else $('nmBody').innerHTML = '<div class="muted" style="padding:12px">Could not load today\'s NMMS figures. It will try again at the next refresh.</div>'; });
   }
 

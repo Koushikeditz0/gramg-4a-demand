@@ -470,8 +470,19 @@ async function labourRead(blk, trace) {
   const nSc = Object.keys(f.sel).find((n) => f.sel[n].some((o) => LABOUR_IAY.test(o.v)));
   if (!nSc) throw new Error('Daily Mandays: IAY scheme not in the list');
   const fields = { [nSc]: f.sel[nSc].find((o) => LABOUR_IAY.test(o.v)).v, __EVENTTARGET: '', __EVENTARGUMENT: '' }; if (f.sub) fields[f.sub[0]] = f.sub[1];
-  const p2 = await c.post(pg, fields), iay = labourRows(p2.html);
-  tr({ step: 'iay', rows: iay.length, first: iay.slice(0, 3) });
+  const look = (p) => ({ len: p.html.length, url: p.url.replace(/payload=[^&]+/, 'payload=…').slice(0, 120), title: hstrip((p.html.match(/<title>([\s\S]*?)<\/title>/i) || [])[1]).slice(0, 80),
+    picked: (hform(p.html, p.url).sel[nSc] || []).filter((o) => o.on).map((o) => o.v).join('|').slice(0, 80),
+    alert: (p.html.match(/alert\(['"]([^'"]{0,160})/i) || [])[1] || '', text: hstrip(p.html.slice(Math.max(0, p.html.search(/Maximum Expected|No Record|not found/i)))).slice(0, 300) });
+  let p2 = await c.post(pg, fields), iay = labourRows(p2.html);
+  tr({ step: 'iay (submit)', rows: iay.length, first: iay.slice(0, 3), ...look(p2) });
+  if (!iay.length) {       // the list may post back on change first; then press Submit on that page
+    const p1 = await c.post(pg, { [nSc]: fields[nSc], __EVENTTARGET: nSc, __EVENTARGUMENT: '' });
+    tr({ step: 'iay change postback', ...look(p1) });
+    const f1 = hform(p1.html, p1.url), fl = { [nSc]: fields[nSc], __EVENTTARGET: '', __EVENTARGUMENT: '' }; if (f1.sub) fl[f1.sub[0]] = f1.sub[1];
+    p2 = await c.post(p1, fl); iay = labourRows(p2.html);
+    tr({ step: 'iay (change + submit)', rows: iay.length, first: iay.slice(0, 3), ...look(p2) });
+  }
+  if (!iay.length) throw new Error('Daily Mandays: IAY filter gave no rows');
   const im = {}; for (const r of iay) im[hletters(r.name)] = r.n;
   return { day: upd || new Date(Date.now() + 19800000).toISOString().slice(0, 10), rows: all.map((r) => [r.name, r.n, im[hletters(r.name)] || 0]) };
 }

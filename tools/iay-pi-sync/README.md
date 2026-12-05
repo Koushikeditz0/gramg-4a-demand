@@ -143,8 +143,8 @@ Public "NMMS Daily Attendance" report (login লাগে না) থেকে B
 
 | নাম | কাজ |
 |---|---|
-| `NMMS_TODAY` | default **off**: এখন Worker নিজেই page খুললে NMMS live পড়ে (5 মিনিট মনে রাখে)। Pi দিয়েও পড়াতে চাইলে `on` |
-| `NMMS_EVERY_MIN` | কত মিনিট পরপর (default 60, কমপক্ষে 30; আসলে `INTERVAL_MIN`-এর পরের run-এ চলে) |
-| `NMMS_HOURS` | কোন ঘণ্টায় (default `7-20`) |
+| `NMMS_TODAY` | default **off**। 2026-12-05 থেকে portal Cloudflare-কে 401 দিচ্ছে, তাই Worker নিজে পড়তে পারছে না → **`on` রাখো**, Pi পড়ে D1-এ পাঠাবে |
+| `NMMS_EVERY_MIN` | কত মিনিট পরপর (default 10, কমপক্ষে 5; নিজের আলাদা timer, অন্য run-এর জন্য অপেক্ষা করে না) |
+| `NMMS_HOURS` | কোন ঘণ্টায় (default `5-22`) |
 
 যে GP-তে সেদিন হাজিরা নেই, report সেটা দেখায় না, তাই page-এ 0। Test: `docker compose run --rm iay-pi-sync node iay-sync.js --nmms-now --dry-run` (`data/nmms-dry.json`); এখনই পাঠানো: `--nmms-now`।

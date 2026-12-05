@@ -443,7 +443,9 @@ async function nmms(req, env, url) {
 // Column 5 "Maximum Expected Unskilled Labour Engagement as per e-Muster Roll". All − IAY = labour that should show on NMMS.
 // Read twice a day: the first page open after 5 AM and after 10 AM IST (Koushik 2026-12-05).
 const LABOUR_URLS = { 'WB-08-005': 'https://vbgramgrep.dord.gov.in/VBGRAMG/dpc_sms_new.aspx?payload=s-EAE7318qZfbkKMa-nWI2_GDaT6IMk1M_V-hq6VAudr_MipzGZjnvSVvg75mqcE4kjYF6lc4iN1fstgH1S5hukIYTkOcNcCXPPrlbaQqjwFPveOWbCQSIYl-LQTxEwr2u1nrEeGD47KdV6nGbpMxp_k4Dj6MQgCuHhzVVBo8zyUDtMHv5uDvv_zEhGKKYSTnBIX9YqfxCCHbYqgOUkPPwN8tc6jUfDiJuk3kBv1vJMHCulwsrOBMiOFRkkbsGaAh32Gst2KWg7IykDbYNxCTpqD4b2VYpLIvedgTqIS3zsdhAsBISmKoiUGZL1oate87UfP7HYFb-AjDpn5FxSnFu9jWjYZu9t0fhwTd4lc6Es' };
-const LABOUR_IAY = /state scheme house for individual/i;     // the "IAY" scheme in the Work type list
+// the "IAY" scheme in the Work type list = exactly "State Scheme House for Individual-West Bengal"
+// (NOT "Constr of State scheme House for Individuals", which also exists and has no works here)
+const LABOUR_IAY = /^\s*state scheme house for individual\s*-\s*west bengal/i;
 const LABOUR_SLOTS = [5, 10];                                // IST hours
 function labourDue(lastAt) {            // the newest 5 AM / 10 AM IST slot that has passed, later than the last reading?
   const ist = new Date(Date.now() + 19800000), h = ist.getUTCHours();

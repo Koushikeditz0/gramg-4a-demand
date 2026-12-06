@@ -112,7 +112,7 @@ function parseFtoList(html) {
   });
 }
 // R8.1.1 FTO pending at 1st / 2nd signatory (also "signed"), GP page: SNo, District, Block, FTO no, Head, Signatory date, Txn, Amount, ...
-// one row per FTO + budget head (Petla "7 FTO pending" = 2 FTO numbers)
+// one row per FTO + budget head (count distinct FTO numbers)
 function parseSign(html) {
   const rows = tableRows(html, 'Signatory Date');
   if (!rows) throw new Error('FTO signatory table not found');
@@ -228,8 +228,8 @@ function makeRunner(o) {
     let del = [...have.keys()].filter((k) => !mine.has(k));
     if (!rows.length && have.size > 20) { log(`    ⚠ ${prefix} ${t}/${kind}: portal gave 0 rows, D1 has ${have.size} — nothing deleted`); del = []; }
     let left = 0;
-    if (up.length > budget) { left = up.length - budget; up = up.slice(0, Math.max(0, budget)); }
-    budget -= up.length;
+    // the row limit per run is for the big Muster Track lists only; FTO lists are small and must never wait behind them
+    if (t === 'mr') { if (up.length > budget) { left = up.length - budget; up = up.slice(0, Math.max(0, budget)); } budget -= up.length; }
     for (let i = 0; i < Math.max(up.length, del.length, 1); i += 250) {
       const last = i + 250 >= Math.max(up.length, del.length);
       await worker('POST', 'push', { t, kind, prefix, rows: up.slice(i, i + 250), del: del.slice(i, i + 250), total: last && !left ? rows.length : undefined });

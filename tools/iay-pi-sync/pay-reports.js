@@ -321,7 +321,7 @@ function makeRunner(o) {
         const list = g.sentUrl ? parseFtoList(page || await get(new URL(g.sentUrl, o.ftoUrl).href)) : [];
         const s = await sync('fto', 'sent', prefix, FTO_COLS, list);
         log(`  💳 ${g.gp}: FTO sent to bank ${s.total} → ${s.dry ? 'dry run' : `${s.up} changed`}`);
-        if (o.txnGps && o.txnGps.includes(prefix)) {
+        if (o.txnGps !== false && (!o.txnGps || o.txnGps.includes(prefix))) {   // null = every GP read here
           try { s.detail = await ftoDetail(g, prefix, list); } catch (e) { log(`  ⚠ ${g.gp}: FTO sign / transactions — ${e.message}`); s.detail = { error: e.message }; }
         }
         res.push({ gp: g.gp, ...s });

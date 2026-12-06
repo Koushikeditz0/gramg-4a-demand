@@ -99,17 +99,54 @@ function parseFtoBlock(html) {
   const rows = tableRows(html, 'Total FTO Generated');
   if (!rows) throw new Error('FTO Status table not found');
   return rows.filter(({ t }) => t.length >= 20 && /^\d+$/.test(t[0]) && /[A-Z]/i.test(t[1]))
-    .map(({ t, a }) => ({ gp: t[1].toUpperCase(), nums: t.slice(2, 20).map(num), sentUrl: a[7] || null }));
+    .map(({ t, a }) => ({ gp: t[1].toUpperCase(), nums: t.slice(2, 20).map(num), sentUrl: a[7] || null, s1Url: a[4] || null, s2Url: a[6] || null }));
 }
 // R8.1.1 FTO sent to Bank, GP page: SNo, FTO no, Head, Txn, Amount, Txn processed, Amount, Txn rejected, Amount, Total processed, Invalid A/c
 function parseFtoList(html) {
   const rows = tableRows(html, 'FTO No.');
   if (!rows) throw new Error('FTO list table not found');
-  return rows.filter(({ t }) => t.length >= 11 && /^\d+$/.test(t[0]) && /[A-Z]/i.test(t[1])).map(({ t }) => {
+  return rows.filter(({ t }) => t.length >= 11 && /^\d+$/.test(t[0]) && /[A-Z]/i.test(t[1])).map(({ t, a }) => {
     const m = t[1].match(/PAYREQ(\d{2})(\d{2})(\d{4})/i);
-    return { k: t[1], r: { fto_date: m ? `${m[3]}-${m[2]}-${m[1]}` : '', head: t[2], txn: num(t[3]), amt: num(t[4]), txn_ok: num(t[5]), amt_ok: num(t[6]),
+    return { k: t[1], url: a[1] || null, r: { fto_date: m ? `${m[3]}-${m[2]}-${m[1]}` : '', head: t[2], txn: num(t[3]), amt: num(t[4]), txn_ok: num(t[5]), amt_ok: num(t[6]),
       txn_rej: num(t[7]), amt_rej: num(t[8]), amt_net: num(t[9]), invalid: num(t[10]) } };
   });
+}
+// R8.1.1 FTO pending at 1st / 2nd signatory (also "signed"), GP page: SNo, District, Block, FTO no, Head, Signatory date, Txn, Amount, ...
+// one row per FTO + budget head (Petla "7 FTO pending" = 2 FTO numbers)
+function parseSign(html) {
+  const rows = tableRows(html, 'Signatory Date');
+  if (!rows) throw new Error('FTO signatory table not found');
+  return rows.filter(({ t }) => t.length >= 8 && /^\d+$/.test(t[0]) && /PAYREQ/i.test(t[3]))
+    .map(({ t }) => ({ fto: t[3], head: t[4], sign_date: iso(t[5]), txn: num(t[6]), amt: num(t[7]) }));
+}
+// FTO transaction detail (fto_trasction_dtl.aspx): one row per worker payment
+// S.No, Block, Job card (GP), Reference no, Txn date, Applicant, WL no, A/c holder, Bank code, IFSC, Amount to credit, Credit amount,
+// Status, Processed date, Bank to co-op/PO, UTR, Rejection reason, ...
+function parseTxn(html) {
+  const rows = tableRows(html, 'Wagelist No');
+  if (!rows) throw new Error('FTO transaction table not found');
+  return rows.filter(({ t }) => t.length >= 17 && /^\d+$/.test(t[0])).map(({ t }) => {
+    const status = t[12] || '', utr = t[15] || '';
+    const cls = /reject|fail|return/i.test(status) ? 'rej' : (/credit|process|success|paid/i.test(status) || utr) ? 'ok' : 'pend';
+    return { jc: t[2].replace(/\s*\(.*$/, ''), ref: t[3], date: iso(t[4]), name: t[5], wl: t[6], amt: num(t[11]) || num(t[10]),
+      status, pdate: iso(t[13]), utr, reason: t[16] || '', cls };
+  });
+}
+// paid money is kept per WL (one row), only rejected / pending workers are kept one by one (keeps D1 small)
+function sumTxn(rows) {
+  const wl = new Map(), rej = [], seen = {};
+  for (const x of rows) {
+    const w = wl.get(x.wl) || [x.wl, 0, 0, 0, 0, 0, 0, 0, ''];
+    w[1]++;
+    if (x.cls === 'ok') { w[2]++; w[3] += x.amt; } else if (x.cls === 'rej') { w[4]++; w[5] += x.amt; } else { w[6]++; w[7] += x.amt; }
+    if ((x.pdate || '') > w[8]) w[8] = x.pdate;
+    wl.set(x.wl, w);
+    if (x.cls !== 'ok') {
+      let k = [x.jc, x.wl, x.ref].join('|'); seen[k] = (seen[k] || 0) + 1; if (seen[k] > 1) k += '#' + seen[k];
+      rej.push([k, x.jc, x.name, x.wl, x.amt, x.date, x.status, x.reason.slice(0, 200)]);
+    }
+  }
+  return { wl: [...wl.values()], rej };
 }
 const FTO_COLS = ['fto_date', 'head', 'txn', 'amt', 'txn_ok', 'amt_ok', 'txn_rej', 'amt_rej', 'amt_net', 'invalid'];
 
@@ -243,6 +280,29 @@ function makeRunner(o) {
 
   // block code / GP code from the codes the portal puts in a page's own form address (block_code=3208005, panchayat_code=3208005014)
   const codeIn = (html, k) => ((html.match(/<form\b[^>]*\saction\s*=\s*"([^"]*)"/i) || [])[1] || '').match(new RegExp(k + '=(\\d+)')) || [];
+  // FTOs waiting at 1st / 2nd sign + worker-wise payment of each FTO (only GPs in o.txnGps, e.g. Petla first)
+  async function ftoDetail(g, prefix, list) {
+    const sign = [];
+    for (const [stage, url, cnt] of [['s1', g.s1Url, g.nums[2]], ['s2', g.s2Url, g.nums[4]]]) {
+      if (!cnt || !url) continue;
+      for (const x of parseSign(await get(new URL(url, o.ftoUrl).href, `${g.gp} ${stage === 's1' ? '1st' : '2nd'} sign pending`))) sign.push([stage, x.fto, x.head, x.sign_date, x.txn, x.amt]);
+    }
+    if (!o.dry) await worker('POST', 'sign', { prefix, rows: sign.slice(0, 300) });
+    const seen = o.txnSeen ? (o.txnSeen[prefix] = o.txnSeen[prefix] || {}) : {};
+    let pages = 0, rej = 0, wls = 0, skip = 0;
+    for (const it of list) {
+      if (!it.url) continue;
+      const h = hashOf(FTO_COLS, it.r);
+      if (seen[it.k] === h) { skip++; continue; }        // FTO unchanged since it was last read: nothing new inside
+      if (pages >= (o.txnMax || 40)) break;              // the rest next run
+      const s = sumTxn(parseTxn(await get(new URL(it.url, o.ftoUrl).href, `${g.gp} FTO ${it.k.slice(-8)} transactions`))); pages++;
+      rej += s.rej.length; wls += s.wl.length;
+      if (!o.dry) { await worker('POST', 'ftox', { prefix, fto: it.k, wl: s.wl.slice(0, 500), rej: s.rej.slice(0, 300) }); seen[it.k] = h; }
+    }
+    log(`  💳 ${g.gp}: waiting for sign ${new Set(sign.map((x) => x[0] + x[1])).size} FTO · ${pages} FTO read (${wls} WL, ${rej} rejected/pending worker${skip ? `, ${skip} unchanged` : ''})${o.dry ? ' → dry run' : ''}`);
+    return { sign: sign.length, pages, wls, rej };
+  }
+
   async function ftoReports(names, blkCode, day, html) {
     html = html || await get(o.ftoUrl);
     const gpRows = parseFtoBlock(html);
@@ -261,6 +321,9 @@ function makeRunner(o) {
         const list = g.sentUrl ? parseFtoList(page || await get(new URL(g.sentUrl, o.ftoUrl).href)) : [];
         const s = await sync('fto', 'sent', prefix, FTO_COLS, list);
         log(`  💳 ${g.gp}: FTO sent to bank ${s.total} → ${s.dry ? 'dry run' : `${s.up} changed`}`);
+        if (o.txnGps && o.txnGps.includes(prefix)) {
+          try { s.detail = await ftoDetail(g, prefix, list); } catch (e) { log(`  ⚠ ${g.gp}: FTO sign / transactions — ${e.message}`); s.detail = { error: e.message }; }
+        }
         res.push({ gp: g.gp, ...s });
       } catch (e) { log(`  ⚠ ${g.gp}: FTO list — ${e.message}`); res.push({ gp: g.gp, error: e.message }); }
     }
@@ -294,4 +357,4 @@ function makeRunner(o) {
   };
 }
 
-module.exports = { makeRunner, parseMusterTrack, parseFtoBlock, parseFtoList, parseDelay, formOf, tableRows, panToPrefix, MR_COLS, FTO_COLS };
+module.exports = { makeRunner, parseMusterTrack, parseFtoBlock, parseFtoList, parseSign, parseTxn, sumTxn, parseDelay, formOf, tableRows, panToPrefix, MR_COLS, FTO_COLS };

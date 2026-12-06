@@ -128,6 +128,7 @@ Data যায় Worker `gramg-photo` → Cloudflare D1 database `gs_reports`�
 | `PAY_GPS` | খালি = শুধু Gram Setu-তে active GP-গুলো (SQL v249, `SYNC_KEY` দিয়ে পড়ে; নতুন GP যোগ করলে নিজে থেকে ধরে); v249 না চললে block-এর সব GP। নির্দিষ্ট চাইলে `PETLA,MATALHAT` |
 | `PAY_MAX_ROWS` | এক run-এ সর্বোচ্চ কত বদলানো row (default 6000) |
 | `MT_URL`, `FTO_URL`, `DELAY_URL` | Report-এর link। খালি রাখলে DINHATA-I 2026-27-এর link। **প্রতি এপ্রিলে** নতুন FY-র link বসাতে হবে (portal-এ report খুলে address bar থেকে copy) |
+| `PAY_TXN_GPS` | যে GP-গুলোর FTO 1st/2nd sign-এ আটকে থাকা list আর worker-wise payment (paid WL-wise, rejected/pending worker-wise) আনা হবে। Default `WB-08-005-014` (Petla)। কমা দিয়ে আরো GP যোগ করা যায় |
 
 Test (কিছু পাঠায় না, `data/pay-dry.json` বানায়):
 

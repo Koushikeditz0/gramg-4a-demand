@@ -49,7 +49,8 @@ const CFG = {
   payHours: env('PAY_HOURS', '9-21'),                            // daytime runs only between these hours (IST)
   payNightAt: env('PAY_NIGHT_AT', '02:00'),                      // night run: pending + done (paid) + all
   payGps: env('PAY_GPS').split(',').map(s => s.trim().toUpperCase()).filter(Boolean),   // empty = every GP of the block
-  payMax: Math.max(500, +env('PAY_MAX_ROWS', '6000') || 6000),   // changed rows sent per run (D1 free = 100,000 writes/day)
+  payMax: Math.max(500, +env('PAY_MAX_ROWS', '6000') || 6000),
+  payTxnGps: env('PAY_TXN_GPS', 'WB-08-005-014').split(',').map(s => s.trim().toUpperCase()).filter(Boolean),   // FTO sign + worker-wise payment only for these GPs (Petla first)   // changed rows sent per run (D1 free = 100,000 writes/day)
   mtUrl: env('MT_URL', 'https://vbgramgrep.dord.gov.in/VBGRAMG/dynamic_muster_track.aspx?payload=MW9ktei4zNB1IgnBAkLk9-UKAQTuQe0PK38wfijU525znaX0EILIzE1toOddmbZV9D7XaGKsVT7eZ2ozFd1cmOUn-MLo8vDJLdkSJi5gaAWDAFLOla17oEN1gkIxwtNBV0GM0J03xshN2F-ngVBJEA'),
   ftoUrl: env('FTO_URL', 'https://vbgramgrep.dord.gov.in/VBGRAMG/FTO/FTOReport.aspx?payload=dhio20avSS-%2DlJ_oddNpKHgNIMM4KROmyIy0KM4YFffzOcHc9lhx0xkzTv2xLkKaIb_zVqT-IB7QIBlNQLPo5rU6XmHvt0eZc5ZW5jLC5QQlyAD4Lza10H7bofsUJ5XikgR978Y7mcCPS2Fbt8qsjNr2sYdc2luwlT5E8n5O4o33hOIr5aWD3zV1Xx47zRBUZ_XUbIoCk4_m-lcIDyfZtrl-0ewU63wHtxztGNJfvCa4pMW3412f09s3Qh1PrkorSBlA8s9lrkBs4ZXjfOAURy7-o1JVeglXL4l4NN3smjnT4jmuCusAZgJ-efKVVNff'),
   delayUrl: env('DELAY_URL', 'https://vbgramgrep.dord.gov.in/vbgramg/no_of_mrs_report.aspx?payload=ij1IvDBavqSjudQJUN4jUI2WchG0HRfkfMEOC0Ru0Y2BmVOT0DNAnpne5hNbvyl4w2KdKDitI2X-fCN16rps_dB9m2AxO1qVVtQy3hxu69ofLdTPadpxaiHXv9Xvl2HfKeUWM_jyHb_RAa7aC4Nt7W5amvQhFLomhwDhMPNzSSYW6fNvK1LXqMhY6BPy-B66l8yRJQZvAAqHgQ0lp_X0ks6KC3Ts6_WgeLeJbaLceZ-ZCi35wH6A7LC_JczM5ikJAYJ3_h32zdOABxNgPbzaevZDc96jW3jsbdJ81Z9zKOd4qWarIb0OdJqjbxC62P9y'),
@@ -280,7 +281,7 @@ async function payRun(done) {
   log(`💳 Payment reports (${done ? 'pending + paid' : 'pending'}) for ${CFG.payGps.length ? CFG.payGps.join(', ') : prefixes ? 'Gram Setu GPs ' + prefixes.join(', ') : 'every GP of ' + blk}…`);
   const run = PAY.makeRunner({ url: CFG.payUrl, key: CFG.payKey, mtUrl: CFG.mtUrl, ftoUrl: CFG.ftoUrl, delayUrl: CFG.delayUrl, gps: CFG.payGps, prefixes,
     dist, blk, maxRows: CFG.payMax, dry: CFG.dry || !CFG.payUrl, log, fetch: global.fetch, dataDir: CFG.dataDir,
-    names: pay.names || null, blkCode: env('PAY_BLOCK_CODE') });
+    names: pay.names || null, blkCode: env('PAY_BLOCK_CODE'), txnGps: CFG.payTxnGps, txnSeen: pay.txn = pay.txn || {} });
   const out = await run({ done });
   if (CFG.dry || !CFG.payUrl) { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(path.join(CFG.dataDir, 'pay-dry.json'), JSON.stringify(out, null, 1)); log('  (dry run) result → data/pay-dry.json'); }
   if (out.names && Object.keys(out.names).length) pay.names = out.names;      // GP name → code, kept for runs where Muster Track fails

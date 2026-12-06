@@ -286,7 +286,7 @@
              (rep ? ' · MR report: ' + m.cnt('wl_pending') + ' filled MRs wait for a wage list' + (wlAmt ? ' (' + money(wlAmt) + ')' : '')
                   : iay.wl_wait && pp.mode !== 'other' ? ' · PBA: ' + iay.wl_wait + ' filled MRs waiting' + iayWhen : ''),
         bad: held.length > 0 },
-      { key: 'send', n: m.send.at ? m.send.items.length : null, unit: 'WL', title: 'Send for payment pending',
+      { key: 'send', n: m.send.at ? m.send.items.length : null, unit: 'WL', title: 'Not sent yet (Send Wagelist page)',
         sub: (m.send.at ? (sendKnown ? money(sendAmt) + (sendKnown < m.send.items.length ? ' (amount read for ' + sendKnown + ' of ' + m.send.items.length + ')' : '') : 'Amount not read yet — run K-Desk 🧪 Test run once')
                        : 'K-Desk has not read the Send Wagelist For Payment page yet') +
              (m.hold.sendHeld.length ? ' · ⏸ ' + m.hold.sendHeld.length + ' on Hold (not sent), ' + (m.send.items.length - m.hold.sendHeld.length) + ' ready' : '') },
@@ -304,8 +304,8 @@
       !m.pay.has
         ? { key: 'wait', n: null, unit: '', title: '⏳ Sent · waiting for FTO / signature', off: true, color: '#0891b2',
             sub: 'Needs the Muster Track from the Raspberry Pi (Report → 💳 Payment). Until then sent WLs may still show in Send pending.' }
-        : { key: 'wait', n: m.pay.wait.length, unit: 'WL', title: '⏳ Sent · waiting for FTO / signature', color: '#0891b2',
-            sub: 'Not GP work: ' + waitSplit(m.pay.wait) + (waitAmt ? ' · ' + money(waitAmt) : '') + ' · portal Muster Track ' + fmtAt(m.pay.at) },
+        : { key: 'wait', n: m.pay.wait.length, unit: 'WL', title: '⏳ Sent for payment · waiting for FTO / signature', color: '#0891b2',
+            sub: 'Already sent, not GP work' + (m.sent.length ? ' · ' + m.sent.length + ' sent in the last 7 days' : '') + ' · ' + waitSplit(m.pay.wait) + (waitAmt ? ' · ' + money(waitAmt) : '') + ' · portal Muster Track ' + fmtAt(m.pay.at) },
       m.pay.paid.length
         ? { key: 'paid', n: m.pay.paid.length, unit: 'WL', title: 'Paid / Rejected', color: '#16a34a', bad: payBad > 0,
             sub: sum(m.pay.paid, function (x) { return x.n_ok; }) + ' paid (' + money(sum(m.pay.paid, function (x) { return x.amt_ok; })) + ')' +
@@ -313,6 +313,9 @@
         : { key: 'paid', n: null, unit: '', title: 'Paid / Rejected', off: true,
             sub: 'Comes from the FTO transaction pages the Raspberry Pi reads (Report → 💳 Payment → FTO).' }
     ];
+
+    // 2026-12-06 (Koushik): "Send pending" vs "Sent" confused → with Muster Track data the ⏳ step covers sent WLs; the 7-day list stays in Excel only
+    if (m.pay.has) steps = steps.filter(function (s) { return s.key !== 'sent'; });
 
     // bar
     var flowSteps = steps.filter(function (s) { return s.key !== 'running' && s.key !== 'paid' && s.key !== 'hold' && s.key !== 'wait'; });

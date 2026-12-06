@@ -89,6 +89,26 @@ const BLK = {
   delay: { table: 'delay_block', cols: ['att_t1', 'mb_t4', 'wl_t5', 'sig1_t6', 'sig2_t7'] }
 };
 const BLK_RE = /^WB-\d{2}-\d{3}$/;
+// FTO waiting for 1st / 2nd sign + worker-wise payment per FTO (2026-12-06). The Worker makes these tables itself.
+//   Pi:   POST /reports/sign {prefix, rows:[[stage s1|s2, fto, head, sign_date, txn, amt]]}  — the GP's rows are replaced
+//         POST /reports/ftox {prefix, fto, wl:[[wl, n, n_ok, amt_ok, n_rej, amt_rej, n_pend, amt_pend, last]], rej:[[k, jc, name, wl, amt, txn_date, status, reason]]}
+//         — that FTO's rows are replaced (paid money one row per WL; only rejected / pending workers one by one)
+//   Page: GET /reports/ftox?prefix= → { sign, wl, rej, at }
+const FTOX = {
+  sign: { table: 'fto_sign', cols: ['stage', 'fto', 'head', 'sign_date', 'txn', 'amt'] },
+  wl: { table: 'fto_wl', cols: ['fto', 'wl', 'n', 'n_ok', 'amt_ok', 'n_rej', 'amt_rej', 'n_pend', 'amt_pend', 'last'] },
+  rej: { table: 'fto_rej', cols: ['fto', 'k', 'jc', 'name', 'wl', 'amt', 'txn_date', 'status', 'reason'] }
+};
+const FTOX_SQL = [
+  `CREATE TABLE IF NOT EXISTS fto_sign (prefix TEXT NOT NULL, stage TEXT NOT NULL, fto TEXT NOT NULL, head TEXT NOT NULL DEFAULT '',
+    sign_date TEXT, txn INTEGER, amt REAL, at TEXT, PRIMARY KEY (prefix, stage, fto, head)) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS fto_wl (prefix TEXT NOT NULL, fto TEXT NOT NULL, wl TEXT NOT NULL, n INTEGER, n_ok INTEGER, amt_ok REAL,
+    n_rej INTEGER, amt_rej REAL, n_pend INTEGER, amt_pend REAL, last TEXT, at TEXT, PRIMARY KEY (prefix, fto, wl)) WITHOUT ROWID`,
+  `CREATE TABLE IF NOT EXISTS fto_rej (prefix TEXT NOT NULL, fto TEXT NOT NULL, k TEXT NOT NULL, jc TEXT, name TEXT, wl TEXT, amt REAL,
+    txn_date TEXT, status TEXT, reason TEXT, at TEXT, PRIMARY KEY (prefix, fto, k)) WITHOUT ROWID`
+];
+let ftoxReady = false;
+async function ftoxTables(env) { if (ftoxReady) return; await env.REPORTS.batch(FTOX_SQL.map((q) => env.REPORTS.prepare(q))); ftoxReady = true; }
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const cell = (v) => v == null || v === '' ? null : typeof v === 'number' ? (isFinite(v) ? v : null) : String(v).slice(0, 300);
 const utcDay = () => new Date().toISOString().slice(0, 10);
@@ -118,7 +138,7 @@ async function reports(req, env, url) {
   if (route === 'nmms') return nmms(req, env, url);
   if (route === 'labour') return labour(req, env, url);
 
-  if (route === 'keys' || route === 'push' || route === 'snap') {
+  if (route === 'keys' || route === 'push' || route === 'snap' || route === 'sign' || (route === 'ftox' && req.method === 'POST')) {
     if (!env.REGISTER_KEY) return json({ error: 'REGISTER_KEY_NOT_SET' }, 500);
     if (!sameText(req.headers.get('X-Register-Key'), env.REGISTER_KEY)) return json({ error: 'BAD_KEY' }, 403);
 
@@ -148,6 +168,32 @@ async function reports(req, env, url) {
       if (b.total != null) stmts.push(stateStmt(env, `${b.t}:${b.kind}:${b.prefix}`, b.total));
       const w = await runBatch(env, stmts);
       return json({ ok: true, up: rows.length, del: del.length, w });
+    }
+    if (route === 'sign' || route === 'ftox') {
+      if (!PREFIX_RE.test(b.prefix || '')) return json({ error: 'BAD_INPUT' }, 400);
+      await ftoxTables(env);
+      const db = env.REPORTS, at = new Date().toISOString(), stmts = [];
+      const ins = (d, row) => db.prepare(`INSERT OR REPLACE INTO ${d.table} (prefix, ${d.cols.join(', ')}, at) VALUES (?, ${d.cols.map(() => '?').join(', ')}, ?)`).bind(b.prefix, ...row.map(cell), at);
+      if (route === 'sign') {
+        const rows = (Array.isArray(b.rows) ? b.rows : []).filter((r) => Array.isArray(r) && r.length === 6 && /^s[12]$/.test(r[0]) && r[1]).slice(0, 300);
+        if (!(await writeBudget(env, rows.length * 2 + 20))) return json({ error: 'DAILY_WRITE_CAP' }, 429);
+        stmts.push(db.prepare('DELETE FROM fto_sign WHERE prefix = ?').bind(b.prefix));
+        for (const r of rows) stmts.push(ins(FTOX.sign, [r[0], r[1], r[2] || '', ...r.slice(3)]));
+        stmts.push(stateStmt(env, 'sign:' + b.prefix, rows.length));
+      } else {
+        const fto = String(b.fto || '').slice(0, 60);
+        if (!fto) return json({ error: 'BAD_INPUT' }, 400);
+        const wl = (Array.isArray(b.wl) ? b.wl : []).filter((r) => Array.isArray(r) && r.length === 9 && r[0]).slice(0, 500);
+        const rej = (Array.isArray(b.rej) ? b.rej : []).filter((r) => Array.isArray(r) && r.length === 8 && r[0]).slice(0, 300);
+        if (!(await writeBudget(env, (wl.length + rej.length) * 2 + 20))) return json({ error: 'DAILY_WRITE_CAP' }, 429);
+        stmts.push(db.prepare('DELETE FROM fto_wl WHERE prefix = ? AND fto = ?').bind(b.prefix, fto));
+        stmts.push(db.prepare('DELETE FROM fto_rej WHERE prefix = ? AND fto = ?').bind(b.prefix, fto));
+        for (const r of wl) stmts.push(ins(FTOX.wl, [fto, ...r]));
+        for (const r of rej) stmts.push(ins(FTOX.rej, [fto, ...r]));
+        stmts.push(stateStmt(env, 'ftox:' + b.prefix, null));
+      }
+      const w = await runBatch(env, stmts);
+      return json({ ok: true, w });
     }
     if (route === 'snap') {
       const d = BLK[b.t];
@@ -186,6 +232,16 @@ async function reports(req, env, url) {
     const rows = await db.prepare(`SELECT kind, k, ${d.cols.join(', ')} FROM ${d.table} WHERE prefix = ?`).bind(prefix).raw();
     const st = await states(d.kinds.map((k) => `${route}:${k}:${prefix}`));
     return new Response(JSON.stringify({ fields: ['kind', 'k', ...d.cols], rows, at: st }), { headers: hdr });
+  }
+  if (route === 'ftox') {
+    await ftoxTables(env);
+    const out = {};
+    for (const x of ['sign', 'wl', 'rej']) {
+      const d = FTOX[x];
+      out[x] = { fields: d.cols, rows: await db.prepare(`SELECT ${d.cols.join(', ')} FROM ${d.table} WHERE prefix = ?`).bind(prefix).raw() };
+    }
+    out.at = await states(['sign:' + prefix, 'ftox:' + prefix]);
+    return new Response(JSON.stringify(out), { headers: hdr });
   }
   if (route === 'block') {
     const blk = prefix.slice(0, 9), out = { blk };

@@ -58,6 +58,15 @@ CREATE TABLE IF NOT EXISTS nmms_block (
 CREATE TABLE IF NOT EXISTS nmms_meta (blk TEXT PRIMARY KEY, name TEXT) WITHOUT ROWID;   -- block name for the card
 CREATE TABLE IF NOT EXISTS nmms_gps (blk TEXT NOT NULL, gp_name TEXT NOT NULL, PRIMARY KEY (blk, gp_name)) WITHOUT ROWID;   -- every GP of the block (0 when not on NMMS)
 
+-- FTO waiting for 1st / 2nd sign (GP rows replaced each run) and worker-wise payment per FTO (2026-12-06).
+-- Paid money is kept one row per WL; only rejected / pending workers are kept one by one. The Worker also makes these itself.
+CREATE TABLE IF NOT EXISTS fto_sign (prefix TEXT NOT NULL, stage TEXT NOT NULL, fto TEXT NOT NULL, head TEXT NOT NULL DEFAULT '',
+  sign_date TEXT, txn INTEGER, amt REAL, at TEXT, PRIMARY KEY (prefix, stage, fto, head)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS fto_wl (prefix TEXT NOT NULL, fto TEXT NOT NULL, wl TEXT NOT NULL, n INTEGER, n_ok INTEGER, amt_ok REAL,
+  n_rej INTEGER, amt_rej REAL, n_pend INTEGER, amt_pend REAL, last TEXT, at TEXT, PRIMARY KEY (prefix, fto, wl)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS fto_rej (prefix TEXT NOT NULL, fto TEXT NOT NULL, k TEXT NOT NULL, jc TEXT, name TEXT, wl TEXT, amt REAL,
+  txn_date TEXT, status TEXT, reason TEXT, at TEXT, PRIMARY KEY (prefix, fto, k)) WITHOUT ROWID;
+
 -- Last update time of each report per GP / block
 CREATE TABLE IF NOT EXISTS sync_state (key TEXT PRIMARY KEY, at TEXT, total INTEGER) WITHOUT ROWID;
 

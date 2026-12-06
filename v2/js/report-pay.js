@@ -18,7 +18,7 @@
 
   var STAGES = [['all', 'All pending'], ['fill', 'MR fill'], ['wl', 'Wage list'], ['sign1', '1st sign'], ['sign2', '2nd sign'], ['other', 'Other'], ['done', 'Paid (FTO signed)']];
   var LABEL = { fill: 'MR fill pending', wl: 'WL pending', sign1: '1st sign pending', sign2: '2nd sign pending', other: 'Pending', done: 'FTO signed' };
-  var T = { tab: 'mr', stage: 'all', q: '', limit: 300, gp: null, ctx: null, mr: null, fto: null, blk: null };
+  var T = { tab: 'mr', stage: 'all', q: '', limit: 300, gp: null, ctx: null, mr: null, fto: null, blk: null, ftox: null, wq: '', wlimit: 300 };
 
   var ERR = { NO_D1: 'Payment data is not switched on yet (Cloudflare D1 not linked to the Worker).', NO_WORKER: 'Worker address is missing in config.js.',
     NOT_AUTHORIZED: 'You are not allowed to see this GP.', NETWORK: 'Check your internet connection and try again.' };
@@ -27,7 +27,7 @@
   function show(ctx) {
     T.ctx = ctx;
     if (!ctx.gp) { ctx.status('First pick a GP from the list above.'); return; }
-    if (T.gp !== ctx.gp) { T.gp = ctx.gp; T.mr = T.fto = T.blk = null; T.stage = 'all'; T.q = ''; T.limit = 300; }
+    if (T.gp !== ctx.gp) { T.gp = ctx.gp; T.mr = T.fto = T.blk = T.ftox = null; T.wq = ''; T.wlimit = 300; T.stage = 'all'; T.q = ''; T.limit = 300; }
     renderTabs(); load();
   }
   function renderTabs() {
@@ -43,7 +43,10 @@
     if (!pre) { T.ctx.status('This GP\'s Job Card prefix is not known.'); return; }
     if (T[key]) { draw(); return; }
     T.ctx.loading('Loading payment data...');
-    SB.payReport(key === 'blk' ? 'block' : key, pre).then(function (d) { T[key] = d; T.ctx.loading(''); draw(); }, fail);
+    var p = SB.payReport(key === 'blk' ? 'block' : key, pre);
+    // FTO tab also reads "waiting for sign" + worker-wise payment (only for GPs the Pi reads them for; empty otherwise)
+    if (key === 'fto') p = Promise.all([p, SB.payReport('ftox', pre).catch(function () { return null; })]).then(function (a) { T.ftox = a[1]; return a[0]; });
+    p.then(function (d) { T[key] = d; T.ctx.loading(''); draw(); }, fail);
   }
   function draw() {
     var body = $('payBody'); body.innerHTML = '';
@@ -112,7 +115,9 @@
   function drawFto(body) {
     var d = T.fto, rows = objs(d), at = d.at || {};
     $('payAt').textContent = 'Updated ' + when(at['fto:sent'] && at['fto:sent'].at);
+    drawFtox(body);
     if (!rows.length) { body.appendChild(el('div', 'No FTO data yet for this GP.', 'mut')); return; }
+    body.appendChild(el('div', '🏦 FTOs sent to bank', 'sec'));
     rows.sort(function (a, b) { return String(b.fto_date).localeCompare(String(a.fto_date)) || String(b.k).localeCompare(String(a.k)); });
     var t = { fto: rows.length, txn: 0, amt: 0, ok: 0, rej: 0, amtRej: 0, inv: 0 };
     rows.forEach(function (r) { t.txn += +r.txn || 0; t.amt += +r.amt || 0; t.ok += +r.txn_ok || 0; t.rej += +r.txn_rej || 0; t.amtRej += +r.amt_rej || 0; t.inv += +r.invalid || 0; });
@@ -144,6 +149,78 @@
         rows.map(function (r) { return [dmy(r.fto_date), r.k, r.head, r.txn, r.amt, r.txn_ok, r.amt_ok, r.txn_rej, r.amt_rej, r.amt_net, r.invalid]; }));
     });
     body.appendChild(cb);
+  }
+
+  // ---------------- FTO waiting for sign + who was not paid + payment per wage list ----------------
+  function ftoDay(fto) { var m = String(fto || '').match(/PAYREQ(\d{2})(\d{2})(\d{4})/i); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; }
+  function daysSince(iso) { if (!iso) return ''; var d = Math.floor((Date.now() - new Date(iso + 'T00:00:00+05:30').getTime()) / 864e5); return d < 0 ? 0 : d; }
+  function table(heads, rows, cells) {
+    var tw = el('div', null, 'tw'), tb = el('table', null, 'ltab'), hr = el('tr');
+    heads.forEach(function (h) { hr.appendChild(el('th', h)); }); tb.appendChild(hr);
+    rows.forEach(function (r) { var tr = el('tr'); cells(r).forEach(function (c) { tr.appendChild(el('td', c[0], c[1] || '')); }); tb.appendChild(tr); });
+    tw.appendChild(tb); return tw;
+  }
+  function drawFtox(body) {
+    var x = T.ftox; if (!x || x.error) return;
+    var sign = objs(x.sign || {}), wl = objs(x.wl || {}), rej = objs(x.rej || {});
+    if (!sign.length && !wl.length && !rej.length) return;
+    var at = x.at || {};
+    // 1) FTOs waiting at 1st / 2nd sign (portal gives one line per FTO + budget head: joined here)
+    var g = {}, list = [];
+    sign.forEach(function (r) {
+      var k = r.stage + r.fto, o = g[k];
+      if (!o) { o = g[k] = { stage: r.stage, fto: r.fto, day: ftoDay(r.fto), sign_date: r.sign_date, txn: 0, amt: 0 }; list.push(o); }
+      o.txn += +r.txn || 0; o.amt += +r.amt || 0;
+    });
+    list.sort(function (a, b) { return String(a.day).localeCompare(String(b.day)); });
+    var c1 = list.filter(function (o) { return o.stage === 's1'; }).length, c2 = list.length - c1;
+    body.appendChild(el('div', list.length ? '⏳ Waiting for signature: ' + n(list.length) + ' FTO (1st sign ' + n(c1) + ' · 2nd sign ' + n(c2) + ')' : '✅ No FTO waiting for signature', 'sec'));
+    if (list.length) body.appendChild(table(['Waiting for', 'FTO no', 'FTO date', 'Days', 'Txn', 'Amount'], list, function (o) {
+      var d = daysSince(o.day);
+      return [[o.stage === 's1' ? '1st sign' : '2nd sign'], [o.fto, 'mono'], [dmy(o.day)], [d === '' ? '—' : n(d), d >= 3 ? 'bad' : ''], [n(o.txn)], [rs(o.amt)]];
+    }));
+    if (at.sign) body.appendChild(el('div', 'Checked ' + when(at.sign.at), 'mut'));
+    // 2) workers not paid: rejected by bank, or still pending
+    var nr = 0, np = 0, ar = 0, ap = 0;
+    rej.forEach(function (r) { if (/reject|fail|return/i.test(r.status)) { nr++; ar += +r.amt || 0; } else { np++; ap += +r.amt || 0; } });
+    if (rej.length) {
+      body.appendChild(el('div', '⚠ Not paid: rejected ' + n(nr) + (ar ? ' (' + rs(ar) + ')' : '') + ' · waiting at bank ' + n(np) + (ap ? ' (' + rs(ap) + ')' : ''), 'sec'));
+      rej.sort(function (a, b) { return String(b.txn_date).localeCompare(String(a.txn_date)) || String(a.name).localeCompare(String(b.name)); });
+      body.appendChild(table(['Name', 'Job card', 'WL no', 'Amount', 'Status', 'Reason', 'Txn date', 'FTO no'], rej, function (r) {
+        return [[r.name, 'nm'], [r.jc, 'mono'], [r.wl, 'mono'], [rs(r.amt)], [r.status, /reject|fail|return/i.test(r.status) ? 'bad' : ''], [r.reason || '—', 'nm'], [dmy(r.txn_date)], [r.fto, 'mono']];
+      }));
+      var cb = el('button', '⭳ Not paid (CSV)', 'btn sm more'); cb.type = 'button';
+      cb.addEventListener('click', function () {
+        T.ctx.csv('Not_paid_' + T.ctx.name, ['Name', 'Job card', 'WL no', 'Amount', 'Status', 'Reason', 'Txn date', 'FTO no'],
+          rej.map(function (r) { return [r.name, r.jc, r.wl, r.amt, r.status, r.reason, dmy(r.txn_date), r.fto]; }));
+      });
+      body.appendChild(cb);
+    }
+    // 3) payment per wage list
+    if (wl.length) {
+      var paid = 0, amt = 0; wl.forEach(function (r) { paid += +r.n_ok || 0; amt += +r.amt_ok || 0; });
+      body.appendChild(el('div', '💰 Paid per wage list: ' + n(paid) + ' payments · ' + rs(amt), 'sec'));
+      var q = el('input'); q.type = 'search'; q.placeholder = 'Search WL no / FTO no'; q.value = T.wq; q.className = 'srch';
+      var box = el('div'); body.appendChild(q); body.appendChild(box);
+      var paint = function () {
+        box.innerHTML = '';
+        var s = T.wq.toUpperCase(), sel = wl.filter(function (r) { return !s || String(r.wl).toUpperCase().indexOf(s) >= 0 || String(r.fto).toUpperCase().indexOf(s) >= 0; });
+        sel.sort(function (a, b) { return String(b.last).localeCompare(String(a.last)) || String(b.wl).localeCompare(String(a.wl)); });
+        box.appendChild(table(['WL no', 'Workers', 'Paid', 'Rejected', 'Waiting', 'Bank date', 'FTO no'], sel.slice(0, T.wlimit), function (r) {
+          return [[r.wl, 'mono'], [n(r.n)], [n(r.n_ok) + (r.amt_ok ? ' · ' + rs(r.amt_ok) : ''), r.n_ok ? 'ok' : ''], [n(r.n_rej) + (r.amt_rej ? ' · ' + rs(r.amt_rej) : ''), r.n_rej ? 'bad' : ''],
+            [n(r.n_pend) + (r.amt_pend ? ' · ' + rs(r.amt_pend) : '')], [dmy(r.last)], [r.fto, 'mono']];
+        }));
+        if (sel.length > T.wlimit) { var m = el('button', 'Show more', 'btn sm more'); m.type = 'button'; m.addEventListener('click', function () { T.wlimit += 500; paint(); }); box.appendChild(m); }
+      };
+      q.addEventListener('input', function () { T.wq = q.value.trim(); T.wlimit = 300; paint(); });
+      paint();
+      var cw = el('button', '⭳ Wage list payment (CSV)', 'btn sm more'); cw.type = 'button';
+      cw.addEventListener('click', function () {
+        T.ctx.csv('WL_payment_' + T.ctx.name, ['WL no', 'FTO no', 'Workers', 'Paid', 'Paid amount', 'Rejected', 'Rejected amount', 'Waiting', 'Waiting amount', 'Bank date'],
+          wl.map(function (r) { return [r.wl, r.fto, r.n, r.n_ok, r.amt_ok, r.n_rej, r.amt_rej, r.n_pend, r.amt_pend, dmy(r.last)]; }));
+      });
+      body.appendChild(cw);
+    }
   }
 
   // ---------------- block: FTO status + delay (all GPs of the block) ----------------

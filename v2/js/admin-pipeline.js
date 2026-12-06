@@ -275,7 +275,7 @@
 
   function render() {
     var stepsBox = $('ppSteps'), bar = $('ppBar');
-    stepsBox.innerHTML = ''; bar.innerHTML = ''; $('ppBarText').textContent = ''; $('ppFresh').innerHTML = ''; $('ppLists').innerHTML = '';
+    stepsBox.innerHTML = ''; bar.innerHTML = ''; $('ppBarText').textContent = ''; $('ppFresh').innerHTML = '';
     if (!pp.data) return;
     var m = model(), iay = m.iay;
     var held = m.gen.items.filter(function (x) { return x.held > 0; });
@@ -302,7 +302,6 @@
     if (m.pay.has) lines.push(seen('Muster Track (Pi)', m.pay.at));
     f.innerHTML = lines.join(' · ') + '<br>To update: open those two portal pages with K-Desk (logged in to Gram Setu). Nothing is clicked on the portal; K-Desk only reads the lists.';
 
-    renderLists(m);
   }
 
   /* ---------------------- route + register (2026-12-06) ---------------------- */
@@ -520,10 +519,6 @@
     if (!pp.data) { status('Pick a GP first.', 'info'); return; }
     var m = model(), sheets = [];
     ['emb', 'fill', 'gen', 'send', 'hold', 'sent', 'wait', 'paid'].forEach(function (k) { sheets = sheets.concat(stepSheets(k, m)); });
-    var lists = (m.d.lists || []).filter(function (l) { return pp.mode === 'pba' ? isPba(l.code) : pp.mode === 'other' ? !isPba(l.code) : true; });
-    sheets.push({ name: 'Demand lists', rows: [['Work', 'Work code', 'Workers', 'Demand OK', 'Demand failed', 'Allocation OK', 'Allocation failed', 'Now', 'Last update']].concat(lists.map(function (l) {
-      return [l.name || '', l.code || '', l.n || 0, l.d_ok || 0, l.d_err || 0, l.a_ok || 0, l.a_err || 0, listStage(l, m).textContent, l.r_at || l.at ? new Date(l.r_at || l.at).toLocaleString('en-GB') : ''];
-    })) });
     saveSheets(sheets, 'All');
   }
 
@@ -700,45 +695,4 @@
     return box;
   }
 
-  /* ---------------------- demand lists ---------------------- */
-  function listStage(l, m) {
-    var code = String(l.code || '').toUpperCase();
-    if (!l.n) return tag('No workers', 'dim');
-    if (!l.d_ok && !l.d_err) return tag('Demand pending', 'dim');
-    if (!l.d_ok) return tag('Demand failed', 'bad');
-    if (!l.a_ok) return tag(l.a_err ? 'Allocation failed' : 'Allocation pending', l.a_err ? 'bad' : 't1');
-    if (!code) return tag('Allocated · no work code', 't1');
-    var g = m.gen.items.filter(function (x) { return String(x.code).toUpperCase() === code; })[0];
-    if (g && g.held > 0) return tag('WL held · ' + g.held + ' A/c', 'bad');
-    if (g) return tag('MR filled · WL pending', 't2');
-    var ms = m.mrByCode[code];
-    if (ms === 'fill_pending' || ms === 'fill_today') return tag('MR fill pending', 'bad');
-    if (ms === 'emb') return tag('e-MB pending', 't1');
-    if (ms === 'verify') return tag('AE verify pending', 't2');
-    if (ms === 'wl_pending') return tag('MR filled · WL pending', 't2');
-    var ws = m.byCode[code] || [], inSend = {};
-    m.send.items.forEach(function (x) { inSend[String(x.wl).toUpperCase()] = 1; });
-    var waiting = ws.filter(function (w) { return w.stage !== 'sent' && inSend[String(w.wl).toUpperCase()]; });
-    if (waiting.length) return tag('Send pending · ' + waiting.length + ' WL', 't3');
-    var sent = ws.filter(function (w) { return w.stage === 'sent'; });
-    if (sent.length) return tag('Sent · ' + money(sum(sent, function (w) { return w.amt; })), 't4');
-    if (ws.length) return tag('WL generated', 't3');
-    return tag('Work running · MR', 't1');
-  }
-  function renderLists(m) {
-    var body = $('ppLists'), lists = (m.d.lists || []).filter(function (l) { return pp.mode === 'pba' ? isPba(l.code) : pp.mode === 'other' ? !isPba(l.code) : true; });
-    if (!lists.length) { var tr = el('tr'), c = el('td', 'No demand list' + (pp.mode === 'pba' ? ' with a PBA work code.' : pp.mode === 'other' ? ' with a non-PBA work code.' : '.'), 'muted'); c.colSpan = 6; tr.appendChild(c); body.appendChild(tr); return; }
-    lists.forEach(function (l) {
-      var tr = el('tr');
-      function td(v, label) { var c = el('td'); c.setAttribute('data-label', label); if (v instanceof Node) c.appendChild(v); else c.textContent = v; tr.appendChild(c); }
-      var w = el('div'); w.appendChild(el('div', l.name || '(no name)')); if (l.code) w.appendChild(el('div', shortCode(l.code), 'pp-code'));
-      td(w, 'Work');
-      td(String(l.n || 0), 'Workers');
-      td(l.d_ok || l.d_err ? l.d_ok + ' ✓' + (l.d_err ? ' · ' + l.d_err + ' ✗' : '') : '—', 'Demand');
-      td(l.a_ok || l.a_err ? l.a_ok + ' ✓' + (l.a_err ? ' · ' + l.a_err + ' ✗' : '') : '—', 'Allocation');
-      td(listStage(l, m), 'Now');
-      td(fmtAt(l.r_at || l.at), 'Last update');
-      body.appendChild(tr);
-    });
-  }
 })();

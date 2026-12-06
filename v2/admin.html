@@ -1319,22 +1319,72 @@
       .pp-code{font-family:var(--gs-mono);font-size:var(--gs-fs-xs);color:var(--gs-muted);}
       .pp-fresh{font-size:var(--gs-fs-xs);color:var(--gs-muted);margin-top:8px;line-height:1.6;}
       .pp-fresh .old{color:var(--gs-warn);font-weight:700;}
+      /* 2026-12-06 route + register (unslop: quiet chrome, one accent, the route is the moment) */
+      .pr-route{border:1px solid var(--gs-line);border-radius:14px;padding:16px 16px 12px;margin-top:12px;background:var(--gs-surface);}
+      .pr-rt{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;}
+      .pr-rt b{font-size:var(--gs-fs-lg);font-weight:var(--gs-fw-semi);color:var(--gs-ink);} .pr-rt small{font-size:var(--gs-fs-xs);color:var(--gs-muted);}
+      .pr-track{display:grid;margin-top:16px;position:relative;}
+      .pr-track::before{content:'';position:absolute;left:4%;right:4%;top:11px;height:2px;background:var(--gs-line);}
+      .pr-st{position:relative;text-align:center;padding:0 2px;display:flex;flex-direction:column;align-items:center;border-radius:8px;}
+      .pr-st.go{cursor:pointer;} .pr-st.go:hover{background:var(--gs-bg);}
+      .pr-dot{width:24px;height:24px;border-radius:50%;background:var(--gs-surface);border:2px solid var(--gs-line);position:relative;display:block;}
+      .pr-st.g-gp .pr-dot{border-color:var(--gs-primary);} .pr-st.g-oth .pr-dot{border-color:var(--gs-muted);}
+      .pr-st.g-ret .pr-dot{border-color:var(--gs-bad);} .pr-st.g-done .pr-dot{border-color:var(--gs-ok);background:var(--gs-ok-soft);}
+      .pr-st.g-run .pr-dot{border-style:dashed;}
+      .pr-st.g-gp.big .pr-dot{background:var(--gs-primary);} .pr-st.g-oth.big .pr-dot{background:var(--gs-ink);border-color:var(--gs-ink);}
+      .pr-st.clear .pr-dot::after{content:'';position:absolute;left:7px;top:3px;width:5px;height:10px;border:solid var(--gs-ok);border-width:0 2px 2px 0;transform:rotate(45deg);}
+      .pr-v{font-size:var(--gs-fs-xl);line-height:28px;font-weight:var(--gs-fw-semi);color:var(--gs-ink);margin-top:8px;font-variant-numeric:tabular-nums;}
+      .pr-st.clear .pr-v,.pr-st.none .pr-v,.pr-st.g-run .pr-v{color:var(--gs-muted);}
+      .pr-u{font-size:var(--gs-fs-xs);color:var(--gs-muted);line-height:16px;}
+      .pr-l{font-size:var(--gs-fs-xs);color:var(--gs-text);margin-top:4px;line-height:16px;}
+      .pr-hold{display:grid;gap:8px;margin-top:12px;}
+      .pr-hold div{border-top:2px solid var(--gs-line);padding-top:6px;font-size:var(--gs-fs-xs);color:var(--gs-muted);}
+      .pr-hold .h1{border-color:var(--gs-primary);color:var(--gs-primary);font-weight:var(--gs-fw-semi);} .pr-hold .h3{border-color:var(--gs-bad);color:var(--gs-bad);}
+      .pr-regwrap{border:1px solid var(--gs-line);border-radius:14px;overflow:hidden;margin-top:12px;background:var(--gs-surface);}
+      .pr-reg{width:100%;border-collapse:collapse;}
+      .pr-reg th{font-size:var(--gs-fs-xs);font-weight:var(--gs-fw-semi);color:var(--gs-muted);text-align:left;padding:10px 12px;border-bottom:1px solid var(--gs-line);background:var(--gs-surface);position:static;}
+      .pr-reg td{padding:8px 12px;border-bottom:1px solid var(--gs-line);vertical-align:middle;font-size:var(--gs-fs-md);}
+      .pr-reg tr:last-child td{border-bottom:0;}
+      .pr-reg tr.pr-grp td{background:var(--gs-bg);font-size:var(--gs-fs-xs);color:var(--gs-muted);padding:8px 12px;}
+      .pr-reg tr.pr-grp b{color:var(--gs-ink);font-weight:var(--gs-fw-semi);margin-right:8px;}
+      .pr-reg tr:not(.pr-grp):not(.pr-det){cursor:pointer;} .pr-reg tr.off,.pr-reg tr.clear{cursor:default;}
+      .pr-reg tr:not(.pr-grp):not(.pr-det):not(.off):not(.clear):hover td{background:var(--gs-bg);}
+      .pr-reg tr.open td{background:var(--gs-primary-soft);}
+      .pr-reg .no{font-family:var(--gs-mono);font-size:var(--gs-fs-xs);color:var(--gs-muted);width:32px;}
+      .pr-reg .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+      .pr-reg td.num{color:var(--gs-ink);font-weight:var(--gs-fw-semi);}
+      .pr-reg .q{color:var(--gs-muted);font-weight:var(--gs-fw-normal);font-size:var(--gs-fs-xs);margin-left:4px;}
+      .pr-reg .stage{color:var(--gs-ink);font-weight:var(--gs-fw-semi);} .pr-reg .stage small{display:block;color:var(--gs-muted);font-weight:var(--gs-fw-normal);font-size:var(--gs-fs-xs);line-height:16px;}
+      .pr-reg .with{font-size:var(--gs-fs-sm);color:var(--gs-text);white-space:nowrap;}
+      .pr-reg tr.clear td,.pr-reg tr.off td,.pr-reg tr.clear .stage,.pr-reg tr.off .stage,.pr-reg tr.clear td.num{color:var(--gs-muted);font-weight:var(--gs-fw-normal);}
+      .pr-reg .age{font-family:var(--gs-mono);font-size:var(--gs-fs-xs);border-radius:4px;padding:2px 6px;white-space:nowrap;}
+      .pr-reg .age.r{background:var(--gs-bad-soft);color:var(--gs-bad);} .pr-reg .age.y{background:var(--gs-warn-soft);color:var(--gs-warn);} .pr-reg .age.g,.pr-reg .age.n{color:var(--gs-muted);}
+      .pr-reg .act{text-align:right;width:72px;}
+      .pr-reg tr.pr-det td{background:var(--gs-bg);padding:0;cursor:default;} .pr-reg tr.pr-det .pp-detail{padding:8px 12px 12px;}
+      .pr-note{font-size:var(--gs-fs-xs);color:var(--gs-muted);margin-top:8px;}
+      @media(max-width:760px){
+        .pr-track{grid-template-columns:1fr!important;}
+        .pr-track::before{left:11px;right:auto;top:12px;bottom:12px;width:2px;height:auto;}
+        .pr-st{display:grid;grid-template-columns:24px 1fr auto;gap:12px;text-align:left;align-items:center;padding:4px 0;}
+        .pr-v{margin:0;font-size:var(--gs-fs-lg);order:3;} .pr-l{margin:0;order:2;font-size:var(--gs-fs-sm);} .pr-u{display:none;}
+        .pr-hold{display:none;} .pr-reg .m-hide,.pr-reg .no,.pr-reg .act{display:none;} .pr-reg .stage small{display:none;}
+        .pr-reg tr.pr-det .pp-detail{max-width:calc(100vw - 48px);overflow-x:auto;}
+      }
     </style>
     <div class="card">
       <div class="pp-head">
-        <h2 style="margin:0;">💸 Payment pipeline</h2>
+        <div><h2 style="margin:0;">Payment pipeline</h2><div class="muted" style="margin-top:2px;">From muster roll to the worker's bank account · who has the work now</div></div>
         <div class="row">
           <div class="pp-seg" id="ppMode"><button class="on" data-m="all">All works</button><button data-m="pba">PBA</button><button data-m="other">Other</button></div>
-          <button class="btn-light btn-small" id="ppRefresh">🔄 Refresh</button>
-          <button class="btn-light btn-small" id="ppXlsx" type="button" title="All steps + demand lists in one Excel file">⭳ Excel (all)</button>
+          <button class="btn-light btn-small" id="ppRefresh">Refresh</button>
+          <button class="btn-light btn-small" id="ppXlsx" type="button" title="All steps + demand lists in one Excel file">Excel (all)</button>
         </div>
       </div>
-      <div class="muted">Where the money is stuck: MR fill → Wage List → Send for payment. K-Desk fills this by itself when the <b>Generate Wagelist</b> and <b>Send Wagelist For Payment</b> pages are opened on the portal (K-Desk logged in to Gram Setu). MR fill / e-MB / AE verification come from the MR-wise report (R4.2 + R4.4) that the Tampermonkey script or the Raspberry Pi sends; without it, PBA MRs come from the IAY Tracker. Tap a step to see its works.</div>
       <label class="f" for="ppGp">Gram Panchayat</label>
       <select id="ppGp"></select>
       <div class="muted" id="ppSetup"></div>
-      <div class="pp-barwrap"><div class="pp-bar" id="ppBar"></div><div class="muted" id="ppBarText" style="margin-top:4px;"></div></div>
-      <div class="pp-steps" id="ppSteps"></div>
+      <div class="pr-route"><div class="pr-rt"><b>Where the payments stand</b><small>Each stop shows what is waiting there now · tap one to see the list</small></div><div id="ppBar"></div><div id="ppBarText" hidden></div></div>
+      <div id="ppSteps"></div>
       <div class="pp-fresh" id="ppFresh"></div>
     </div>
     <div class="card">
@@ -1809,7 +1859,7 @@
 <script src="./js/admin-aadhaar.js?v=20261116r"></script>
 <script src="./js/admin-wlcaste.js?v=20261115a"></script>
 <script src="./js/admin-registers.js?v=20261128a"></script>
-<script src="./js/admin-pipeline.js?v=20261206e"></script>
+<script src="./js/admin-pipeline.js?v=20261206f"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
 <script src="./js/admin-dbver.js?v=20261201a"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>

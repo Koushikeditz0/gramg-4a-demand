@@ -52,8 +52,12 @@
   function loadPay(g) {
     var pre = prefixFor(g); if (!pre || !SB.payReport) return Promise.resolve(null);
     var no = function () { return null; };
-    return Promise.all([SB.payReport('mr', pre).catch(no), SB.payReport('ftox', pre).catch(no)])
-      .then(function (a) { return a[0] || a[1] ? { mr: a[0], ftox: a[1] } : null; });
+    return Promise.all([SB.payReport('mr', pre).catch(no), SB.payReport('ftox', pre).catch(no), SB.payReport('block', pre).catch(no)])
+      .then(function (a) { return a[0] || a[1] || a[2] ? { mr: a[0], ftox: a[1], blk: a[2], gpName: gpNameFor(g) } : null; });
+  }
+  function gpNameFor(g) {
+    var o = [].filter.call(($('phGp') || $('ppGp')).options, function (x) { return Number(x.value) === g; })[0];
+    return o ? o.textContent.replace(/\s*\(.*$/, '').trim() : '';
   }
   function wlKey(w) { var s = String(w || '').toUpperCase().replace(/\s+/g, ''); var m = s.match(/WL\d+$/); return m ? m[0] : s; }
   function objRows(d) { var f = (d && d.fields) || []; return ((d && d.rows) || []).map(function (r) { var o = {}; f.forEach(function (k, i) { o[k] = r[i]; }); return o; }); }
@@ -196,7 +200,7 @@
   // Muster Track rows (D1) → per WL: sent? where waiting? + FTO worker-wise result per WL
   var WAIT_TXT = { fund: ['FTO not made yet', 't1'], sign1: ['1st sign pending', 't2'], sign2: ['2nd sign pending', 't3'], other: ['At bank / other', 'dim'] };
   function waiting(d, sendItems, wlPba) {
-    var out = { has: false, at: null, ftoAt: null, sent: {}, wait: [], paid: [] }, p = d.pay;
+    var out = { has: false, at: null, ftoAt: null, sent: {}, wait: [], paid: [], sign: { s1: { n: null, amt: 0, age: null, list: [] }, s2: { n: null, amt: 0, age: null, list: [] } }, blk: null, week: null }, p = d.pay;
     if (!p) return out;
     var amt = {}, wlc = d.wl_caste || {};
     sendItems.forEach(function (x) { if (x.amt != null) amt[wlKey(x.wl)] = x.amt; });
@@ -220,6 +224,30 @@
       });
       out.wait = Object.keys(by).map(function (k) { var w = by[k]; w.amt = amt[k] != null ? amt[k] : null; w.pba = wlPba(w.wl, w.code); return w; })
         .sort(function (a, b) { return b.days - a.days; });
+    }
+    // FTOs waiting for a signature (one row per FTO + head on the portal → count FTOs)
+    if (p.ftox && p.ftox.sign) {
+      var sg = {};
+      objRows(p.ftox.sign).forEach(function (r) {
+        var k = r.stage + '|' + r.fto, x = sg[k] || (sg[k] = { stage: r.stage, fto: r.fto, txn: 0, amt: 0 });
+        x.txn += Number(r.txn) || 0; x.amt += Number(r.amt) || 0;
+      });
+      Object.keys(sg).forEach(function (k) {
+        var x = sg[k], o = out.sign[x.stage]; if (!o) return;
+        var m = String(x.fto).match(/PAYREQ(\d{2})(\d{2})(\d{4})/i); x.date = m ? m[3] + '-' + m[2] + '-' + m[1] : '';
+        x.days = daysSince(x.date);
+        o.n = (o.n || 0) + 1; o.amt += x.amt; o.list.push(x); if (x.days != null && (o.age == null || x.days > o.age)) o.age = x.days;
+      });
+      ['s1', 's2'].forEach(function (s) { if (out.sign[s].n == null) out.sign[s].n = 0; });
+    }
+    // FTO block summary (FY, per GP, one snapshot a day): this GP's row + the row ~7 days back
+    if (p.blk && p.blk.fto_blk && p.gpName) {
+      var fb = p.blk.fto_blk, want = p.gpName.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      var find = function (rows) { var f = fb.fields; var r = (rows || []).filter(function (x) { return String(x[0]).toUpperCase().replace(/[^A-Z0-9]/g, '') === want; })[0];
+        if (!r) return null; var o = {}; f.forEach(function (k, i) { o[k] = r[i]; }); return o; };
+      out.blk = find(fb.rows);
+      var wk = fb.week ? find(fb.week.rows) : null;
+      if (out.blk && wk) out.week = Math.max(0, ((out.blk.done_txn || 0) + (out.blk.part_txn_ok || 0)) - ((wk.done_txn || 0) + (wk.part_txn_ok || 0)));
     }
     if (p.ftox && p.ftox.wl) {
       var fa = p.ftox.at || {}; out.ftoAt = fa.ftox && fa.ftox.at;
@@ -257,88 +285,12 @@
 
     var rep = m.rep, repWhen = rep ? ' · MR report ' + fmtAt(rep.at) : '';
     var waitAmt = sum(m.pay.wait, function (x) { return x.amt; });
-    var payBad = m.pay.paid.filter(function (x) { return x.n_rej > 0; }).length, payWait = sum(m.pay.paid, function (x) { return x.n_pend; });
     var wlAmt = sum(m.mrRows.filter(function (x) { return x.s === 'wl_pending'; }), function (x) { return x.tot; });
-    var steps = [
-      // v238: Running → e-MB / verify → MR fill → WL (Koushik). Count only: running MR rows are not sent to the page.
-      rep
-        ? { key: 'running', n: m.cnt('running'), unit: 'MR', title: 'Running MR', color: '#64748b', noDetail: true,
-            sub: 'MR period not ended yet' + repWhen }
-        : { key: 'running', n: null, unit: '', title: 'Running MR', off: true, color: '#64748b',
-            sub: 'Needs the MR-wise report (R4.2 + R4.4) sent to Gram Setu.' },
-      rep
-        ? { key: 'emb', n: m.cnt('emb') + m.cnt('verify'), unit: 'MR', title: 'e-MB / AE verification pending',
-            sub: m.cnt('emb') + ' e-MB entry · ' + m.cnt('verify') + ' AE verification · must be done before the MR can be filled (not for PBA)' }
-        : { key: 'emb', n: null, unit: '', title: 'e-MB / AE verification pending', off: true,
-            sub: 'Needs the MR-wise report (R4.2 + R4.4) sent to Gram Setu.' },
-      rep
-        ? { key: 'fill', n: m.cnt('fill_today') + m.cnt('fill_pending'), unit: 'MR', title: 'MR fill pending',
-            sub: 'e-MB verified (PBA: period ended), not filled' + (m.cnt('fill_today') ? ' · ' + m.cnt('fill_today') + ' end today' : '') }
-        : pp.mode === 'other'
-        ? { key: 'fill', n: null, unit: '', title: 'MR fill pending', off: true,
-            sub: 'Needs the MR-wise report (R4.2 + R4.4) sent to Gram Setu.' }
-        : { key: 'fill', n: iay.fill_due || 0, unit: 'MR', title: 'MR fill pending' + (pp.mode === 'all' ? ' (PBA only)' : ''),
-            sub: 'PBA MRs whose period has ended but are not filled' + (iay.fill_today ? ' · ' + iay.fill_today + ' end today' : '') + iayWhen +
-                 (pp.mode === 'all' ? '. Other works show after the MR-wise report (R4.2 + R4.4) is sent to Gram Setu.' : '') },
-      { key: 'gen', n: m.gen.at ? m.gen.items.length : null, unit: 'work', title: 'Wage List not generated',
-        sub: (m.gen.at ? 'MR filled, no wage list yet (Generate Wagelist page)' + (held.length ? ' · ' + held.length + ' held back for accounts' : '')
-                       : 'K-Desk has not read the Generate Wagelist page yet') +
-             (rep ? ' · MR report: ' + m.cnt('wl_pending') + ' filled MRs wait for a wage list' + (wlAmt ? ' (' + money(wlAmt) + ')' : '')
-                  : iay.wl_wait && pp.mode !== 'other' ? ' · PBA: ' + iay.wl_wait + ' filled MRs waiting' + iayWhen : ''),
-        bad: held.length > 0 },
-      { key: 'send', n: m.send.at ? m.send.items.length : null, unit: 'WL', title: 'Not sent yet (Send Wagelist page)',
-        sub: (m.send.at ? (sendKnown ? money(sendAmt) + (sendKnown < m.send.items.length ? ' (amount read for ' + sendKnown + ' of ' + m.send.items.length + ')' : '') : 'Amount not read yet — run K-Desk 🧪 Test run once')
-                       : 'K-Desk has not read the Send Wagelist For Payment page yet') +
-             (m.hold.sendHeld.length ? ' · ⏸ ' + m.hold.sendHeld.length + ' on Hold (not sent), ' + (m.send.items.length - m.hold.sendHeld.length) + ' ready' : '') },
-      pp.mode === 'other'
-        ? { key: 'hold', n: null, unit: '', title: '⏸ On Hold · no ABPS', off: true, color: '#b91c1c', sub: 'Only IAY (PBA) wage lists are held. Pick All works or PBA.' }
-        : m.hold.missing
-        ? { key: 'hold', n: null, unit: '', title: '⏸ On Hold · no ABPS', off: true, color: '#b91c1c', sub: 'Run SQL v245 in Supabase to see the IAY wage lists that must not be sent (beneficiary without ABPS).' }
-        : { key: 'hold', n: m.hold.held.length, unit: 'WL', title: '⏸ On Hold · no ABPS (K-Desk will not send)', color: '#b91c1c', bad: m.hold.held.length > 0,
-            sub: 'IAY wage lists with a worker without ABPS. Not deleted, so the counts stay right' +
-                 (m.hold.unverified ? ' · ' + m.hold.unverified + ' not checked on the portal yet (K-Desk View Wagelist → ✔ IAY Hold check)' : '') +
-                 (m.hold.people.length ? ' · ' + m.hold.people.length + ' people need ABPS' : '') +
-                 (m.hold.send_at ? ' · ' + m.hold.held.filter(function (x) { return x.in_send; }).length + ' of them on the Send page now' : '') },
-      { key: 'sent', n: m.sent.length, unit: 'WL', title: 'Sent for payment (last 7 days)',
-        sub: m.sent.length ? money(sentAmt) + ' · ' + sentFrom(m.sent) : 'Wage lists K-Desk sends for payment show here' },
-      !m.pay.has
-        ? { key: 'wait', n: null, unit: '', title: '⏳ Sent · waiting for FTO / signature', off: true, color: '#0891b2',
-            sub: 'Needs the Muster Track from the Raspberry Pi (Report → 💳 Payment). Until then sent WLs may still show in Send pending.' }
-        : { key: 'wait', n: m.pay.wait.length, unit: 'WL', title: '⏳ Sent for payment · waiting for FTO / signature', color: '#0891b2',
-            sub: 'Already sent, not GP work' + (m.sent.length ? ' · ' + m.sent.length + ' sent in the last 7 days' : '') + ' · ' + waitSplit(m.pay.wait) + (waitAmt ? ' · ' + money(waitAmt) : '') + ' · portal Muster Track ' + fmtAt(m.pay.at) },
-      m.pay.paid.length
-        ? { key: 'paid', n: m.pay.paid.length, unit: 'WL', title: 'Paid / Rejected', color: '#16a34a', bad: payBad > 0,
-            sub: sum(m.pay.paid, function (x) { return x.n_ok; }) + ' paid (' + money(sum(m.pay.paid, function (x) { return x.amt_ok; })) + ')' +
-                 (payWait ? ' · ⏳ ' + payWait + ' signed (1st + 2nd), not credited to account yet' : '') + (payBad ? ' · ⚠ ' + payBad + ' WL with rejected workers' : '') + ' · FTO detail ' + fmtAt(m.pay.ftoAt) }
-        : { key: 'paid', n: null, unit: '', title: 'Paid / Rejected', off: true,
-            sub: 'Comes from the FTO transaction pages the Raspberry Pi reads (Report → 💳 Payment → FTO).' }
-    ];
-
-    // 2026-12-06 (Koushik): "Send pending" vs "Sent" confused → with Muster Track data the ⏳ step covers sent WLs; the 7-day list stays in Excel only
-    if (m.pay.has) steps = steps.filter(function (s) { return s.key !== 'sent'; });
-
-    // bar
-    var flowSteps = steps.filter(function (s) { return s.key !== 'running' && s.key !== 'paid' && s.key !== 'hold' && s.key !== 'wait'; });
-    var parts = flowSteps.map(function (s, i) { return { n: s.n || 0, c: COLORS[i], t: s.title }; });
-    var tot = sum(parts, function (p) { return p.n; });
-    parts.forEach(function (p) { if (!p.n) return; var i = el('i'); i.style.width = (p.n * 100 / tot) + '%'; i.style.background = p.c; i.title = p.t + ': ' + p.n; bar.appendChild(i); });
-    $('ppBarText').textContent = tot ? flowSteps.map(function (s) { return (s.n == null ? '—' : s.n) + ' ' + s.unit; }).join(' · ') : 'Nothing to show yet.';
-
-    steps.forEach(function (s, i) {
-      var row = el('div', null, 'pp-step' + (s.off ? ' off' : '') + (pp.open === s.key ? ' open' : ''));
-      var ci = flowSteps.indexOf(s);
-      var dot = el('div', s.key === 'hold' ? '⏸' : s.key === 'wait' ? '⏳' : s.off ? '?' : s.key === 'sent' ? '✓' : String(i + 1), 'pp-dot');
-      dot.style.background = s.off ? '#94a3b8' : s.color || COLORS[ci] || '#94a3b8';
-      var tx = el('div', null, 'pp-txt'); tx.appendChild(el('b', s.title)); tx.appendChild(el('small', s.sub));
-      var num = el('div', s.n == null ? '—' : String(s.n), 'pp-num');
-      if (s.bad) num.style.color = '#b91c1c';
-      if (s.n != null && s.unit) num.appendChild(el('small', s.unit + (s.n === 1 ? '' : 's')));
-      row.appendChild(dot); row.appendChild(tx); row.appendChild(num);
-      stepsBox.appendChild(row);
-      if (s.off || s.noDetail) { if (s.noDetail) row.style.cursor = 'default'; return; }
-      row.addEventListener('click', function () { pp.open = pp.open === s.key ? '' : s.key; render(); });
-      if (pp.open === s.key) stepsBox.appendChild(detail(s.key, m));
-    });
+    // 2026-12-06 redesign (Koushik, unslop): one route from MR to the bank + a register grouped by who has the work now
+    var R = route(m, { held: held, sendAmt: sendAmt, sendKnown: sendKnown, wlAmt: wlAmt, waitAmt: waitAmt, repWhen: repWhen, iayWhen: iayWhen });
+    drawRoute(bar, R);
+    $('ppBarText').textContent = '';
+    drawRegister(stepsBox, R, m);
 
     // freshness
     var f = $('ppFresh'), lines = [];
@@ -351,6 +303,133 @@
     f.innerHTML = lines.join(' · ') + '<br>To update: open those two portal pages with K-Desk (logged in to Gram Setu). Nothing is clicked on the portal; K-Desk only reads the lists.';
 
     renderLists(m);
+  }
+
+  /* ---------------------- route + register (2026-12-06) ---------------------- */
+  function daysSince(d) { if (!d) return null; var t = new Date(String(d).slice(0, 10) + 'T00:00:00'); return isNaN(t) ? null : Math.max(0, Math.floor((Date.now() - t.getTime()) / 864e5)); }
+  function oldestTo(rows, keys) { var o = null; rows.forEach(function (x) { if (keys.indexOf(x.s) >= 0 && x.to && (!o || x.to < o)) o = x.to; }); return daysSince(o); }
+  function nf(n) { return n == null ? '—' : Number(n).toLocaleString('en-IN'); }
+  function route(m, o) {
+    var rep = m.rep, iay = m.iay, w = m.pay.wait, P = m.pay;
+    function wc(st) { return w.filter(function (x) { return x.st === st; }); }
+    function maxDays(a) { return a.reduce(function (t, x) { return Math.max(t, x.days || 0); }, 0) || null; }
+    var fund = wc('fund'), s1w = wc('sign1'), s2w = wc('sign2'), oth = wc('other');
+    var bankN = sum(P.paid, function (x) { return x.n_pend; }), bankWl = P.paid.filter(function (x) { return x.n_pend > 0; }).length;
+    var rejN = sum(P.paid, function (x) { return x.n_rej; }), rejAmt = sum(P.paid, function (x) { return x.amt_rej; });
+    var b = P.blk;   // FTO block summary row of this GP (FY), from the Pi
+    var genMr = rep ? m.cnt('wl_pending') : (pp.mode !== 'other' ? iay.wl_wait || 0 : null);
+    var rows = [
+      { g: 'gp', key: 'emb', label: 'e-MB & AE verify', title: 'e-MB entry & AE verification', unit: 'MR', who: 'NS / JE / AE',
+        n: rep ? m.cnt('emb') + m.cnt('verify') : null, age: rep ? oldestTo(m.mrRows, ['emb', 'verify']) : null,
+        sub: rep ? m.cnt('emb') + ' e-MB entry · ' + m.cnt('verify') + ' AE verification · PBA skips this' : 'Needs the MR-wise report (R4.2 + R4.4)' },
+      { g: 'gp', key: 'fill', label: 'MR fill', title: 'MR fill', unit: 'MR', who: 'GP',
+        n: rep ? m.cnt('fill_today') + m.cnt('fill_pending') : pp.mode === 'other' ? null : iay.fill_due || 0,
+        age: rep ? oldestTo(m.mrRows, ['fill_today', 'fill_pending']) : null,
+        sub: rep ? 'Period ended, not filled' + (m.cnt('fill_today') ? ' · ' + m.cnt('fill_today') + ' end today' : '') : 'PBA only (IAY Tracker)' + o.iayWhen },
+      { g: 'gp', key: 'gen', label: 'Generate wage list', title: 'Generate wage list', unit: 'MR', who: 'GP',
+        n: genMr, amt: o.wlAmt || null, age: rep ? oldestTo(m.mrRows, ['wl_pending']) : null,
+        sub: 'Filled, no wage list' + (m.gen.at ? ' · Generate Wagelist page: ' + m.gen.items.length + ' works' + (o.held.length ? ', ' + o.held.length + ' held for accounts' : '') : '') + ' · K-Desk → Generate WL' },
+      { g: 'gp', key: 'send', label: 'Send for payment', title: 'Send for payment', unit: 'WL', who: 'GP',
+        n: m.send.at ? m.send.items.length : null, amt: o.sendKnown ? o.sendAmt : null,
+        age: daysSince(m.send.items.reduce(function (t, x) { return x.date && (!t || x.date < t) ? x.date : t; }, null)),
+        sub: m.send.at ? 'On the Send Wagelist page' + (m.hold.sendHeld.length ? ' · ' + m.hold.sendHeld.length + ' on hold (no ABPS)' : '') + ' · K-Desk → Send WL' : 'K-Desk has not read the Send Wagelist page yet' },
+      { g: 'gp', key: 'hold', label: 'On hold', title: 'On hold · no ABPS', unit: 'WL', who: 'GP (ABPS)', route: false,
+        n: pp.mode === 'other' || m.hold.missing ? null : m.hold.held.length,
+        sub: pp.mode === 'other' ? 'Only PBA wage lists are held' : m.hold.missing ? 'Run SQL v245' : 'K-Desk will not send these' + (m.hold.people.length ? ' · ' + m.hold.people.length + ' people need ABPS' : '') },
+      { g: 'oth', key: 'fto', label: 'FTO generation', title: 'FTO generation', unit: 'WL', who: 'Block', needPay: true,
+        n: P.has ? fund.length : null, amt: sum(fund, function (x) { return x.amt; }) || null, age: maxDays(fund),
+        sub: 'Sent, no FTO number yet (portal: pending at 1st signatory)' },
+      { g: 'oth', key: 'sign1', label: '1st signature', title: '1st signature', unit: 'FTO', who: '1st signatory', needPay: true,
+        n: b ? b.s1_pend : P.sign.s1.n, amt: P.sign.s1.amt || null, age: P.sign.s1.age,
+        sub: (s1w.length ? s1w.length + ' wage lists inside' : 'FTO made, not signed') },
+      { g: 'oth', key: 'sign2', label: '2nd signature', title: '2nd signature', unit: 'FTO', who: '2nd signatory', needPay: true,
+        n: b ? b.s2_pend : P.sign.s2.n, amt: P.sign.s2.amt || null, age: P.sign.s2.age,
+        sub: (s2w.length ? s2w.length + ' wage lists inside' : '1st sign done') },
+      { g: 'oth', key: 'bank', label: 'Bank credit', title: 'Bank credit', unit: 'workers', who: 'Bank / PFMS', needPay: true,
+        n: P.paid.length || b ? (bankN || (b ? b.pend_txn : 0)) : null,
+        sub: 'Both signatures done, not credited yet' + (bankWl ? ' · ' + bankWl + ' WL' : '') + (oth.length ? ' · ' + oth.length + ' WL other' : '') },
+      { g: 'ret', key: 'rej', label: 'Rejected', title: 'Rejected by bank', unit: 'workers', who: 'GP', needPay: true,
+        n: P.paid.length || b ? (rejN || (b ? b.r_rej : 0)) : null, amt: rejAmt || null,
+        sub: 'Fix the account and send again · K-Desk → Payment Diagnostic' },
+      { g: 'done', key: 'done', label: 'Paid', title: 'Paid this FY', unit: 'workers', who: '', route: true, noRow: true,
+        n: b ? (b.done_txn || 0) + (b.part_txn_ok || 0) : null,
+        sub: b ? (P.week != null ? nf(P.week) + ' in the last 7 days' : '') : '' }
+    ];
+    rows.forEach(function (r) { if (r.needPay && !P.has && !P.blk && !P.paid.length) r.off = true; });
+    return { rows: rows, running: rep ? m.cnt('running') : null };
+  }
+  function drawRoute(box, R) {
+    box.innerHTML = '';
+    var stops = [{ key: 'running', label: 'Running', unit: 'MR', n: R.running, g: 'run' }].concat(R.rows.filter(function (r) { return r.route !== false; }));
+    var big = {};
+    ['gp', 'oth'].forEach(function (g) {
+      var top = null; stops.forEach(function (s) { if (s.g === g && s.n && (!top || s.n > top.n)) top = s; }); if (top) big[top.key] = 1;
+    });
+    var tr = el('div', null, 'pr-track'); tr.style.gridTemplateColumns = 'repeat(' + stops.length + ',1fr)';
+    stops.forEach(function (s) {
+      var st = el('div', null, 'pr-st g-' + s.g + (big[s.key] ? ' big' : '') + (s.n === 0 && s.g !== 'done' ? ' clear' : '') + (s.n == null ? ' none' : ''));
+      st.appendChild(el('i', null, 'pr-dot'));
+      st.appendChild(el('b', nf(s.n), 'pr-v'));
+      st.appendChild(el('small', s.n === 1 ? String(s.unit).replace(/s$/, '') : s.unit, 'pr-u'));
+      st.appendChild(el('span', s.label, 'pr-l'));
+      if (s.key !== 'running' && s.key !== 'done' && s.n != null) { st.classList.add('go'); st.addEventListener('click', function () { pp.open = s.key; render(); var r = document.getElementById('pr-row-' + s.key); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); }
+      tr.appendChild(st);
+    });
+    box.appendChild(tr);
+    var hold = el('div', null, 'pr-hold'); var n = { run: 0, gp: 0, oth: 0, ret: 0, done: 0 };
+    stops.forEach(function (s) { n[s.g]++; });
+    hold.style.gridTemplateColumns = [n.run, n.gp, n.oth, n.ret + n.done].map(function (x) { return x + 'fr'; }).join(' ');
+    [['Not due', 'h0'], ['With the GP · your work', 'h1'], ['Sent · with block, signatories, bank', 'h2'], ['Back to GP · done', 'h3']].forEach(function (h) { hold.appendChild(el('div', h[0], h[1])); });
+    box.appendChild(hold);
+  }
+  var GROUPS = { gp: ['With the GP', 'do these in order'], oth: ['Sent, with others', 'follow up only'], ret: ['Back to the GP', 'fix and send again'] };
+  function drawRegister(box, R, m) {
+    box.innerHTML = '';
+    var t = el('table', null, 'pr-reg'), hd = el('tr');
+    [['#', 'no'], ['Stage', ''], ['Waiting', 'num'], ['Amount', 'num m-hide'], ['With', 'm-hide'], ['Oldest', 'm-hide'], ['', '']].forEach(function (h) { hd.appendChild(el('th', h[0], h[1])); });
+    t.appendChild(hd);
+    var gi = 0, last = '';
+    R.rows.forEach(function (r) {
+      if (r.noRow) return;
+      if (r.key === 'hold' && !r.n) return;
+      if (r.g !== last) { last = r.g; var g = el('tr', null, 'pr-grp'), gtd = el('td'); gtd.colSpan = 7; gtd.appendChild(el('b', GROUPS[r.g][0])); gtd.appendChild(document.createTextNode(GROUPS[r.g][1])); g.appendChild(gtd); t.appendChild(g); }
+      gi++;
+      var tr = el('tr', null, (r.n === 0 ? 'clear' : '') + (r.off || r.n == null ? ' off' : '') + (pp.open === r.key ? ' open' : '')); tr.id = 'pr-row-' + r.key;
+      tr.appendChild(el('td', r.key === 'hold' ? '⏸' : String(gi), 'no'));
+      var st = el('td', null, 'stage'); st.appendChild(document.createTextNode(r.title)); st.appendChild(el('small', r.off ? 'Needs the Muster Track / FTO data from the Raspberry Pi' : r.sub)); tr.appendChild(st);
+      var nt = el('td', nf(r.n), 'num'); if (r.n != null) nt.appendChild(el('span', r.n === 1 ? r.unit.replace(/s$/, '') : r.unit, 'q')); tr.appendChild(nt);
+      tr.appendChild(el('td', r.amt ? money(r.amt) : '—', 'num m-hide'));
+      tr.appendChild(el('td', r.who, 'with m-hide'));
+      var at = el('td', null, 'm-hide'); var a = r.n ? r.age : null;
+      at.appendChild(el('span', a == null ? '—' : a + ' d', 'age ' + (a == null ? 'n' : a > 30 ? 'r' : a > 7 ? 'y' : 'g'))); tr.appendChild(at);
+      var ac = el('td', null, 'act');
+      var can = r.n && !r.off;
+      if (can) { var bt = el('button', pp.open === r.key ? 'Hide' : 'View', 'btn-light btn-small'); bt.type = 'button'; ac.appendChild(bt); }
+      tr.appendChild(ac);
+      if (can) tr.addEventListener('click', function () { pp.open = pp.open === r.key ? '' : r.key; render(); });
+      t.appendChild(tr);
+      if (can && pp.open === r.key) { var dr = el('tr', null, 'pr-det'), dtd = el('td'); dtd.colSpan = 7; dtd.appendChild(detail(r.key, m)); dr.appendChild(dtd); t.appendChild(dr); }
+    });
+    var wrap = el('div', null, 'pr-regwrap'); wrap.appendChild(t); box.appendChild(wrap);
+    var done = R.rows.filter(function (r) { return r.key === 'done'; })[0];
+    if (done && done.n != null) box.appendChild(el('div', 'Paid this FY: ' + nf(done.n) + ' workers (FTO processed by the bank)' + (done.sub ? ' · ' + done.sub : ''), 'pr-note'));
+    if (R.running != null) box.appendChild(el('div', 'Not due yet: ' + nf(R.running) + ' running MR (period not ended). They come into step 1 or 2 when the period ends.', 'pr-note'));
+  }
+  function signTable(box, m, st) {
+    var L = m.pay.sign[st].list; if (!L.length) return;
+    var h = el('div', 'FTOs waiting for this signature', 'muted'); h.style.margin = '10px 0 4px'; h.style.fontWeight = '600'; box.appendChild(h);
+    box.appendChild(table(['FTO', 'FTO date', 'Days', 'Workers', 'Amount'], L.sort(function (a, b) { return (b.days || 0) - (a.days || 0); }).map(function (x) {
+      return [el('span', x.fto, 'pp-code'), x.date || '—', x.days == null ? '—' : String(x.days), String(x.txn), money(x.amt)];
+    })));
+  }
+  // new keys reuse the old wait / paid views, filtered
+  var SUBKEY = { fto: ['wait', 'fund'], sign1: ['wait', 'sign1'], sign2: ['wait', 'sign2'], bank: ['paid', 'pend'], rej: ['paid', 'rej'] };
+  function subModel(key, m) {
+    var k = SUBKEY[key]; if (!k) return null;
+    var pay = Object.assign({}, m.pay);
+    if (k[0] === 'wait') pay.wait = m.pay.wait.filter(function (x) { return x.st === k[1] || (k[1] === 'sign2' && x.st === 'other'); });
+    else pay.paid = m.pay.paid.filter(function (x) { return k[1] === 'pend' ? x.n_pend > 0 : x.n_rej > 0; });
+    return { key: k[0], m: Object.assign({}, m, { pay: pay }) };
   }
 
   function table(head, rows) {
@@ -380,6 +459,7 @@
   }
   // one step → [{ name, rows }] (plain values, all rows, full codes)
   function stepSheets(key, m) {
+    var sm = subModel(key, m); if (sm) return stepSheets(sm.key, sm.m);
     if (key === 'emb') return m.rep ? [{ name: 'e-MB AE verify', rows: mrSheet(m, ['emb', 'verify']) }] : [];
     if (key === 'fill') return m.rep ? [{ name: 'MR fill pending', rows: mrSheet(m, ['fill_today', 'fill_pending']) }] : [];
     if (key === 'gen') {
@@ -438,6 +518,8 @@
   }
 
   function detail(key, m) {
+    var sm = subModel(key, m);
+    if (sm) { var bx = detail(sm.key, sm.m); if (key === 'sign1' || key === 'sign2') signTable(bx, m, key === 'sign1' ? 's1' : 's2'); return bx; }
     var box = el('div', null, 'pp-detail');
     if (stepSheets(key, m).length) box.appendChild(dlButton(function () { saveSheets(stepSheets(key, model()), key); }));
     var STXT = { fill_today: ['Ends today', 'bad'], fill_pending: ['Not filled', 'bad'], emb: ['e-MB pending', 't1'], verify: ['AE verify pending', 't2'], wl_pending: ['WL pending', 't3'] };

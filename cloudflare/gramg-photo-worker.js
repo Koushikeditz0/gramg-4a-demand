@@ -253,6 +253,11 @@ async function reports(req, env, url) {
       const from = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
       const trend = await db.prepare(`SELECT day, ${d.cols.map((c) => 'sum(' + c + ')').join(', ')} FROM ${d.table} WHERE blk = ? AND day >= ? GROUP BY day ORDER BY day`).bind(blk, from).raw();
       out[t] = { day, fields: ['gp_name', ...d.cols], rows, trend };
+      if (t === 'fto_blk' && day) {   // 2026-12-06: same rows ~7 days back, for "paid in the last 7 days" (Admin Pipeline)
+        const back = new Date(Date.parse(day + 'T00:00:00Z') - 7 * 864e5).toISOString().slice(0, 10);
+        const wd = await db.prepare(`SELECT max(day) AS day FROM ${d.table} WHERE blk = ? AND day <= ?`).bind(blk, back).first();
+        if (wd && wd.day) out[t].week = { day: wd.day, rows: await db.prepare(`SELECT gp_name, ${d.cols.join(', ')} FROM ${d.table} WHERE blk = ? AND day = ?`).bind(blk, wd.day).raw() };
+      }
     }
     out.at = await states(['fto_blk:' + blk, 'delay:' + blk]);
     return new Response(JSON.stringify(out), { headers: hdr });

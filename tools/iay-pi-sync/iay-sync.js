@@ -61,10 +61,7 @@ const CFG = {
   nmmsEvery: Math.max(30, +env('NMMS_EVERY_MIN', '60') || 60),  // minutes between runs (also limited by INTERVAL_MIN)
   nmmsHours: env('NMMS_HOURS', '7-20'),                          // only between these hours (IST)
   nmmsUrl: env('NMMS_URL'),                                      // empty = built-in link
-  nmmsNow: process.argv.includes('--nmms-now'),
-  // PBA MR mandays (2026-12-06): count P marks on each filled MR page (no wage list yet) → Gram Setu (SQL v251)
-  mdOn: env('MR_DAYS', 'on').toLowerCase() !== 'off',
-  mdMax: Math.max(20, +env('MR_DAYS_MAX', '400') || 400)          // MR pages read per run (rest next run)
+  nmmsNow: process.argv.includes('--nmms-now')
 };
 const TRK_URL = 'https://wbzybizfpdalpukfzefk.supabase.co/rest/v1/rpc/iay_sync_gp';
 const TRK_PUB = 'sb_publishable_fCY9paYMNTyepXdI7YRhkw_2u85P7bn';   // public key (same as the website)
@@ -156,67 +153,9 @@ function mrPayload(gp, rows) {
     const d = String(o.dates || '').split('--');
     return { code: o.code, name: o.name || '', mr: String(o.mr), type: o.type || '', from: (d[0] || '').trim(), to: (d[1] || d[0] || '').trim(),
       filled: !!o.filled, zero: !!o.zero, meas: o.meas || '', verif: o.verif || '', tot: +(o.tot || 0).toFixed(2), usk: +(o.usk || 0).toFixed(2), mat: +(o.mat || 0).toFixed(2),
-      wl_date: o.wlDate || '', wl_no: o.wlNo || '', md: md.days[mdKey(o)] != null ? String(md.days[mdKey(o)]) : '' };
+      wl_date: o.wlDate || '', wl_no: o.wlNo || '' };
   }) };
 }
-// ---------------- mandays of filled MRs (PBA: no e-MB, so no amount) ----------------
-// One filled MR page = attendance grid. Mandays = number of "P" cells; after payment the
-// "Total Attendance" column has the number, used when there are no P marks.
-const MD_FILE = () => path.join(CFG.dataDir, 'mr-days.json');
-let md = (() => { try { return JSON.parse(fs.readFileSync(MD_FILE(), 'utf8')); } catch (e) { return {}; } })();
-md.days ||= {}; md.okGps ||= [];
-const saveMd = () => { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(MD_FILE(), JSON.stringify(md)); } catch (e) {} };
-const mdKey = o => String(o.code).toUpperCase() + '|' + String(o.mr);
-const needDays = o => /\/IAY\//i.test(o.code) && o.filled && !o.zero && !o.wlNo && !o.wlDate && !(+o.tot > 0) && o.link;
-function parseMandays(doc) {
-  const T = [...doc.querySelectorAll('table')].filter(t => !t.querySelector('table') && /Total\s*Attend/i.test(t.textContent));
-  for (const t of T) {
-    const rows = [...t.rows], hi = rows.findIndex(r => /Total\s*Attend/i.test(r.textContent)); if (hi < 0) continue;
-    const hdr = [...rows[hi].cells].map(c => c.textContent.replace(/\s+/g, ' ').trim());
-    const iTot = hdr.findIndex(h => /Total\s*Attend/i.test(h));
-    let days = 0, workers = 0;
-    for (const r of rows.slice(hi + 1)) {
-      const c = [...r.cells].map(x => x.textContent.replace(/\s+/g, ' ').trim());
-      if (!/^\d+$/.test(c[0] || '') || !/[A-Z]{2}-\d{2}-\d{3}/i.test(c.slice(1, 3).join(' '))) continue;   // worker rows only
-      workers++;
-      const p = c.filter(x => /^P$/i.test(x)).length;
-      let tot = 0;
-      if (!p && iTot >= 0) {                     // after payment: number in Total Attendance (data rows have extra day cells)
-        const extra = Math.max(0, c.length - hdr.length);
-        tot = parseFloat(c[iTot + extra]) || 0;
-      }
-      days += p || tot;
-    }
-    if (workers) return { days, workers };
-  }
-  const m = /Total\s*man\s*days\s*:?\s*(\d+(?:\.\d+)?)/i.exec(doc.body ? doc.body.textContent : '');
-  return m ? { days: +m[1], workers: 0 } : null;
-}
-async function readDays(gp, rows) {
-  if (!CFG.mdOn) return;
-  const mine = rows.filter(o => o.gp === gp && needDays(o));
-  const keep = new Set(mine.map(mdKey));
-  for (const k of Object.keys(md.days)) if (k.startsWith(mine[0] ? mine[0].code.slice(0, 10).toUpperCase() : '\0') && !keep.has(k)) delete md.days[k];   // WL made → forget
-  const todo = mine.filter(o => md.days[mdKey(o)] == null);
-  const lim = CFG.dry ? Math.min(20, CFG.mdMax) : CFG.mdMax;
-  if (!todo.length) return;
-  if (!CFG.dry && !md.okGps.includes(gp)) { log(`  – ${gp}: MR mandays skipped (GP not in Gram Setu yet)`); return; }
-  const batch = todo.slice(0, lim); let got = 0, bad = 0, sample = false;
-  log(`  ${gp}: reading mandays of ${batch.length} of ${todo.length} filled PBA MR(s)…`);
-  await VBR.pool(batch, 3, async o => {
-    try {
-      const html = await (await fetch(o.link)).text();
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-      const r = parseMandays(doc);
-      if (!sample) { sample = true; try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(path.join(CFG.dataDir, 'mr-page-sample.html'), html); } catch (e) {} }
-      if (r && r.days > 0) { md.days[mdKey(o)] = r.days; got++; if (CFG.dry && got <= 5) log(`    ${o.code} MR ${o.mr}: ${r.days} days, ${r.workers} worker(s)`); }
-      else bad++;
-    } catch (e) { bad++; }
-  });
-  saveMd();
-  log(`  ${gp}: mandays read for ${got} MR` + (bad ? `, ${bad} not readable (page saved: data/mr-page-sample.html)` : '') + (todo.length > batch.length ? `, ${todo.length - batch.length} left for next run` : ''));
-}
-
 async function sendMrs(gp, p) {
   const r = await nodeFetch(TRK_URL.replace('iay_sync_gp', 'mr_report_sync'), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: TRK_PUB },
     body: JSON.stringify({ p_key: CFG.key, p_jc_prefix: p.prefix, p_gp_name: gp, p_rows: p.rows, p_source: 'Raspberry Pi sync' }) });
@@ -407,11 +346,9 @@ async function runOnce() {
   for (const gp of gps) {
     // all works, MR-wise → Gram Setu Pipeline (does not stop the IAY step if it fails)
     try {
-      try { await readDays(gp, res.rows); } catch (e) { log(`  ⚠ ${gp}: MR mandays not read (${e.message})`); }
       const mp = mrPayload(gp, res.rows);
       if (mp.prefix && mp.rows.length && !CFG.dry) {
         const r = await sendMrs(gp, mp);
-        if (!r.missing && !r.skipped && !md.okGps.includes(gp)) { md.okGps.push(gp); saveMd(); }
         log(r.missing ? `  ⚠ ${gp}: Gram Setu v220 SQL not run yet — MR report not sent` : r.skipped ? `  – ${gp}: ${r.skipped}` : `  📡 ${gp}: Pipeline MR report sent (${r.mrs} MR)`);
       } else if (CFG.dry) log(`  (dry run) ${gp}: ${mp.rows.length} MR for Pipeline`);
     } catch (e) { log(`  ⚠ ${gp}: Pipeline MR report not sent (${e.message})`); }
@@ -476,4 +413,4 @@ async function loop() {
   }
 }
 if (require.main === module) loop();
-module.exports = { iayWorks, payload, mrPayload, phStatus, liveStage, sendDigest, parseMandays };
+module.exports = { iayWorks, payload, mrPayload, phStatus, liveStage, sendDigest };

@@ -145,8 +145,6 @@ Public "NMMS Daily Attendance" report (login লাগে না) থেকে B
 | নাম | কাজ |
 |---|---|
 | `NMMS_TODAY` | default **off**: এখন Worker নিজেই page খুললে NMMS live পড়ে (5 মিনিট মনে রাখে)। Pi দিয়েও পড়াতে চাইলে `on` |
-| `MR_DAYS` | default **on**: প্রতিটা filled PBA MR (WL হয়নি) পাতার P গুনে mandays → Gram Setu Payment pipeline-এ amount = mandays × wage rate (SQL v251 লাগবে)। `off` = বন্ধ। মনে রাখে `data/mr-days.json`-এ |
-| `MR_DAYS_MAX` | প্রতি run-এ কতগুলো MR পাতা পড়বে (default 400, বাকিগুলো পরের run-এ) |
 | `NMMS_EVERY_MIN` | কত মিনিট পরপর (default 60, কমপক্ষে 30; আসলে `INTERVAL_MIN`-এর পরের run-এ চলে) |
 | `NMMS_HOURS` | কোন ঘণ্টায় (default `7-20`) |
 

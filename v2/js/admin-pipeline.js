@@ -166,6 +166,11 @@
     pay.paid = pay.paid.filter(function (x) { return want(x.pba); });
     var weekAgo = Date.now() - 7 * 864e5;
     var sent = wls.filter(function (w) { return w.stage === 'sent' && w.sent_at && new Date(w.sent_at).getTime() >= weekAgo && want(wlPba(w.wl, w.code)); });
+    // 2026-12-06 (Koushik): WLs sent by hand on the portal are not seen by K-Desk → also count Muster Track "sent" WLs
+    // whose wage list was made in the last 7 days (portal gives no send date)
+    var seenSent = {}; sent.forEach(function (w) { seenSent[wlKey(w.wl)] = 1; });
+    var weekDay = new Date(weekAgo).toISOString().slice(0, 10);
+    pay.wait.forEach(function (w) { if (w.wl_date && w.wl_date >= weekDay && !seenSent[wlKey(w.wl)]) sent.push({ wl: w.wl, code: w.code, amt: w.amt, wl_date: w.wl_date, mt: true }); });
     // MR-wise report: rows still to move, filtered by mode; per work code the earliest open stage
     var rep = d.mrRep || null, mrRows = [], mrByCode = {}, ORDER = { emb: 1, verify: 2, fill_pending: 3, fill_today: 3, wl_pending: 4 };   // v238: e-MB → verify → fill → WL
     if (rep) {
@@ -230,6 +235,10 @@
     return out;
   }
 
+  function sentFrom(a) {
+    var k = a.filter(function (x) { return !x.mt; }).length, p = a.length - k;
+    return [k ? k + ' by K-Desk Send run' : '', p ? p + ' sent on the portal (Muster Track; WL made in last 7 days)' : ''].filter(Boolean).join(' · ');
+  }
   function waitSplit(a) {
     var c = {}; a.forEach(function (x) { c[x.st] = (c[x.st] || 0) + 1; });
     return ['fund', 'sign1', 'sign2', 'other'].filter(function (k) { return c[k]; }).map(function (k) { return c[k] + ' ' + WAIT_TXT[k][0]; }).join(' · ') || 'none';
@@ -291,7 +300,7 @@
                  (m.hold.people.length ? ' · ' + m.hold.people.length + ' people need ABPS' : '') +
                  (m.hold.send_at ? ' · ' + m.hold.held.filter(function (x) { return x.in_send; }).length + ' of them on the Send page now' : '') },
       { key: 'sent', n: m.sent.length, unit: 'WL', title: 'Sent for payment (last 7 days)',
-        sub: m.sent.length ? money(sentAmt) + ' · by K-Desk Send run' : 'Wage lists K-Desk sends for payment show here' },
+        sub: m.sent.length ? money(sentAmt) + ' · ' + sentFrom(m.sent) : 'Wage lists K-Desk sends for payment show here' },
       !m.pay.has
         ? { key: 'wait', n: null, unit: '', title: '⏳ Sent · waiting for FTO / signature', off: true, color: '#0891b2',
             sub: 'Needs the Muster Track from the Raspberry Pi (Report → 💳 Payment). Until then sent WLs may still show in Send pending.' }
@@ -392,7 +401,7 @@
       return [x.wl, x.fto || '', x.n, x.n_ok, x.amt_ok, x.n_rej, x.amt_rej, x.n_pend, x.amt_pend, x.last || ''];
     })) }];
     if (key === 'sent') return [{ name: 'Sent 7 days', rows: [['Wage list', 'Work code', 'Amount', 'Sent at']].concat(m.sent.map(function (x) {
-      return [x.wl, x.code || '', num(x.amt), x.sent_at ? new Date(x.sent_at).toLocaleString('en-GB') : ''];
+      return [x.wl, x.code || '', num(x.amt), x.sent_at ? new Date(x.sent_at).toLocaleString('en-GB') : x.mt ? 'Sent (Muster Track), WL date ' + x.wl_date : ''];
     })) }];
     return [];
   }
@@ -485,9 +494,9 @@
       return box;
     }
     if (key === 'sent') {
-      if (!m.sent.length) { box.appendChild(el('div', 'Nothing sent by K-Desk in the last 7 days.', 'muted')); return box; }
+      if (!m.sent.length) { box.appendChild(el('div', 'Nothing sent in the last 7 days.', 'muted')); return box; }
       box.appendChild(table(['Wage list', 'Work code', 'Amount', 'Sent'], m.sent.map(function (x) {
-        return [shortWl(x.wl), x.code ? el('span', shortCode(x.code), 'pp-code') : '—', x.amt != null ? money(x.amt) : '—', fmtAt(x.sent_at)];
+        return [shortWl(x.wl), x.code ? el('span', shortCode(x.code), 'pp-code') : '—', x.amt != null ? money(x.amt) : '—', x.sent_at ? fmtAt(x.sent_at) : 'WL ' + fmtDay(x.wl_date) + ' · portal'];
       })));
     }
     return box;

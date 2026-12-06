@@ -319,21 +319,21 @@
     var b = P.blk;   // FTO block summary row of this GP (FY), from the Pi
     var genMr = rep ? m.cnt('wl_pending') : (pp.mode !== 'other' ? iay.wl_wait || 0 : null);
     var rows = [
-      { g: 'gp', key: 'emb', label: 'e-MB & AE verify', title: 'e-MB entry & AE verification', unit: 'MR', who: 'NS / JE / AE',
+      { g: 'gp', key: 'emb', label: 'e-MB & AE verification pending', title: 'e-MB entry & AE verification pending', unit: 'MR', who: 'NS / JE / AE',
         n: rep ? m.cnt('emb') + m.cnt('verify') : null, age: rep ? oldestTo(m.mrRows, ['emb', 'verify']) : null,
         sub: rep ? m.cnt('emb') + ' e-MB entry · ' + m.cnt('verify') + ' AE verification · PBA skips this' : 'Needs the MR-wise report (R4.2 + R4.4)' },
-      { g: 'gp', key: 'fill', label: 'MR fill', title: 'MR fill', unit: 'MR', who: 'GP',
+      { g: 'gp', key: 'fill', label: 'MR fill pending', title: 'MR fill pending', unit: 'MR', who: 'GP',
         n: rep ? m.cnt('fill_today') + m.cnt('fill_pending') : pp.mode === 'other' ? null : iay.fill_due || 0,
         age: rep ? oldestTo(m.mrRows, ['fill_today', 'fill_pending']) : null,
         sub: rep ? 'Period ended, not filled' + (m.cnt('fill_today') ? ' · ' + m.cnt('fill_today') + ' end today' : '') : 'PBA only (IAY Tracker)' + o.iayWhen },
-      { g: 'gp', key: 'gen', label: 'Generate wage list', title: 'Generate wage list', unit: 'MR', who: 'GP',
+      { g: 'gp', key: 'gen', label: 'Wage list generation pending', title: 'Wage list generation pending', unit: 'MR', who: 'GP',
         n: genMr, amt: o.wlAmt || null, age: rep ? oldestTo(m.mrRows, ['wl_pending']) : null,
         sub: 'Filled, no wage list' + (m.gen.at ? ' · Generate Wagelist page: ' + m.gen.items.length + ' works' + (o.held.length ? ', ' + o.held.length + ' held for accounts' : '') : '') + ' · K-Desk → Generate WL' },
-      { g: 'gp', key: 'send', label: 'Send for payment', title: 'Send for payment', unit: 'WL', who: 'GP',
+      { g: 'gp', key: 'send', label: 'Send pending wage list', title: 'Send pending wage list', unit: 'WL', who: 'GP',
         n: m.send.at ? m.send.items.length : null, amt: o.sendKnown ? o.sendAmt : null,
         age: daysSince(m.send.items.reduce(function (t, x) { return x.date && (!t || x.date < t) ? x.date : t; }, null)),
         sub: m.send.at ? 'On the Send Wagelist page' + (m.hold.sendHeld.length ? ' · ' + m.hold.sendHeld.length + ' on hold (no ABPS)' : '') + ' · K-Desk → Send WL' : 'K-Desk has not read the Send Wagelist page yet' },
-      { g: 'gp', key: 'hold', label: 'On hold', title: 'On hold · no ABPS', unit: 'WL', who: 'GP (ABPS)', route: false,
+      { g: 'gp', key: 'hold', label: 'On hold', title: 'On hold (no ABPS)', unit: 'WL', who: 'GP (ABPS)',
         n: pp.mode === 'other' || m.hold.missing ? null : m.hold.held.length,
         sub: pp.mode === 'other' ? 'Only PBA wage lists are held' : m.hold.missing ? 'Run SQL v245' : 'K-Desk will not send these' + (m.hold.people.length ? ' · ' + m.hold.people.length + ' people need ABPS' : '') },
       { g: 'oth', key: 'fto', label: 'FTO generation', title: 'FTO generation', unit: 'WL', who: 'Block', needPay: true,
@@ -358,29 +358,39 @@
     rows.forEach(function (r) { if (r.needPay && !P.has && !P.blk && !P.paid.length) r.off = true; });
     return { rows: rows, running: rep ? m.cnt('running') : null };
   }
+  var RGROUPS = [['run', 'Not due yet'], ['gp', 'With the GP · your work'], ['oth', 'Sent · with block, signatories, bank'], ['end', 'Back to GP · paid']];
   function drawRoute(box, R) {
     box.innerHTML = '';
-    var stops = [{ key: 'running', label: 'Running', unit: 'MR', n: R.running, g: 'run' }].concat(R.rows.filter(function (r) { return r.route !== false; }));
+    var stops = [{ key: 'running', label: 'Running MR', unit: 'MR', n: R.running, g: 'run' }].concat(R.rows.filter(function (r) { return r.route !== false && !(r.key === 'hold' && r.n == null); }));
     var big = {};
-    ['gp', 'oth'].forEach(function (g) {
-      var top = null; stops.forEach(function (s) { if (s.g === g && s.n && (!top || s.n > top.n)) top = s; }); if (top) big[top.key] = 1;
+    ['gp', 'oth'].forEach(function (g) { var top = null; stops.forEach(function (s) { if (s.g === g && s.n && (!top || s.n > top.n)) top = s; }); if (top) big[top.key] = 1; });
+    var wrap = el('div', null, 'pr-groups'), cols = [];
+    RGROUPS.forEach(function (G) {
+      var list = stops.filter(function (s) { return G[0] === 'end' ? s.g === 'ret' || s.g === 'done' : s.g === G[0]; });
+      if (!list.length) return;
+      cols.push((G[0] === 'run' ? 1.4 : list.length) + 'fr');
+      var gb = el('div', null, 'pr-grp g-' + G[0]);
+      var tot = G[0] === 'gp' ? list.filter(function (s) { return s.n; }).length : null;
+      var hd = el('div', null, 'pr-gh'); hd.appendChild(el('span', G[1]));
+      if (tot != null) hd.appendChild(el('small', tot ? tot + ' to do' : 'all clear'));
+      gb.appendChild(hd);
+      var tr = el('div', null, 'pr-track'); tr.style.gridTemplateColumns = 'repeat(' + list.length + ',1fr)';
+      list.forEach(function (s) {
+        var st = el('div', null, 'pr-st g-' + s.g + (big[s.key] ? ' big' : '') + (s.n === 0 && s.g !== 'done' ? ' clear' : '') + (s.n == null ? ' none' : '') + (s.key === 'hold' && s.n ? ' warn' : ''));
+        st.appendChild(el('i', null, 'pr-dot'));
+        st.appendChild(el('span', s.label, 'pr-l'));
+        var v = el('b', nf(s.n), 'pr-v'); if (s.n != null) v.appendChild(el('small', s.n === 1 ? String(s.unit).replace(/s$/, '') : s.unit, 'pr-u'));
+        st.appendChild(v);
+        if (s.key !== 'running' && s.key !== 'done' && s.n) {
+          st.classList.add('go'); st.title = 'Show the list';
+          st.addEventListener('click', function () { pp.open = s.key; render(); var r = document.getElementById('pr-row-' + s.key); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+        }
+        tr.appendChild(st);
+      });
+      gb.appendChild(tr); wrap.appendChild(gb);
     });
-    var tr = el('div', null, 'pr-track'); tr.style.gridTemplateColumns = 'repeat(' + stops.length + ',1fr)';
-    stops.forEach(function (s) {
-      var st = el('div', null, 'pr-st g-' + s.g + (big[s.key] ? ' big' : '') + (s.n === 0 && s.g !== 'done' ? ' clear' : '') + (s.n == null ? ' none' : ''));
-      st.appendChild(el('i', null, 'pr-dot'));
-      st.appendChild(el('b', nf(s.n), 'pr-v'));
-      st.appendChild(el('small', s.n === 1 ? String(s.unit).replace(/s$/, '') : s.unit, 'pr-u'));
-      st.appendChild(el('span', s.label, 'pr-l'));
-      if (s.key !== 'running' && s.key !== 'done' && s.n != null) { st.classList.add('go'); st.addEventListener('click', function () { pp.open = s.key; render(); var r = document.getElementById('pr-row-' + s.key); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'center' }); }); }
-      tr.appendChild(st);
-    });
-    box.appendChild(tr);
-    var hold = el('div', null, 'pr-hold'); var n = { run: 0, gp: 0, oth: 0, ret: 0, done: 0 };
-    stops.forEach(function (s) { n[s.g]++; });
-    hold.style.gridTemplateColumns = [n.run, n.gp, n.oth, n.ret + n.done].map(function (x) { return x + 'fr'; }).join(' ');
-    [['Not due', 'h0'], ['With the GP · your work', 'h1'], ['Sent · with block, signatories, bank', 'h2'], ['Back to GP · done', 'h3']].forEach(function (h) { hold.appendChild(el('div', h[0], h[1])); });
-    box.appendChild(hold);
+    wrap.style.gridTemplateColumns = cols.join(' ');
+    box.appendChild(wrap);
   }
   var GROUPS = { gp: ['With the GP', 'do these in order'], oth: ['Sent, with others', 'follow up only'], ret: ['Back to the GP', 'fix and send again'] };
   function drawRegister(box, R, m) {

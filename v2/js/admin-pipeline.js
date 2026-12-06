@@ -189,7 +189,7 @@
   }
 
   // Muster Track rows (D1) → per WL: sent? where waiting? + FTO worker-wise result per WL
-  var WAIT_TXT = { fund: ['FTO not made yet (fund)', 't1'], sign1: ['1st sign pending', 't2'], sign2: ['2nd sign pending', 't3'], other: ['At bank / other', 'dim'] };
+  var WAIT_TXT = { fund: ['FTO not made yet', 't1'], sign1: ['1st sign pending', 't2'], sign2: ['2nd sign pending', 't3'], other: ['At bank / other', 'dim'] };
   function waiting(d, sendItems, wlPba) {
     var out = { has: false, at: null, ftoAt: null, sent: {}, wait: [], paid: [] }, p = d.pay;
     if (!p) return out;
@@ -473,7 +473,7 @@
         var t = WAIT_TXT[x.st] || WAIT_TXT.other;
         return [shortWl(x.wl), x.code ? el('span', shortCode(x.code), 'pp-code') : '—', String(x.mrs), tag(t[0], t[1]), x.fto || '—', String(x.days || ''), x.amt != null ? money(x.amt) : '—'];
       })));
-      box.appendChild(el('div', 'From the portal\'s Muster Track: these wage lists are already sent. "FTO not made yet" = waiting for fund; days = how long the portal says it is waiting.', 'muted'));
+      box.appendChild(el('div', 'From the portal\'s Muster Track: these wage lists are already sent (not on the Send Wagelist page). "FTO not made yet" = portal says "Pending for signature of 1st Signatory" with no FTO number; days = how long the portal says it is waiting.', 'muted'));
       return box;
     }
     if (key === 'paid') {

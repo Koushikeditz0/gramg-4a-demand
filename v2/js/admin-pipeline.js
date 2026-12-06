@@ -19,7 +19,13 @@
   if (!$('tab-pipeline') || !SB) return;
 
   var COLORS = ['#f59e0b', '#ec4899', '#8b5cf6', '#3b82f6', '#22c55e'];
-  var pp = { gp: null, data: null, mode: 'all', open: '', holdView: 'held' };
+  var pp = { gp: null, data: null, mode: 'all', open: '', holdView: 'held', rate: 300, isSuper: false };
+  // 2026-12-06 (Koushik): PBA MRs have no e-MB amount → amount = real mandays (P marks counted by the Pi, SQL v251) × wage rate
+  // (app_settings 'wage_rate', same setting as Report → Work Register)
+  var rateReady = SB.rpc('report_context').then(function (c) {
+    if (c && Number(c.wage_rate) > 0) pp.rate = Number(c.wage_rate); pp.isSuper = !!(c && c.is_super);
+  }, function () {});
+  function mrAmt(x) { return Number(x.tot) > 0 ? Number(x.tot) : Number(x.md) > 0 ? Number(x.md) * pp.rate : 0; }
 
   function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
   function loading(text) { $('loadingText').textContent = text || 'Loading...'; $('loading').classList.toggle('show', !!text); }
@@ -115,7 +121,7 @@
     // v245: ⏸ Hold list (IAY wage lists without ABPS) — { missing: true } when the SQL is not run yet
     var holds = loadHolds(g), pay = loadPay(g);
     SB.rpc('admin_pipeline', { p_gp_id: g }).then(function (d) {
-      return mrs.then(function (r) { (d = d || {}).mrRep = r; return holds; }).then(function (h) { d.holds = h; return pay; }).then(function (p) { d.pay = p; return d; });
+      return mrs.then(function (r) { (d = d || {}).mrRep = r; return rateReady; }).then(function () { return holds; }).then(function (h) { d.holds = h; return pay; }).then(function (p) { d.pay = p; return d; });
     }).then(function (d) {
       loading(''); if (pp.gp !== g) return;
       $('ppSetup').textContent = ''; pp.data = d || {}; render();
@@ -285,9 +291,11 @@
 
     var rep = m.rep, repWhen = rep ? ' · MR report ' + fmtAt(rep.at) : '';
     var waitAmt = sum(m.pay.wait, function (x) { return x.amt; });
-    var wlAmt = sum(m.mrRows.filter(function (x) { return x.s === 'wl_pending'; }), function (x) { return x.tot; });
+    var wlRows = m.mrRows.filter(function (x) { return x.s === 'wl_pending'; });
+    var wlAmt = sum(wlRows, mrAmt), wlMd = wlRows.filter(function (x) { return !(Number(x.tot) > 0) && Number(x.md) > 0; }).length;
+    var wlNoAmt = wlRows.filter(function (x) { return !mrAmt(x); }).length;
     // 2026-12-06 redesign (Koushik, unslop): one route from MR to the bank + a register grouped by who has the work now
-    var R = route(m, { held: held, sendAmt: sendAmt, sendKnown: sendKnown, wlAmt: wlAmt, waitAmt: waitAmt, repWhen: repWhen, iayWhen: iayWhen });
+    var R = route(m, { held: held, sendAmt: sendAmt, sendKnown: sendKnown, wlAmt: wlAmt, wlMd: wlMd, wlNoAmt: wlNoAmt, waitAmt: waitAmt, repWhen: repWhen, iayWhen: iayWhen });
     drawRoute(bar, R);
     $('ppBarText').textContent = '';
     drawRegister(stepsBox, R, m);
@@ -327,7 +335,7 @@
         sub: rep ? 'Period ended, not filled' + (m.cnt('fill_today') ? ' · ' + m.cnt('fill_today') + ' end today' : '') : 'PBA only (IAY Tracker)' + o.iayWhen },
       { g: 'gp', key: 'gen', label: 'Wage list generation pending', title: 'Wage list generation pending', unit: 'MR', who: 'GP',
         n: genMr, amt: o.wlAmt || null, age: rep ? oldestTo(m.mrRows, ['wl_pending']) : null,
-        sub: 'Filled, no wage list' + (m.gen.at ? ' · Generate Wagelist page: ' + m.gen.items.length + ' works' + (o.held.length ? ', ' + o.held.length + ' held for accounts' : '') : '') + ' · K-Desk → Generate WL' },
+        sub: 'Filled, no wage list' + (o.wlMd ? ' · ' + nf(o.wlMd) + ' MR amount = mandays × ₹' + nf(pp.rate) : '') + (o.wlNoAmt ? ' · ' + nf(o.wlNoAmt) + ' MR amount not known yet' : '') + (m.gen.at ? ' · Generate Wagelist page: ' + m.gen.items.length + ' works' + (o.held.length ? ', ' + o.held.length + ' held for accounts' : '') : '') + ' · K-Desk → Generate WL' },
       { g: 'gp', key: 'send', label: 'Send pending wage list', title: 'Send pending wage list', unit: 'WL', who: 'GP',
         n: m.send.at ? m.send.items.length : null, amt: o.sendKnown ? o.sendAmt : null,
         age: daysSince(m.send.items.reduce(function (t, x) { return x.date && (!t || x.date < t) ? x.date : t; }, null)),
@@ -462,8 +470,8 @@
   var STAGE_TXT = { running: 'Running', emb: 'e-MB pending', verify: 'AE verify pending', fill_pending: 'MR fill pending', fill_today: 'MR fill pending (ends today)', wl_pending: 'Filled · WL pending' };
   function num(v) { return v == null || v === '' ? '' : Number(v); }
   function mrSheet(m, keys) {
-    return [['Work code', 'Work', 'PBA', 'MR', 'MR ended', 'Stage', 'Amount']].concat(m.mrRows.filter(function (x) { return keys.indexOf(x.s) >= 0; }).map(function (x) {
-      return [x.code, x.name || '', isPba(x.code) ? 'PBA' : '', x.mr, x.to || '', STAGE_TXT[x.s] || x.s, num(x.tot)];
+    return [['Work code', 'Work', 'PBA', 'MR', 'MR ended', 'Stage', 'Amount (e-MB)', 'Mandays', 'Amount (mandays × ₹' + pp.rate + ')']].concat(m.mrRows.filter(function (x) { return keys.indexOf(x.s) >= 0; }).map(function (x) {
+      return [x.code, x.name || '', isPba(x.code) ? 'PBA' : '', x.mr, x.to || '', STAGE_TXT[x.s] || x.s, num(x.tot), Number(x.md) > 0 ? Number(x.md) : '', Number(x.md) > 0 ? Number(x.md) * pp.rate : ''];
     }));
   }
   // one step → [{ name, rows }] (plain values, all rows, full codes)
@@ -522,6 +530,23 @@
     saveSheets(sheets, 'All');
   }
 
+  // wage rate used for PBA amounts; Super Admin can change it (same setting as Report → Work Register)
+  function rateLine() {
+    var d = el('div', 'PBA MRs have no e-MB amount. Amount = mandays on the filled MR (P marks, read by the Raspberry Pi) × wage rate ₹' + nf(pp.rate) + '/day. ', 'muted');
+    d.style.margin = '8px 0';
+    if (pp.isSuper) {
+      var b = el('button', 'Change wage rate', 'btn-light btn-small'); b.type = 'button';
+      b.addEventListener('click', function () {
+        var v = window.prompt('Wage rate for unskilled labour (₹ per day):', String(pp.rate)); if (v == null) return;
+        var n = Number(String(v).replace(/[^0-9.]/g, '')); if (!(n >= 1 && n <= 5000)) { status('Enter a rate between 1 and 5000.', 'err'); return; }
+        SB.rpc('admin_set_wage_rate', { p_rate: n }).then(function (r) { pp.rate = Number(r && r.wage_rate) || n; render(); status('Wage rate saved: ₹' + nf(pp.rate) + '/day', 'ok'); },
+          function (e) { status(errText(e), 'err'); });
+      });
+      d.appendChild(b);
+    }
+    return d;
+  }
+
   function detail(key, m) {
     var sm = subModel(key, m);
     if (sm) { var bx = detail(sm.key, sm.m); if (key === 'sign1' || key === 'sign2') signTable(bx, m, key === 'sign1' ? 's1' : 's2'); return bx; }
@@ -532,7 +557,9 @@
       var rows = m.mrRows.filter(function (x) { return keys.indexOf(x.s) >= 0; });
       if (!rows.length) { box.appendChild(el('div', 'Nothing here.', 'muted')); return box; }
       box.appendChild(table(['Work code', 'Work', 'MR', 'MR ended', 'Stage', 'Amount'], rows.slice(0, 800).map(function (x) {
-        return [el('span', shortCode(x.code), 'pp-code'), x.name || '', x.mr, fmtDay(x.to), tag(STXT[x.s][0], STXT[x.s][1]), x.tot ? money(x.tot) : '—'];
+        var a = mrAmt(x);
+        return [el('span', shortCode(x.code), 'pp-code'), x.name || '', x.mr, fmtDay(x.to), tag(STXT[x.s][0], STXT[x.s][1]),
+          a ? money(a) + (Number(x.tot) > 0 ? '' : ' · ' + nf(x.md) + ' days') : '—'];
       })));
       if (rows.length > 800) box.appendChild(el('div', 'First 800 of ' + rows.length + ' MRs.', 'muted'));
       return box;
@@ -551,6 +578,7 @@
         return [el('span', shortCode(x.code), 'pp-code'), x.name || '', x.held > 0 ? tag(x.held + ' held back · A/c', 'bad') : tag('WL pending', 't2')];
       })));
       if (m.rep) {   // MRs already filled, no wage list yet (MR-wise report)
+        box.appendChild(rateLine());
         var h = el('div', 'Filled MRs waiting for a wage list (MR-wise report)', 'muted'); h.style.margin = '10px 0 4px'; h.style.fontWeight = '600';
         box.appendChild(h); return mrTable(['wl_pending']);
       }

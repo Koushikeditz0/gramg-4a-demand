@@ -8,6 +8,9 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
+  <!-- 2026-12-06: inside Admin (admin.html#iaytrk) this page runs in a frame: no own header, Admin look (setu-tokens) -->
+  <script>if (window.top !== window.self || /[?&]embed=1/.test(location.search)) { document.documentElement.classList.add('embed'); document.documentElement.setAttribute('data-theme', 'light'); }</script>
+  <link rel="stylesheet" href="./css/setu-tokens.css?v=20261128a">
   <style>
     *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
     html,body{margin:0;padding:0;font-family:Arial,Helvetica,sans-serif;background:#f1f5f9;color:#172033;}
@@ -57,6 +60,17 @@
     .pn select.s-no{background:#fff;} .pn select.s-pdf,.pn select.s-print{background:#fef3c7;border-color:#f59e0b;} .pn select.s-done{background:#dcfce7;border-color:#16a34a;}
     .pn .saved{font-size:10.5px;color:#166534;white-space:nowrap;min-width:48px;} .pn .saved.err{color:#b91c1c;}
     .pnro{font-size:12px;white-space:nowrap;}
+    /* embedded in Admin: sidebar + page header come from admin.html */
+    html.embed .header{display:none;}
+    html.embed,html.embed body{background:transparent;font-family:var(--gs-font);color:var(--gs-text);}
+    html.embed .app{max-width:none;padding:0;}
+    html.embed .card{border-color:var(--gs-line);border-radius:var(--gs-r-lg);box-shadow:var(--gs-shadow);padding:var(--gs-sp-3) var(--gs-sp-4);}
+    html.embed .card h2{font-size:var(--gs-fs-lg);color:var(--gs-ink);}
+    html.embed .btn-primary{background:var(--gs-primary);} html.embed .btn-success{background:var(--gs-ok);}
+    html.embed .table-wrap{max-height:520px;}  /* vh would grow with the frame */
+    html.embed .loading{position:fixed;inset:12px 0 auto 0;background:none;}
+    html.embed .loading > div{box-shadow:var(--gs-shadow);border:1px solid var(--gs-line);}
+    html.embed .credit{display:none;}
     @media (max-width:600px){ .app{padding:6px;} .k .n{font-size:21px;} .cards{grid-template-columns:repeat(2,minmax(0,1fr));} th,td{padding:5px;} }
   </style>
 </head>
@@ -192,13 +206,13 @@
     </div>
   </div>
 
-  <div class="muted" style="text-align:center;margin:10px 0 20px">Developed &amp; Maintained by Koushik Sarkar (VLE)</div>
+  <div class="muted credit" style="text-align:center;margin:10px 0 20px">Developed &amp; Maintained by Koushik Sarkar (VLE)</div>
 </div>
 <div class="loading" id="loading"><div id="loadingText">Loading...</div></div>
 
 <script src="./js/config.js?v=20261106b"></script>
 <script src="./js/sb-client.js?v=20261129a"></script>
 <script src="./js/iay-summary.js?v=20261110c"></script>
-<script src="./js/iay.js?v=20261129a"></script>
+<script src="./js/iay.js?v=20261206a"></script>
 </body>
 </html>

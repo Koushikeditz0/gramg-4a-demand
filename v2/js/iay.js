@@ -9,7 +9,7 @@
   // a read with no answer after 6 s is sent once more (lossy connection), first answer wins (sb-client.js)
   if (SB && SB.quickRetry) SB.quickRetry(['get_my_context', 'iay_overview', 'iay_share_status', 'iay_sync_key_status', 'iay_mr_summary',
     'iay_mb_status', 'iay_jobs_list', 'iay_print_notes']);
-    var GP_KEY = 'gramg2.iay.gp';
+  var GP_KEY = 'gramg2.iay.gp';
   var $ = function (id) { return document.getElementById(id); };
   var me = { role: null, scope: null };
   var ov = null;                       // last iay_overview result
@@ -39,12 +39,15 @@
   function selPrefix() { return me.scope || $('gpSel').value || null; }
 
   // ---------- boot ----------
-  SB.onAuthLost = function () { location.replace('./index.html'); };
+  // inside Admin (frame): login page opens in the whole window, not inside the frame
+  var EMBED = window.top !== window.self;
+  function toLogin() { try { (EMBED ? window.top : window).location.replace('./index.html'); } catch (e) { location.replace('./index.html'); } }
+  SB.onAuthLost = toLogin;
   function boot() {
-    if (!SB.hasSession()) { location.replace('./index.html'); return; }
+    if (!SB.hasSession()) { toLogin(); return; }
     loading('Opening IAY Tracker...');
     SB.rpc('get_my_context').then(function (ctx) {
-      if (ctx.role !== 'super_admin' && ctx.role !== 'gp_admin') { location.replace('./index.html'); return; }
+      if (ctx.role !== 'super_admin' && ctx.role !== 'gp_admin') { toLogin(); return; }
       me.role = ctx.role;
       loadSync(); loadShare();
       return load(true);
@@ -63,7 +66,11 @@
       loadSummary();
     });
   }
-  function readGp() { try { return localStorage.getItem(GP_KEY) || ''; } catch (e) { return ''; } }
+  function readGp() {
+    var m = /[?&]gp=([^&]*)/.exec(location.search);   // Admin's one GP picker passes ?gp=
+    if (m) return decodeURIComponent(m[1]);
+    try { return localStorage.getItem(GP_KEY) || ''; } catch (e) { return ''; }
+  }
   function fillGpSelect(gps, keep) {
     var s = $('gpSel'), cur = keep != null ? keep : s.value;
     s.innerHTML = '';
@@ -584,6 +591,17 @@
       status('✅ Upload complete\n' + done.join('\n') + (fail.length ? '\n\n❌ ' + fail.join('\n❌ ') : ''), fail.length ? 'err' : 'ok');
       return load(false);
     });
+  }
+
+  // inside Admin: tell the frame how tall this page is (Admin page scrolls, not the frame)
+  if (EMBED && window.parent) {
+    var lastH = 0;
+    var sendH = function () {
+      var h = Math.ceil(document.body.getBoundingClientRect().height) + 4;   // body, not html: html is never shorter than the frame
+      if (Math.abs(h - lastH) > 2) { lastH = h; try { window.parent.postMessage({ type: 'GS_IAY_HEIGHT', h: h }, location.origin); } catch (e) {} }
+    };
+    if (window.ResizeObserver) new ResizeObserver(sendH).observe(document.body); else setInterval(sendH, 1000);
+    window.addEventListener('load', sendH);
   }
 
   boot();

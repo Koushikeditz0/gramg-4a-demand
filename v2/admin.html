@@ -786,7 +786,7 @@
         <button class="tab" data-tab="pipeline"><i>💸</i><span>Payment pipeline</span></button>
         <button class="tab" data-tab="iay"><i>🏠</i><span>PBA works &amp; MB books</span></button>
         <button class="tab" data-tab="wlcaste"><i>⚖</i><span>WL Caste breakup</span></button>
-        <a class="sact" href="./iay.html"><i>📒</i><span>IAY Tracker ↗</span></a>
+        <button class="tab" data-tab="iaytrk"><i>📒</i><span>IAY Tracker</span></button>
       </div>
     </div>
     <div class="grp" data-g="reports">
@@ -953,7 +953,7 @@
        <div class="row" style="gap:6px;flex-wrap:wrap;">
          <select id="idGp" aria-label="GP" style="min-width:150px;"></select>
          <button class="btn-light btn-small" id="idRefresh" title="Refresh">🔄</button>
-         <a href="./iay.html" id="idOpen" class="btn-small" style="background:var(--gs-warn);color:var(--gs-on);border-radius:8px;padding:6px 10px;text-decoration:none;font-weight:700;font-size:var(--gs-fs-xs);">IAY Tracker →</a>
+         <a href="#iaytrk" id="idOpen" class="btn-small" style="background:var(--gs-warn);color:var(--gs-on);border-radius:8px;padding:6px 10px;text-decoration:none;font-weight:700;font-size:var(--gs-fs-xs);">IAY Tracker →</a>
        </div>
      </div>
      <div class="muted" id="idLine" style="margin-top:4px;"></div>
@@ -1457,6 +1457,11 @@
     </div>
   </section>
 
+  <!-- ============ IAY TRACKER (2026-12-06: iay.html shown inside Admin, sidebar stays; js/admin-iaytrk.js) ============ -->
+  <section id="tab-iaytrk" class="hidden">
+    <iframe id="iaytrkFrame" title="IAY Tracker" style="display:block;width:100%;height:80vh;border:0;background:transparent;"></iframe>
+  </section>
+
   <!-- ============ 7 REGISTERS (K-Desk reads the public report pages on this PC) ============ -->
   <section id="tab-regs" class="hidden">
     <div class="card">
@@ -1860,6 +1865,7 @@
 <script src="./js/admin-aadhaar.js?v=20261116r"></script>
 <script src="./js/admin-wlcaste.js?v=20261115a"></script>
 <script src="./js/admin-registers.js?v=20261128a"></script>
+<script src="./js/admin-iaytrk.js?v=20261206a"></script>
 <script src="./js/admin-pipeline.js?v=20261206l"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
 <script src="./js/admin-dbver.js?v=20261206a"></script>

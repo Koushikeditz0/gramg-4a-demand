@@ -156,7 +156,7 @@ function mrPayload(gp, rows) {
     const d = String(o.dates || '').split('--');
     return { code: o.code, name: o.name || '', mr: String(o.mr), type: o.type || '', from: (d[0] || '').trim(), to: (d[1] || d[0] || '').trim(),
       filled: !!o.filled, zero: !!o.zero, meas: o.meas || '', verif: o.verif || '', tot: +(o.tot || 0).toFixed(2), usk: +(o.usk || 0).toFixed(2), mat: +(o.mat || 0).toFixed(2),
-      wl_date: o.wlDate || '', wl_no: o.wlNo || '', md: md.days[mdKey(o)] != null ? String(md.days[mdKey(o)]) : '' };
+      wl_date: o.wlDate || '', wl_no: o.wlNo || '', md: mdGet(mdKey(o)) ? String(mdGet(mdKey(o)).d) : '', amt: mdGet(mdKey(o)) && mdGet(mdKey(o)).a > 0 ? String(mdGet(mdKey(o)).a) : '' };
   }) };
 }
 // ---------------- mandays of filled MRs (PBA: no e-MB, so no amount) ----------------
@@ -165,6 +165,7 @@ function mrPayload(gp, rows) {
 const MD_FILE = () => path.join(CFG.dataDir, 'mr-days.json');
 let md = (() => { try { return JSON.parse(fs.readFileSync(MD_FILE(), 'utf8')); } catch (e) { return {}; } })();
 md.days ||= {}; md.okGps ||= [];
+const mdGet = k => { const v = md.days[k]; return v == null ? null : typeof v === 'number' ? { d: v, a: 0, t: 0 } : v; };
 const saveMd = () => { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(MD_FILE(), JSON.stringify(md)); } catch (e) {} };
 const mdKey = o => String(o.code).toUpperCase() + '|' + String(o.mr);
 const needDays = o => /\/IAY\//i.test(o.code) && o.filled && !o.zero && !o.wlNo && !o.wlDate && !(+o.tot > 0) && o.link;
@@ -174,30 +175,34 @@ function parseMandays(doc) {
     const rows = [...t.rows], hi = rows.findIndex(r => /Total\s*Attend/i.test(r.textContent)); if (hi < 0) continue;
     const hdr = [...rows[hi].cells].map(c => c.textContent.replace(/\s+/g, ' ').trim());
     const iTot = hdr.findIndex(h => /Total\s*Attend/i.test(h));
-    let days = 0, workers = 0;
+    // 2026-12-06 (Koushik): after "Payment only" the page has the money → Total Cash payment (else Amt Due)
+    let iCash = hdr.findIndex(h => /Total\s*Cash/i.test(h)); if (iCash < 0) iCash = hdr.findIndex(h => /Amt\s*Due/i.test(h));
+    const money = x => parseFloat(String(x || '').replace(/[,₹\s]/g, '')) || 0;
+    let days = 0, workers = 0, amt = 0;
     for (const r of rows.slice(hi + 1)) {
       const c = [...r.cells].map(x => x.textContent.replace(/\s+/g, ' ').trim());
       if (!/^\d+$/.test(c[0] || '') || !/[A-Z]{2}-\d{2}-\d{3}/i.test(c.slice(1, 3).join(' '))) continue;   // worker rows only
       workers++;
       const p = c.filter(x => /^P$/i.test(x)).length;
+      const extra = Math.max(0, c.length - hdr.length);   // data rows have one cell per day where the header has one "Daily Attendance" cell
       let tot = 0;
-      if (!p && iTot >= 0) {                     // after payment: number in Total Attendance (data rows have extra day cells)
-        const extra = Math.max(0, c.length - hdr.length);
-        tot = parseFloat(c[iTot + extra]) || 0;
-      }
+      if (!p && iTot >= 0) tot = parseFloat(c[iTot + extra]) || 0;   // after payment: number in Total Attendance
       days += p || tot;
+      if (iCash >= 0) amt += money(c[iCash + extra]);
     }
-    if (workers) return { days, workers };
+    if (workers) return { days, workers, amt: Math.round(amt * 100) / 100 };
   }
   const m = /Total\s*man\s*days\s*:?\s*(\d+(?:\.\d+)?)/i.exec(doc.body ? doc.body.textContent : '');
-  return m ? { days: +m[1], workers: 0 } : null;
+  return m ? { days: +m[1], workers: 0, amt: 0 } : null;
 }
 async function readDays(gp, rows) {
   if (!CFG.mdOn) return;
   const mine = rows.filter(o => o.gp === gp && needDays(o));
   const keep = new Set(mine.map(mdKey));
   for (const k of Object.keys(md.days)) if (k.startsWith(mine[0] ? mine[0].code.slice(0, 10).toUpperCase() : '\0') && !keep.has(k)) delete md.days[k];   // WL made → forget
-  const todo = mine.filter(o => md.days[mdKey(o)] == null);
+  // new MRs first; then MRs read before "Payment only" was done (no money yet), again after a day
+  const day = 864e5, now = Date.now();
+  const todo = mine.filter(o => !mdGet(mdKey(o))).concat(mine.filter(o => { const v = mdGet(mdKey(o)); return v && !(v.a > 0) && now - (v.t || 0) > day; }));
   const lim = CFG.dry ? Math.min(20, CFG.mdMax) : CFG.mdMax;
   if (!todo.length) return;
   if (!CFG.dry && !md.okGps.includes(gp)) { log(`  – ${gp}: MR mandays skipped (GP not in Gram Setu yet)`); return; }
@@ -209,7 +214,7 @@ async function readDays(gp, rows) {
       const doc = new DOMParser().parseFromString(html, 'text/html');
       const r = parseMandays(doc);
       if (!sample) { sample = true; try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(path.join(CFG.dataDir, 'mr-page-sample.html'), html); } catch (e) {} }
-      if (r && r.days > 0) { md.days[mdKey(o)] = r.days; got++; if (CFG.dry && got <= 5) log(`    ${o.code} MR ${o.mr}: ${r.days} days, ${r.workers} worker(s)`); }
+      if (r && r.days > 0) { md.days[mdKey(o)] = { d: r.days, a: r.amt || 0, t: now }; got++; if (CFG.dry && got <= 5) log(`    ${o.code} MR ${o.mr}: ${r.days} days, ${r.workers} worker(s)` + (r.amt ? `, ₹${r.amt}` : ', no amount yet (Payment only not done)')); }
       else bad++;
     } catch (e) { bad++; }
   });

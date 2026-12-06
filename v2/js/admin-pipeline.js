@@ -25,7 +25,8 @@
   var rateReady = SB.rpc('report_context').then(function (c) {
     if (c && Number(c.wage_rate) > 0) pp.rate = Number(c.wage_rate); pp.isSuper = !!(c && c.is_super);
   }, function () {});
-  function mrAmt(x) { return Number(x.tot) > 0 ? Number(x.tot) : Number(x.md) > 0 ? Number(x.md) * pp.rate : 0; }
+  // order: e-MB total → money on the MR after "Payment only" (amt) → mandays × wage rate
+  function mrAmt(x) { return Number(x.tot) > 0 ? Number(x.tot) : Number(x.amt) > 0 ? Number(x.amt) : Number(x.md) > 0 ? Number(x.md) * pp.rate : 0; }
 
   function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
   function loading(text) { $('loadingText').textContent = text || 'Loading...'; $('loading').classList.toggle('show', !!text); }
@@ -292,10 +293,11 @@
     var rep = m.rep, repWhen = rep ? ' · MR report ' + fmtAt(rep.at) : '';
     var waitAmt = sum(m.pay.wait, function (x) { return x.amt; });
     var wlRows = m.mrRows.filter(function (x) { return x.s === 'wl_pending'; });
-    var wlAmt = sum(wlRows, mrAmt), wlMd = wlRows.filter(function (x) { return !(Number(x.tot) > 0) && Number(x.md) > 0; }).length;
+    var wlAmt = sum(wlRows, mrAmt), wlPay = wlRows.filter(function (x) { return !(Number(x.tot) > 0) && Number(x.amt) > 0; }).length;
+    var wlMd = wlRows.filter(function (x) { return !(Number(x.tot) > 0) && !(Number(x.amt) > 0) && Number(x.md) > 0; }).length;
     var wlNoAmt = wlRows.filter(function (x) { return !mrAmt(x); }).length;
     // 2026-12-06 redesign (Koushik, unslop): one route from MR to the bank + a register grouped by who has the work now
-    var R = route(m, { held: held, sendAmt: sendAmt, sendKnown: sendKnown, wlAmt: wlAmt, wlMd: wlMd, wlNoAmt: wlNoAmt, waitAmt: waitAmt, repWhen: repWhen, iayWhen: iayWhen });
+    var R = route(m, { held: held, sendAmt: sendAmt, sendKnown: sendKnown, wlAmt: wlAmt, wlPay: wlPay, wlMd: wlMd, wlNoAmt: wlNoAmt, waitAmt: waitAmt, repWhen: repWhen, iayWhen: iayWhen });
     drawRoute(bar, R);
     $('ppBarText').textContent = '';
     drawRegister(stepsBox, R, m);
@@ -335,7 +337,7 @@
         sub: rep ? 'Period ended, not filled' + (m.cnt('fill_today') ? ' · ' + m.cnt('fill_today') + ' end today' : '') : 'PBA only (IAY Tracker)' + o.iayWhen },
       { g: 'gp', key: 'gen', label: 'Wage list generation pending', title: 'Wage list generation pending', unit: 'MR', who: 'GP',
         n: genMr, amt: o.wlAmt || null, age: rep ? oldestTo(m.mrRows, ['wl_pending']) : null,
-        sub: 'Filled, no wage list' + (o.wlMd ? ' · ' + nf(o.wlMd) + ' MR amount = mandays × ₹' + nf(pp.rate) : '') + (o.wlNoAmt ? ' · ' + nf(o.wlNoAmt) + ' MR amount not known yet' : '') + (m.gen.at ? ' · Generate Wagelist page: ' + m.gen.items.length + ' works' + (o.held.length ? ', ' + o.held.length + ' held for accounts' : '') : '') + ' · K-Desk → Generate WL' },
+        sub: 'Filled, no wage list' + (o.wlPay ? ' · ' + nf(o.wlPay) + ' MR amount from Payment only' : '') + (o.wlMd ? ' · ' + nf(o.wlMd) + ' MR amount = mandays × ₹' + nf(pp.rate) : '') + (o.wlNoAmt ? ' · ' + nf(o.wlNoAmt) + ' MR amount not known yet' : '') + (m.gen.at ? ' · Generate Wagelist page: ' + m.gen.items.length + ' works' + (o.held.length ? ', ' + o.held.length + ' held for accounts' : '') : '') + ' · K-Desk → Generate WL' },
       { g: 'gp', key: 'send', label: 'Send pending wage list', title: 'Send pending wage list', unit: 'WL', who: 'GP',
         n: m.send.at ? m.send.items.length : null, amt: o.sendKnown ? o.sendAmt : null,
         age: daysSince(m.send.items.reduce(function (t, x) { return x.date && (!t || x.date < t) ? x.date : t; }, null)),
@@ -470,8 +472,8 @@
   var STAGE_TXT = { running: 'Running', emb: 'e-MB pending', verify: 'AE verify pending', fill_pending: 'MR fill pending', fill_today: 'MR fill pending (ends today)', wl_pending: 'Filled · WL pending' };
   function num(v) { return v == null || v === '' ? '' : Number(v); }
   function mrSheet(m, keys) {
-    return [['Work code', 'Work', 'PBA', 'MR', 'MR ended', 'Stage', 'Amount (e-MB)', 'Mandays', 'Amount (mandays × ₹' + pp.rate + ')']].concat(m.mrRows.filter(function (x) { return keys.indexOf(x.s) >= 0; }).map(function (x) {
-      return [x.code, x.name || '', isPba(x.code) ? 'PBA' : '', x.mr, x.to || '', STAGE_TXT[x.s] || x.s, num(x.tot), Number(x.md) > 0 ? Number(x.md) : '', Number(x.md) > 0 ? Number(x.md) * pp.rate : ''];
+    return [['Work code', 'Work', 'PBA', 'MR', 'MR ended', 'Stage', 'Amount (e-MB)', 'Mandays', 'Amount (Payment only)', 'Amount (mandays × ₹' + pp.rate + ')']].concat(m.mrRows.filter(function (x) { return keys.indexOf(x.s) >= 0; }).map(function (x) {
+      return [x.code, x.name || '', isPba(x.code) ? 'PBA' : '', x.mr, x.to || '', STAGE_TXT[x.s] || x.s, num(x.tot), Number(x.md) > 0 ? Number(x.md) : '', Number(x.amt) > 0 ? Number(x.amt) : '', Number(x.md) > 0 ? Number(x.md) * pp.rate : ''];
     }));
   }
   // one step → [{ name, rows }] (plain values, all rows, full codes)
@@ -532,7 +534,7 @@
 
   // wage rate used for PBA amounts; Super Admin can change it (same setting as Report → Work Register)
   function rateLine() {
-    var d = el('div', 'PBA MRs have no e-MB amount. Amount = mandays on the filled MR (P marks, read by the Raspberry Pi) × wage rate ₹' + nf(pp.rate) + '/day. ', 'muted');
+    var d = el('div', 'PBA MRs have no e-MB amount. Amount = the money on the MR after Payment only; before that, mandays on the filled MR (P marks, read by the Raspberry Pi) × wage rate ₹' + nf(pp.rate) + '/day. ', 'muted');
     d.style.margin = '8px 0';
     if (pp.isSuper) {
       var b = el('button', 'Change wage rate', 'btn-light btn-small'); b.type = 'button';
@@ -559,7 +561,7 @@
       box.appendChild(table(['Work code', 'Work', 'MR', 'MR ended', 'Stage', 'Amount'], rows.slice(0, 800).map(function (x) {
         var a = mrAmt(x);
         return [el('span', shortCode(x.code), 'pp-code'), x.name || '', x.mr, fmtDay(x.to), tag(STXT[x.s][0], STXT[x.s][1]),
-          a ? money(a) + (Number(x.tot) > 0 ? '' : ' · ' + nf(x.md) + ' days') : '—'];
+          a ? money(a) + (Number(x.tot) > 0 ? '' : Number(x.md) > 0 ? ' · ' + nf(x.md) + ' days' : '') + (!(Number(x.tot) > 0) && !(Number(x.amt) > 0) ? ' (× rate)' : '') : '—'];
       })));
       if (rows.length > 800) box.appendChild(el('div', 'First 800 of ' + rows.length + ' MRs.', 'muted'));
       return box;

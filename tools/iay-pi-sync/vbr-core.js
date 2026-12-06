@@ -149,7 +149,7 @@ const VBR = (() => {
         const o = M.get(k); if (!o.name && name) o.name = name; return o;
       };
       for (const [k, t] of [['uskIssued', 'USK'], ['sskIssued', 'SSK']]) for (const x of lists[k] || []) { const o = get(x.code, x.mr, x.name); o.type ||= t; o.dates ||= x.dates; }
-      for (const [k, t] of [['uskFilled', 'USK'], ['sskFilled', 'SSK']]) for (const x of lists[k] || []) { const o = get(x.code, x.mr, x.name); o.filled = true; o.type ||= t; o.dates ||= x.dates; if (x.link) o.link ||= x.link; }   // Pi 2026-12-06: link kept for mandays
+      for (const [k, t] of [['uskFilled', 'USK'], ['sskFilled', 'SSK']]) for (const x of lists[k] || []) { const o = get(x.code, x.mr, x.name); o.filled = true; o.type ||= t; o.dates ||= x.dates; }
       for (const [k, t] of [['uskZero', 'USK'], ['sskZero', 'SSK']]) for (const x of lists[k] || []) { const o = get(x.code, x.mr, x.name); o.zero = true; o.type ||= t; o.dates ||= x.dates; }
       for (const e of emb.values()) {
         const o = get(e.code, e.mr, e.name);
@@ -339,7 +339,7 @@ const VBR = (() => {
     return { gp: L('Lbpanch').toUpperCase(), block: L('Lblblock').toUpperCase(), fy: L('Lblfinyear'), works };
   }
   async function readEmp(url) { return parseEmp(await getDoc(url)); }
-  return { run, readBlock, readR612, parseR612, parseRegister, readEmp, parseEmp, pool };
+  return { run, readBlock, readR612, parseR612, parseRegister, readEmp, parseEmp };
 })();
 
 module.exports = VBR;

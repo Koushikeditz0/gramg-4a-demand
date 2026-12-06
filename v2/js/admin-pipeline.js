@@ -248,7 +248,7 @@
 
     var rep = m.rep, repWhen = rep ? ' · MR report ' + fmtAt(rep.at) : '';
     var waitAmt = sum(m.pay.wait, function (x) { return x.amt; });
-    var payBad = m.pay.paid.filter(function (x) { return x.n_rej + x.n_pend > 0; }).length;
+    var payBad = m.pay.paid.filter(function (x) { return x.n_rej > 0; }).length, payWait = sum(m.pay.paid, function (x) { return x.n_pend; });
     var wlAmt = sum(m.mrRows.filter(function (x) { return x.s === 'wl_pending'; }), function (x) { return x.tot; });
     var steps = [
       // v238: Running → e-MB / verify → MR fill → WL (Koushik). Count only: running MR rows are not sent to the page.
@@ -300,7 +300,7 @@
       m.pay.paid.length
         ? { key: 'paid', n: m.pay.paid.length, unit: 'WL', title: 'Paid / Rejected', color: '#16a34a', bad: payBad > 0,
             sub: sum(m.pay.paid, function (x) { return x.n_ok; }) + ' paid (' + money(sum(m.pay.paid, function (x) { return x.amt_ok; })) + ')' +
-                 (payBad ? ' · ⚠ ' + payBad + ' WL with rejected / not-paid workers' : '') + ' · FTO detail ' + fmtAt(m.pay.ftoAt) }
+                 (payWait ? ' · ⏳ ' + payWait + ' signed (1st + 2nd), not credited to account yet' : '') + (payBad ? ' · ⚠ ' + payBad + ' WL with rejected workers' : '') + ' · FTO detail ' + fmtAt(m.pay.ftoAt) }
         : { key: 'paid', n: null, unit: '', title: 'Paid / Rejected', off: true,
             sub: 'Comes from the FTO transaction pages the Raspberry Pi reads (Report → 💳 Payment → FTO).' }
     ];
@@ -388,7 +388,7 @@
     if (key === 'wait') return [{ name: 'Sent waiting FTO', rows: [['Wage list', 'Work code', 'PBA', 'MRs', 'Waiting at', 'FTO', 'Days', 'Amount']].concat(m.pay.wait.map(function (x) {
       return [x.wl, x.code || '', x.pba ? 'PBA' : '', x.mrs, (WAIT_TXT[x.st] || WAIT_TXT.other)[0], x.fto || '', x.days || '', num(x.amt)];
     })) }];
-    if (key === 'paid') return [{ name: 'Paid Rejected', rows: [['Wage list', 'FTO', 'Workers', 'Paid', 'Paid amount', 'Rejected', 'Rejected amount', 'Not paid yet', 'Not paid amount', 'Last date']].concat(m.pay.paid.map(function (x) {
+    if (key === 'paid') return [{ name: 'Paid Rejected', rows: [['Wage list', 'FTO', 'Workers', 'Paid', 'Paid amount', 'Rejected', 'Rejected amount', 'Signed, not credited', 'Not credited amount', 'Last date']].concat(m.pay.paid.map(function (x) {
       return [x.wl, x.fto || '', x.n, x.n_ok, x.amt_ok, x.n_rej, x.amt_rej, x.n_pend, x.amt_pend, x.last || ''];
     })) }];
     if (key === 'sent') return [{ name: 'Sent 7 days', rows: [['Wage list', 'Work code', 'Amount', 'Sent at']].concat(m.sent.map(function (x) {
@@ -477,11 +477,11 @@
       return box;
     }
     if (key === 'paid') {
-      box.appendChild(table(['Wage list', 'FTO', 'Workers', 'Paid', 'Rejected', 'Not paid yet', 'Last'], m.pay.paid.map(function (x) {
+      box.appendChild(table(['Wage list', 'FTO', 'Workers', 'Paid', 'Rejected', 'Signed, not credited', 'Last'], m.pay.paid.map(function (x) {
         return [shortWl(x.wl), x.fto || '', String(x.n), x.n_ok + ' · ' + money(x.amt_ok), x.n_rej ? tag(x.n_rej + ' · ' + money(x.amt_rej), 'bad') : '—',
                 x.n_pend ? tag(x.n_pend + ' · ' + money(x.amt_pend), 't1') : '—', x.last || ''];
       })));
-      box.appendChild(el('div', 'Worker names and reasons: Report → 💳 Payment → FTO → ⚠ Not paid.', 'muted'));
+      box.appendChild(el('div', '"Signed, not credited" = FTO 1st + 2nd sign done, bank has not credited the account yet. Worker names: Report → 💳 Payment → FTO.', 'muted'));
       return box;
     }
     if (key === 'sent') {

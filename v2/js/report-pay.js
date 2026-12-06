@@ -184,15 +184,15 @@
     var nr = 0, np = 0, ar = 0, ap = 0;
     rej.forEach(function (r) { if (/reject|fail|return/i.test(r.status)) { nr++; ar += +r.amt || 0; } else { np++; ap += +r.amt || 0; } });
     if (rej.length) {
-      body.appendChild(el('div', '⚠ Not paid: rejected ' + n(nr) + (ar ? ' (' + rs(ar) + ')' : '') + ' · waiting at bank ' + n(np) + (ap ? ' (' + rs(ap) + ')' : ''), 'sec'));
+      body.appendChild(el('div', '⚠ Not paid: rejected ' + n(nr) + (ar ? ' (' + rs(ar) + ')' : '') + ' · signed, not credited yet ' + n(np) + (ap ? ' (' + rs(ap) + ')' : ''), 'sec'));
       rej.sort(function (a, b) { return String(b.txn_date).localeCompare(String(a.txn_date)) || String(a.name).localeCompare(String(b.name)); });
       body.appendChild(table(['Name', 'Job card', 'WL no', 'Amount', 'Status', 'Reason', 'Txn date', 'FTO no'], rej, function (r) {
-        return [[r.name, 'nm'], [r.jc, 'mono'], [r.wl, 'mono'], [rs(r.amt)], [r.status, /reject|fail|return/i.test(r.status) ? 'bad' : ''], [r.reason || '—', 'nm'], [dmy(r.txn_date)], [r.fto, 'mono']];
+        return [[r.name, 'nm'], [r.jc, 'mono'], [r.wl, 'mono'], [rs(r.amt)], [r.status || 'Signed, not credited', /reject|fail|return/i.test(r.status) ? 'bad' : ''], [r.reason || '—', 'nm'], [dmy(r.txn_date)], [r.fto, 'mono']];
       }));
       var cb = el('button', '⭳ Not paid (CSV)', 'btn sm more'); cb.type = 'button';
       cb.addEventListener('click', function () {
         T.ctx.csv('Not_paid_' + T.ctx.name, ['Name', 'Job card', 'WL no', 'Amount', 'Status', 'Reason', 'Txn date', 'FTO no'],
-          rej.map(function (r) { return [r.name, r.jc, r.wl, r.amt, r.status, r.reason, dmy(r.txn_date), r.fto]; }));
+          rej.map(function (r) { return [r.name, r.jc, r.wl, r.amt, r.status || 'Signed, not credited', r.reason, dmy(r.txn_date), r.fto]; }));
       });
       body.appendChild(cb);
     }
@@ -206,7 +206,7 @@
         box.innerHTML = '';
         var s = T.wq.toUpperCase(), sel = wl.filter(function (r) { return !s || String(r.wl).toUpperCase().indexOf(s) >= 0 || String(r.fto).toUpperCase().indexOf(s) >= 0; });
         sel.sort(function (a, b) { return String(b.last).localeCompare(String(a.last)) || String(b.wl).localeCompare(String(a.wl)); });
-        box.appendChild(table(['WL no', 'Workers', 'Paid', 'Rejected', 'Waiting', 'Bank date', 'FTO no'], sel.slice(0, T.wlimit), function (r) {
+        box.appendChild(table(['WL no', 'Workers', 'Paid', 'Rejected', 'Not credited yet', 'Bank date', 'FTO no'], sel.slice(0, T.wlimit), function (r) {
           return [[r.wl, 'mono'], [n(r.n)], [n(r.n_ok) + (r.amt_ok ? ' · ' + rs(r.amt_ok) : ''), r.n_ok ? 'ok' : ''], [n(r.n_rej) + (r.amt_rej ? ' · ' + rs(r.amt_rej) : ''), r.n_rej ? 'bad' : ''],
             [n(r.n_pend) + (r.amt_pend ? ' · ' + rs(r.amt_pend) : '')], [dmy(r.last)], [r.fto, 'mono']];
         }));
@@ -216,7 +216,7 @@
       paint();
       var cw = el('button', '⭳ Wage list payment (CSV)', 'btn sm more'); cw.type = 'button';
       cw.addEventListener('click', function () {
-        T.ctx.csv('WL_payment_' + T.ctx.name, ['WL no', 'FTO no', 'Workers', 'Paid', 'Paid amount', 'Rejected', 'Rejected amount', 'Waiting', 'Waiting amount', 'Bank date'],
+        T.ctx.csv('WL_payment_' + T.ctx.name, ['WL no', 'FTO no', 'Workers', 'Paid', 'Paid amount', 'Rejected', 'Rejected amount', 'Not credited', 'Not credited amount', 'Bank date'],
           wl.map(function (r) { return [r.wl, r.fto, r.n, r.n_ok, r.amt_ok, r.n_rej, r.amt_rej, r.n_pend, r.amt_pend, dmy(r.last)]; }));
       });
       body.appendChild(cw);

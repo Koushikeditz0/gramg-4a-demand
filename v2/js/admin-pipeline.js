@@ -473,7 +473,7 @@
         var t = WAIT_TXT[x.st] || WAIT_TXT.other;
         return [shortWl(x.wl), x.code ? el('span', shortCode(x.code), 'pp-code') : '—', String(x.mrs), tag(t[0], t[1]), x.fto || '—', String(x.days || ''), x.amt != null ? money(x.amt) : '—'];
       })));
-      box.appendChild(el('div', 'From the portal\'s Muster Track: these wage lists are already sent. they are not on the Send Wagelist page. "FTO not made yet" = portal says "Pending for signature of 1st Signatory" with no FTO number; days = how long the portal says it is waiting.', 'muted'));
+      box.appendChild(el('div', 'From the portal\'s Muster Track: these wage lists are already sent (not on the Send Wagelist page). "FTO not made yet" = portal says "Pending for signature of 1st Signatory" with no FTO number; days = how long the portal says it is waiting.', 'muted'));
       return box;
     }
     if (key === 'paid') {

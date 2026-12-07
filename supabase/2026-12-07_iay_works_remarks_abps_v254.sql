@@ -1,5 +1,5 @@
 -- =====================================================================
--- Gram Setu v253 (2026-12-07): PBA (IAY) "All IAY works" — Remarks + ABPS
+-- Gram Setu v254 (2026-12-07): PBA (IAY) "All IAY works" — Remarks + ABPS
 --  * New table iay_work_notes: one free-text remark per IAY work (e.g. the worker died
 --    while the work was running). Read/write only through the functions below.
 --      iay_work_note_save(p_work_code, p_note)   GP Admin: own GP only · empty note deletes it
@@ -90,5 +90,5 @@ end $$;
 revoke all on function public.iay_works_full(text) from public, anon;
 grant execute on function public.iay_works_full(text) to authenticated;
 
-select private.schema_mark(253, 'All IAY works: Remarks + ABPS Y/N');
-select 'OK: v253 installed' as result;
+select private.schema_mark(254, 'All IAY works: Remarks + ABPS Y/N');
+select 'OK: v254 installed' as result;

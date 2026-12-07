@@ -162,6 +162,7 @@
       var c = (d.wl_caste || {})[String(x.wl).toUpperCase()] || {};     // v219: amount from ⚖ WL Caste
       var r = ((d.mrRep || {}).wl_code || {})[String(x.wl).toUpperCase()] || {};   // v221: work code from the MR-wise report
       var o = Object.assign({ code: w.code || r.code || '', name: r.name || '', date: w.date || c.date || '', n: w.n != null ? w.n : c.n }, x);
+      if (o.amt == null && w.amt != null) { o.amt = Number(w.amt); o.amtFrom = 'wlv'; }   // 2026-12-07: K-Desk View Wagelist read (v253)
       if (o.amt == null && c.amt != null) { o.amt = Number(c.amt); o.amtFrom = 'wlc'; }
       return o;
     }).map(function (x) { x.pba = wlPba(x.wl, x.code); return x; });
@@ -206,6 +207,7 @@
     if (!p) return out;
     var amt = {}, wlc = d.wl_caste || {};
     sendItems.forEach(function (x) { if (x.amt != null) amt[wlKey(x.wl)] = x.amt; });
+    (d.wls || []).forEach(function (w) { if (amt[wlKey(w.wl)] == null && w.amt != null) amt[wlKey(w.wl)] = Number(w.amt); });   // 2026-12-07: K-Desk View Wagelist
     Object.keys(wlc).forEach(function (k) { if (amt[wlKey(k)] == null && wlc[k] && wlc[k].amt != null) amt[wlKey(k)] = Number(wlc[k].amt); });
     if (p.mr) {
       out.has = true;
@@ -481,7 +483,7 @@
       return out;
     }
     if (key === 'send') return [{ name: 'Send pending', rows: [['Wage list', 'FY', 'Work code', 'PBA', 'Amount', 'Amount from', 'Hold']].concat(m.send.items.map(function (x) {
-      return [x.wl, x.scope || '', x.code || '', x.pba ? 'PBA' : '', num(x.amt), x.amtFrom === 'wlc' ? 'WL Caste' : x.amt != null ? 'K-Desk' : '', x.hold ? 'Hold · ' + (REASON[x.hold.reason] || 'manual')[0] : ''];
+      return [x.wl, x.scope || '', x.code || '', x.pba ? 'PBA' : '', num(x.amt), x.amtFrom === 'wlc' ? 'WL Caste' : x.amtFrom === 'wlv' ? 'K-Desk View Wagelist' : x.amt != null ? 'K-Desk' : '', x.hold ? 'Hold · ' + (REASON[x.hold.reason] || 'manual')[0] : ''];
     })) }];
     if (key === 'hold') return m.hold.all.length ? [{ name: 'Hold no ABPS', rows: [['Wage list', 'On Hold', 'Beneficiary', 'Job card', 'Work code', 'Village', 'Reason', 'Portal check', 'Checked at', 'No ABPS', 'On Send page', 'Admin choice', 'Note', 'By', 'When']].concat(m.hold.all.map(function (x) {
       return [x.wl, x.held ? 'Yes' : 'Released', x.ben || '', x.jcn || '', x.code || '', x.village || '', x.reason ? REASON[x.reason][0] : 'Held by admin', VERDICT[x.verdict] ? VERDICT[x.verdict][0] : '',

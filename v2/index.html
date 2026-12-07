@@ -5396,6 +5396,11 @@ function renderOthers(){
   let en=false; try{ en=localStorage.getItem('GramG2_lang')==='en'; }catch(e){}
   document.getElementById('othLang').textContent=en?'এখন: English · বাংলা করতে চাপুন':'এখন: বাংলা · English করতে চাপুন';
   const sw=document.querySelector('script[src*="gramg-adapter.js"]'); document.getElementById('othVer').textContent='Version '+((sw&&sw.getAttribute('src').split('v=')[1])||'');
+  // 2026-12-07 (Koushik): show the real app version = the service worker cache name (gramg-4a-demand-v2.77.2 → v2.77.2)
+  if(window.caches&&caches.keys) caches.keys().then(function(ks){
+    const v=ks.map(function(k){ const m=/^gramg-4a-demand-(v[\d.]+)$/.exec(k); return m?m[1]:''; }).filter(Boolean).sort().pop();
+    if(v) document.getElementById('othVer').textContent='Version '+v;
+  }).catch(function(){});
 }
 function toggleOthLang(){
   const b=document.querySelector('#langSwitch button:not(.on)')||document.querySelector('#langSwitch [data-lang]:not(.on)');

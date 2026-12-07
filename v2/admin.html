@@ -269,6 +269,11 @@
     .side .gsubs .tab i,.side .gsubs .sact i{font-size:var(--gs-fs-sm);width:18px;}
     .side .gsubs .tab.active{background:var(--gs-bg);color:var(--accent);font-weight:700;box-shadow:inset 2px 0 0 var(--accent);border-radius:0 10px 10px 0;}
     .side .gsubs .tab .badge{margin-left:4px;}
+    /* PBA (IAY): one sidebar entry, two pages (Tracker / Works & MB books) */
+    .side .tab.pba-alt{display:none;}
+    .pbatabs{display:flex;gap:var(--gs-sp-5);border-bottom:1px solid var(--gs-line);margin:0 0 var(--gs-sp-3);}
+    .pbatabs button{background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:var(--gs-sp-2) 2px;margin-bottom:-1px;font-size:var(--gs-fs-md);font-weight:var(--gs-fw-semi);color:var(--gs-muted);cursor:pointer;}
+    .pbatabs button.on{color:var(--gs-primary);border-bottom-color:var(--gs-primary);font-weight:var(--gs-fw-bold);}
     .side .gsubs .tab.minor{font-size:var(--gs-fs-xs);opacity:.7;margin-top:6px;border-top:1px dashed var(--gs-line);border-radius:0;}
     .side .gsubs .tab.minor.active{opacity:1;}
     .side .sact{display:flex;align-items:center;gap:10px;background:none;border:0;cursor:pointer;text-decoration:none;font-family:inherit;}
@@ -784,9 +789,10 @@
       <button class="ghead" type="button" data-short="Payment"><i>💰</i><span>MR · Wage · Payment</span><b class="gbadge hidden"></b></button>
       <div class="gsubs">
         <button class="tab" data-tab="pipeline"><i>💸</i><span>Payment pipeline</span></button>
-        <button class="tab" data-tab="iay"><i>🏠</i><span>PBA works &amp; MB books</span></button>
+        <!-- 2026-12-07: PBA (IAY / State housing) = one entry; its 2 pages switch with the tabs on top of the page -->
+        <button class="tab" data-tab="iaytrk" data-pba="1"><i>🏠</i><span>PBA (IAY)</span></button>
+        <button class="tab pba-alt" data-tab="iay" data-pba="1"><i>🏠</i><span>PBA works &amp; MB books</span></button>
         <button class="tab" data-tab="wlcaste"><i>⚖</i><span>WL Caste breakup</span></button>
-        <button class="tab" data-tab="iaytrk"><i>📒</i><span>IAY Tracker</span></button>
       </div>
     </div>
     <div class="grp" data-g="reports">
@@ -947,13 +953,14 @@
 
   <!-- ============ IAY ============ -->
   <section id="tab-iay" class="hidden">
+   <div class="pbatabs" role="tablist"><button type="button" data-go="iaytrk">📒 Tracker</button><button type="button" data-go="iay" class="on">📘 Works &amp; MB books</button></div>
    <div class="card" id="iayDash" style="border-color:var(--gs-accent-soft);">
      <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;">
        <h2 style="margin:0;color:var(--gs-warn);">🏠 IAY Dashboard</h2>
        <div class="row" style="gap:6px;flex-wrap:wrap;">
          <select id="idGp" aria-label="GP" style="min-width:150px;"></select>
          <button class="btn-light btn-small" id="idRefresh" title="Refresh">🔄</button>
-         <a href="#iaytrk" id="idOpen" class="btn-small" style="background:var(--gs-warn);color:var(--gs-on);border-radius:8px;padding:6px 10px;text-decoration:none;font-weight:700;font-size:var(--gs-fs-xs);">IAY Tracker →</a>
+         <a href="#iaytrk" id="idOpen" class="btn-small" style="background:var(--gs-warn);color:var(--gs-on);border-radius:8px;padding:6px 10px;text-decoration:none;font-weight:700;font-size:var(--gs-fs-xs);">Tracker →</a>
        </div>
      </div>
      <div class="muted" id="idLine" style="margin-top:4px;"></div>
@@ -1459,6 +1466,7 @@
 
   <!-- ============ IAY TRACKER (2026-12-06: iay.html shown inside Admin, sidebar stays; js/admin-iaytrk.js) ============ -->
   <section id="tab-iaytrk" class="hidden">
+    <div class="pbatabs" role="tablist"><button type="button" data-go="iaytrk" class="on">📒 Tracker</button><button type="button" data-go="iay">📘 Works &amp; MB books</button></div>
     <iframe id="iaytrkFrame" title="IAY Tracker" style="display:block;width:100%;height:80vh;border:0;background:transparent;"></iframe>
   </section>
 
@@ -1865,7 +1873,7 @@
 <script src="./js/admin-aadhaar.js?v=20261116r"></script>
 <script src="./js/admin-wlcaste.js?v=20261115a"></script>
 <script src="./js/admin-registers.js?v=20261128a"></script>
-<script src="./js/admin-iaytrk.js?v=20261206a"></script>
+<script src="./js/admin-iaytrk.js?v=20261207a"></script>
 <script src="./js/admin-pipeline.js?v=20261206l"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
 <script src="./js/admin-dbver.js?v=20261206a"></script>
@@ -1873,7 +1881,7 @@
 <script src="./js/admin-requests.js?v=20261121c"></script>
 <script src="./js/admin-bankqueue.js?v=20261127a"></script>
 <script src="./js/admin-masterdata.js?v=20261129b"></script>
-<script src="./js/admin-shell.js?v=20261129a"></script>
+<script src="./js/admin-shell.js?v=20261207a"></script>
 <script src="./js/admin-search.js?v=20261118a"></script>
 </body>
 </html>

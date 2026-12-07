@@ -174,6 +174,7 @@
     if (!force && wv.prefix === p && wv.rows.length) { drawWorks(); return Promise.resolve(); }
     $('iwInfo').textContent = 'Loading all works…'; body.innerHTML = '';
     return SB.rpc('iay_works_full', { p_jc_prefix: p }, { retry: true, timeout: 90000 }).then(function (rows) {
+      if (wv.prefix !== p) { wv.cf = {}; wv.sort = null; }   // another GP: its values differ
       wv.rows = rows || []; wv.prefix = p; wv.page = 0;
       var vs = {}, sel = $('iwVill'), keep = sel.value; wv.rows.forEach(function (r) { vs[r.vill] = 1; });
       sel.innerHTML = '<option value="">All villages</option>';
@@ -184,7 +185,106 @@
       $('iwInfo').textContent = /iay_works_full|PGRST202/.test((e.code || '') + (e.message || '')) ? 'Works table is not installed on the server yet (SQL v201).' : 'Could not load: ' + (e.message || e.code);
     });
   }
+  // ---------- Excel-style column filters on the table heading (2026-12-07) ----------
+  // each heading ▾ → sort + tick the values to keep; values come from the rows the other filters leave
+  var BL = '(Blanks)';
+  function pv(r, k) { var x = phases(r)[k]; return x ? (x.s || '?') : '—'; }
+  var COLS = {
+    jc:   { t: 'Job Card · Beneficiary', v: function (r) { return r.name || BL; } },
+    vill: { t: 'Village', v: function (r) { return r.vill === '—' || !r.vill ? BL : r.vill; } },
+    wc:   { t: 'Work status', v: function (r) { return r.st || BL; } },
+    mb:   { t: 'MB', v: function (r) { return r.mb ? String(r.mb) : BL; }, num: 1 },
+    n:    { t: 'MRs', v: function (r) { return (r.n || 0) + '/6'; }, s: function (r) { return r.n || 0; } },
+    md:   { t: 'Total Mandays', v: function (r) { return r.md == null ? BL : String(r.md); }, s: function (r) { return r.md == null ? -1 : +r.md; } },
+    wl:   { t: 'Wagelist', v: function (r) { return r.wl || BL; } },
+    next: { t: 'Next MR', v: function (r) { return r.left > 0 ? dmy(r.next) || BL : (r.n >= 6 ? 'done' : BL); }, s: function (r) { return r.left > 0 ? r.next || '' : (r.n >= 6 ? '9999' : ''); } }
+  };
+  [0, 1, 2, 3, 4, 5].forEach(function (k) { COLS['p' + (k + 1)] = { t: 'Phase ' + (k + 1), v: function (r) { return pv(r, k); } }; });
+  wv.cf = {}; wv.sort = null;
+  function colPass(r, skip) {
+    for (var k in wv.cf) { if (k !== skip && !wv.cf[k][COLS[k].v(r)]) return false; }
+    return true;
+  }
+  function sortVal(k, r) { var c = COLS[k]; if (c.s) return c.s(r); var v = c.v(r); return c.num && v !== BL ? +v : v === BL ? '' : v.toLowerCase(); }
   function filtered() {
+    var list = baseFiltered().filter(function (r) { return colPass(r, null); });
+    if (wv.sort) {
+      var k = wv.sort.k, d = wv.sort.dir;
+      list = list.map(function (r, i) { return { r: r, i: i, v: sortVal(k, r) }; }).sort(function (a, b) {
+        return (a.v < b.v ? -d : a.v > b.v ? d : 0) || a.i - b.i;
+      }).map(function (x) { return x.r; });
+    }
+    return list;
+  }
+  var cfPop = null;
+  function closeCf() { if (cfPop) { cfPop.remove(); cfPop = null; } }
+  function openCf(k, btn) {
+    closeCf();
+    var c = COLS[k], cnt = {};
+    baseFiltered().forEach(function (r) { if (colPass(r, k)) { var v = c.v(r); cnt[v] = (cnt[v] || 0) + 1; } });
+    var vals = Object.keys(cnt).sort(function (a, b) {
+      if (a === BL) return 1; if (b === BL) return -1;
+      return c.num || k === 'md' ? (+a) - (+b) : a.localeCompare(b, 'en', { numeric: true });
+    });
+    var keep = wv.cf[k] || null, pick = {};
+    vals.forEach(function (v) { pick[v] = !keep || !!keep[v]; });
+    var pop = cfPop = el('div', null, 'cfpop');
+    var srt = el('div', null, 'cfsort');
+    [[1, 'Sort A → Z / small → large'], [-1, 'Sort Z → A / large → small']].forEach(function (x) {
+      var b = el('button', (wv.sort && wv.sort.k === k && wv.sort.dir === x[0] ? '✓ ' : '') + x[1]); b.type = 'button';
+      b.onclick = function () { wv.sort = { k: k, dir: x[0] }; closeCf(); wv.page = 0; drawWorks(); };
+      srt.appendChild(b);
+    });
+    pop.appendChild(srt);
+    var q = el('input'); q.type = 'search'; q.placeholder = 'Search'; pop.appendChild(q);
+    var box = el('div', null, 'cflist'); pop.appendChild(box);
+    function draw() {
+      var t = q.value.trim().toLowerCase(); box.innerHTML = '';
+      var shown = vals.filter(function (v) { return !t || v.toLowerCase().indexOf(t) >= 0; });
+      var all = el('label', null, 'cfall'), ca = el('input'); ca.type = 'checkbox';
+      ca.checked = shown.every(function (v) { return pick[v]; });
+      ca.onchange = function () { shown.forEach(function (v) { pick[v] = ca.checked; }); draw(); };
+      all.appendChild(ca); all.appendChild(el('span', '(Select all)')); box.appendChild(all);
+      shown.slice(0, 500).forEach(function (v) {
+        var l = el('label'), cb = el('input'); cb.type = 'checkbox'; cb.checked = pick[v];
+        cb.onchange = function () { pick[v] = cb.checked; ca.checked = shown.every(function (x) { return pick[x]; }); };
+        l.appendChild(cb); l.appendChild(el('span', v)); l.appendChild(el('small', nf(cnt[v]))); box.appendChild(l);
+      });
+      if (shown.length > 500) box.appendChild(el('div', 'Type to search — ' + nf(shown.length - 500) + ' more', 'muted'));
+    }
+    q.oninput = draw; draw();
+    var act = el('div', null, 'cfact');
+    var clr = el('button', 'Clear filter', 'btn-light btn-small'); clr.type = 'button';
+    clr.onclick = function () { delete wv.cf[k]; if (wv.sort && wv.sort.k === k) wv.sort = null; closeCf(); wv.page = 0; drawWorks(); };
+    var ok = el('button', 'OK', 'btn-primary btn-small'); ok.type = 'button';
+    ok.onclick = function () {
+      var allOn = vals.every(function (v) { return pick[v]; });
+      if (allOn) delete wv.cf[k]; else { var m = {}; vals.forEach(function (v) { if (pick[v]) m[v] = 1; }); wv.cf[k] = m; }
+      closeCf(); wv.page = 0; drawWorks();
+    };
+    act.appendChild(clr); act.appendChild(ok); pop.appendChild(act);
+    document.body.appendChild(pop);
+    var b = btn.getBoundingClientRect(), w = pop.offsetWidth;
+    pop.style.top = (window.scrollY + b.bottom + 4) + 'px';
+    pop.style.left = Math.max(8, Math.min(window.scrollX + b.left, window.scrollX + document.documentElement.clientWidth - w - 8)) + 'px';
+    setTimeout(function () { q.focus(); }, 0);
+  }
+  function cfMarks() {
+    [].forEach.call(document.querySelectorAll('#iayWorks th[data-f]'), function (th) {
+      var k = th.dataset.f, b = th.querySelector('.cfb');
+      if (!b) { b = el('button', '▾', 'cfb'); b.type = 'button'; b.title = 'Filter / sort'; th.appendChild(b);
+        b.addEventListener('click', function (e) { e.stopPropagation(); if (cfPop && cfPop.dataset.k === k) closeCf(); else { openCf(k, b); cfPop.dataset.k = k; } }); }
+      var on = !!wv.cf[k], so = wv.sort && wv.sort.k === k;
+      b.classList.toggle('on', on || so);
+      b.textContent = on ? '⏷' : so ? (wv.sort.dir > 0 ? '↑' : '↓') : '▾';
+    });
+    var n = Object.keys(wv.cf).length;
+    $('iwCfClear').classList.toggle('hidden', !n && !wv.sort);
+  }
+  document.addEventListener('click', function (e) { if (cfPop && !cfPop.contains(e.target)) closeCf(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeCf(); });
+
+  function baseFiltered() {
     var today = (last && last.today) || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     var q = String($('iwQ').value || '').trim().toLowerCase(), v = $('iwVill').value, st = $('iwSt').value;
     return wv.rows.filter(function (r) {
@@ -212,7 +312,9 @@
     wv.shown = list;
     var pages = Math.max(1, Math.ceil(list.length / PAGE)); if (wv.page >= pages) wv.page = pages - 1;
     var part = list.slice(wv.page * PAGE, wv.page * PAGE + PAGE);
-    $('iwInfo').textContent = nf(list.length) + ' of ' + nf(wv.rows.length) + ' works' + (list.length > PAGE ? ' · showing ' + nf(wv.page * PAGE + 1) + '–' + nf(wv.page * PAGE + part.length) : '');
+    var mdSum = list.reduce(function (a, r) { return a + (+r.md || 0); }, 0);
+    cfMarks();
+    $('iwInfo').textContent = nf(list.length) + ' of ' + nf(wv.rows.length) + ' works · Total Mandays ' + nf(mdSum) + (list.length > PAGE ? ' · showing ' + nf(wv.page * PAGE + 1) + '–' + nf(wv.page * PAGE + part.length) : '');
     $('iwPager').classList.toggle('hidden', pages < 2);
     $('iwPage').textContent = 'Page ' + (wv.page + 1) + ' / ' + pages;
     $('iwPrev').disabled = wv.page === 0; $('iwNext').disabled = wv.page >= pages - 1;
@@ -226,6 +328,7 @@
       var w = el('td'); w.appendChild(el('div', r.wc, 'jc')); w.appendChild(el('div', r.st || '', 'muted')); tr.appendChild(w);
       tr.appendChild(el('td', r.mb ? r.mb + ' · p' + r.pg + '–' + (r.pg + 9) : (r.st === 'Ongoing' ? 'not yet' : '')));
       tr.appendChild(el('td', String(r.n || 0) + '/6', 'n'));
+      tr.appendChild(el('td', r.md == null ? '' : nf(r.md), 'n'));
       var ph = phases(r);
       for (var k = 0; k < 6; k++) {
         var td = el('td'), x = ph[k];
@@ -246,7 +349,7 @@
       frag.appendChild(tr);
     });
     body.appendChild(frag);
-    if (!part.length) { var t0 = el('tr'), c0 = el('td', wv.rows.length ? 'Nothing matches.' : 'No works.'); c0.colSpan = 14; t0.appendChild(c0); body.appendChild(t0); }
+    if (!part.length) { var t0 = el('tr'), c0 = el('td', wv.rows.length ? 'Nothing matches.' : 'No works.'); c0.colSpan = 15; t0.appendChild(c0); body.appendChild(t0); }
   }
   function needXlsx() {
     if (window.XLSX) return Promise.resolve();
@@ -255,12 +358,12 @@
   function worksXlsx() {
     var list = wv.shown || []; if (!list.length) return;
     needXlsx().then(function () {
-      var H = ['#', 'Village', 'Job Card', 'Beneficiary', 'Reg No', 'Work Code', 'Work Status', 'MB No', 'MB Pages', 'MRs done'];
+      var H = ['#', 'Village', 'Job Card', 'Beneficiary', 'Reg No', 'Work Code', 'Work Status', 'MB No', 'MB Pages', 'MRs done', 'Total Mandays'];
       for (var k = 1; k <= 6; k++) H.push('P' + k + ' MR No', 'P' + k + ' From', 'P' + k + ' To', 'P' + k + ' Status', 'P' + k + ' MB Page');
       H.push('Wagelist', 'WageList No', 'WL Date', 'Next MR from');
       var aoa = [H];
       list.forEach(function (r, i) {
-        var row = [i + 1, r.vill === '—' ? '' : r.vill, r.jcn, r.name, r.reg, r.wc, r.st, r.mb || '', r.mb ? r.pg + '–' + (r.pg + 9) : '', r.n || 0];
+        var row = [i + 1, r.vill === '—' ? '' : r.vill, r.jcn, r.name, r.reg, r.wc, r.st, r.mb || '', r.mb ? r.pg + '–' + (r.pg + 9) : '', r.n || 0, r.md == null ? '' : +r.md];
         var ph = phases(r);
         for (var k = 0; k < 6; k++) { var x = ph[k]; row.push(x ? x.no : '', x ? dmy(x.f) : '', x ? dmy(x.t) : '', x ? x.s || '' : '', x && r.mb ? r.pg + k : ''); }
         row.push(r.wl || '', r.wlno || '', dmy(r.wld), r.left > 0 ? dmy(r.next) : '');
@@ -429,6 +532,7 @@
     $('iwQ').addEventListener('input', function () { clearTimeout(qt); qt = setTimeout(function () { wv.page = 0; drawWorks(); }, 250); });
     $('iwVill').addEventListener('change', function () { wv.page = 0; drawWorks(); });
     $('iwSt').addEventListener('change', function () { wv.page = 0; drawWorks(); });
+    $('iwCfClear').addEventListener('click', function () { wv.cf = {}; wv.sort = null; wv.page = 0; drawWorks(); });
     $('iwPrev').addEventListener('click', function () { if (wv.page > 0) { wv.page--; drawWorks(); } });
     $('iwNext').addEventListener('click', function () { wv.page++; drawWorks(); });
     $('idRate').addEventListener('change', function () {

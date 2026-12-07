@@ -336,7 +336,7 @@
         n: m.send.at ? m.send.items.length : null, amt: o.sendKnown ? o.sendAmt : null,
         age: daysSince(m.send.items.reduce(function (t, x) { return x.date && (!t || x.date < t) ? x.date : t; }, null)),
         sub: m.send.at ? 'On the Send Wagelist page' + (m.hold.sendHeld.length ? ' · ' + m.hold.sendHeld.length + ' on hold (no ABPS)' : '') + ' · K-Desk → Send WL' : 'K-Desk has not read the Send Wagelist page yet' },
-      { g: 'gp', key: 'hold', label: 'On hold', title: 'On hold (no ABPS)', unit: 'WL', who: 'V.L.E (ABPS)',
+      { g: 'gp', key: 'hold', label: 'On hold', title: 'On hold (no ABPS)', unit: 'WL', who: 'BANK/NPCI (ABPS)',
         n: pp.mode === 'other' || m.hold.missing ? null : m.hold.held.length,
         sub: pp.mode === 'other' ? 'Only PBA wage lists are held' : m.hold.missing ? 'Run SQL v245' : 'K-Desk will not send these' + (m.hold.people.length ? ' · ' + m.hold.people.length + ' people need ABPS' : '') },
       { g: 'oth', key: 'fto', label: 'FTO generation', title: 'FTO generation', unit: 'WL', who: 'Secy/Secy-in Charge', needPay: true,

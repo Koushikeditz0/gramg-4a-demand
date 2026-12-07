@@ -35,6 +35,11 @@
     t.click();
   });
 
+  // PBA (IAY) page tabs: Tracker / Works & MB books
+  document.querySelectorAll('.pbatabs button[data-go]').forEach(function (b) {
+    b.addEventListener('click', function () { var t = document.querySelector('.tab[data-tab="' + b.dataset.go + '"]'); if (t) t.click(); });
+  });
+
   window.addEventListener('message', function (e) {
     if (e.origin !== location.origin || e.source !== fr.contentWindow || !e.data || e.data.type !== 'GS_IAY_HEIGHT') return;
     var h = Number(e.data.h) || 0;

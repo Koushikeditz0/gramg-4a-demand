@@ -41,6 +41,9 @@
     var g = groupOf(tab);
     groups.forEach(function (x) { x.box.classList.toggle('open', x === g); if (x.head) x.head.classList.toggle('on', x === g); });
     $('tab-today').classList.toggle('hidden', tab !== 'today');
+    // PBA (IAY): the one sidebar entry stays lit on both of its pages
+    var pb = document.querySelector('.tab[data-tab="iaytrk"]');
+    if (pb && tab === 'iay') pb.classList.add('active');
     if (tab !== 'today') document.documentElement.lang = 'en';
     if (g) { lastSub[g.key] = tab; store(LAST_KEY, JSON.stringify(lastSub)); }
     renderSubnav(g, tab);
@@ -65,7 +68,9 @@
     if (typeof aCount === 'function') setTimeout(aCount, 0);
     if (!many) return;
     g.tabs.forEach(function (b) {
-      var p = el('button', null, 'pill2' + (b.dataset.tab === tab ? ' on' : '')); p.type = 'button';
+      if (b.classList.contains('pba-alt')) return;                // PBA's 2nd page: switched inside the page
+      var lit = b.dataset.tab === tab || (b.dataset.pba && tab === 'iay');
+      var p = el('button', null, 'pill2' + (lit ? ' on' : '')); p.type = 'button';
       p.appendChild(el('span', (b.querySelector('i') || {}).textContent + ' ' + labelOf(b)));
       var n = badgeOf(b); if (n) p.appendChild(el('b', n));
       p.addEventListener('click', function () { b.click(); });

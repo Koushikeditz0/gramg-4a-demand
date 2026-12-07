@@ -101,6 +101,9 @@
     .cfpop .cflist label{display:flex;align-items:center;gap:6px;padding:3px 4px;cursor:pointer;} .cfpop .cflist label span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .cfpop .cflist label small{color:var(--gs-muted);}
     .cfpop .cflist label.cfall{border-bottom:1px solid var(--gs-line);font-weight:var(--gs-fw-semi);}
     .cfpop .cfact{display:flex;justify-content:flex-end;gap:6px;}
+    table.iwt td.ab{text-align:center;font-weight:var(--gs-fw-bold);} table.iwt td.ab-y{color:var(--gs-ok);} table.iwt td.ab-n{color:var(--gs-bad);background:var(--gs-bad-soft);} table.iwt td.ab-q{color:var(--gs-warn);}
+    table.iwt td.rm{min-width:200px;} table.iwt td.rm input{width:100%;min-width:180px;border:1px solid var(--gs-line);border-radius:var(--gs-r-sm);padding:4px 6px;font-size:var(--gs-fs-xs);background:var(--gs-surface);color:var(--gs-text);}
+    table.iwt td.rm .rmsg{display:block;font-size:var(--gs-fs-xs);color:var(--gs-ok);} table.iwt td.rm .rmsg.err{color:var(--gs-bad);}
     table.iwt{font-size:var(--gs-fs-xs);} table.iwt td{vertical-align:top;white-space:nowrap;} table.iwt td.n{text-align:right;} table.iwt .jc{font-family:var(--gs-mono);font-size:var(--gs-fs-xs);} table.iwt .nm{font-weight:600;white-space:normal;min-width:120px;}
     .ph{border-radius:6px;padding:3px 5px;line-height:1.3;min-width:96px;} .ph b{font-size:var(--gs-fs-xs);} .ph small{display:block;font-size:var(--gs-fs-xs);color:var(--gs-text);}
     .ph.ok{background:var(--gs-ok-soft);} .ph.wl{background:var(--gs-ok-soft);} .ph.run{background:var(--gs-primary-soft);} .ph.due{background:var(--gs-bad-soft);} .ph.fut{background:var(--gs-bg);color:var(--gs-muted);} .ph.none{color:var(--gs-line);background:none;}
@@ -1043,8 +1046,8 @@
      </div>
      <div class="row" style="gap:8px;margin:4px 0;"><div class="muted" id="iwInfo"></div><button class="btn-light btn-small hidden" id="iwCfClear" type="button">✕ Clear column filters</button></div>
      <div class="table-wrap" style="max-height:70vh;"><table class="iwt">
-       <thead><tr><th>#</th><th data-f="jc">Job Card · Beneficiary</th><th data-f="vill">Village</th><th data-f="wc">Work Code</th><th data-f="mb">MB</th><th class="n" data-f="n">MRs</th><th class="n" data-f="md" title="Total Mandays of the work (R6.12 Dynamic report)">Total Mandays</th>
-         <th data-f="p1">Phase 1</th><th data-f="p2">Phase 2</th><th data-f="p3">Phase 3</th><th data-f="p4">Phase 4</th><th data-f="p5">Phase 5</th><th data-f="p6">Phase 6</th><th data-f="wl">Wagelist</th><th data-f="next">Next MR</th></tr></thead>
+       <thead><tr><th>#</th><th data-f="jc">Job Card · Beneficiary</th><th data-f="vill">Village</th><th data-f="wc">Work Code</th><th data-f="mb">MB</th><th class="n" data-f="n">MRs</th><th class="n" data-f="md" title="Total Mandays of the work (R6.12 Dynamic report)">Total Mandays</th><th data-f="ab" title="ABPS of the beneficiary (worker list): Y / N · ? = name not found, family mixed">ABPS</th>
+         <th data-f="p1">Phase 1</th><th data-f="p2">Phase 2</th><th data-f="p3">Phase 3</th><th data-f="p4">Phase 4</th><th data-f="p5">Phase 5</th><th data-f="p6">Phase 6</th><th data-f="wl">Wagelist</th><th data-f="next">Next MR</th><th data-f="rm">Remarks</th></tr></thead>
        <tbody id="iwBody"></tbody></table></div>
      <div class="row" style="justify-content:center;gap:8px;margin-top:6px;" id="iwPager">
        <button class="btn-light btn-small" id="iwPrev">‹ Prev</button><span class="muted" id="iwPage"></span><button class="btn-light btn-small" id="iwNext">Next ›</button>
@@ -1875,7 +1878,7 @@
 <script src="./js/config.js?v=20261106b"></script>
 <script src="./js/sb-client.js?v=20261129a"></script>
 <script src="./js/import-map.js?v=20261020a"></script>
-<script src="./js/iay-dash.js?v=20261207a"></script>
+<script src="./js/iay-dash.js?v=20261207b"></script>
 <script src="./js/admin.js?v=20261129b"></script>
 <script src="./js/admin-masters.js?v=20261107e"></script>
 <script src="./js/admin-villages.js?v=20261114a"></script>
@@ -1887,7 +1890,7 @@
 <script src="./js/admin-iaytrk.js?v=20261207a"></script>
 <script src="./js/admin-pipeline.js?v=20261207c"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
-<script src="./js/admin-dbver.js?v=20261207a"></script>
+<script src="./js/admin-dbver.js?v=20261207c"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>
 <script src="./js/admin-requests.js?v=20261121c"></script>
 <script src="./js/admin-bankqueue.js?v=20261127a"></script>

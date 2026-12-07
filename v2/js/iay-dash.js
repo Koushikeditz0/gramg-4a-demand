@@ -196,7 +196,9 @@
     mb:   { t: 'MB', v: function (r) { return r.mb ? String(r.mb) : BL; }, num: 1 },
     n:    { t: 'MRs', v: function (r) { return (r.n || 0) + '/6'; }, s: function (r) { return r.n || 0; } },
     md:   { t: 'Total Mandays', v: function (r) { return r.md == null ? BL : String(r.md); }, s: function (r) { return r.md == null ? -1 : +r.md; } },
+    ab:   { t: 'ABPS', v: function (r) { return r.ab || BL; } },
     wl:   { t: 'Wagelist', v: function (r) { return r.wl || BL; } },
+    rm:   { t: 'Remarks', v: function (r) { return r.rm || BL; } },
     next: { t: 'Next MR', v: function (r) { return r.left > 0 ? dmy(r.next) || BL : (r.n >= 6 ? 'done' : BL); }, s: function (r) { return r.left > 0 ? r.next || '' : (r.n >= 6 ? '9999' : ''); } }
   };
   [0, 1, 2, 3, 4, 5].forEach(function (k) { COLS['p' + (k + 1)] = { t: 'Phase ' + (k + 1), v: function (r) { return pv(r, k); } }; });
@@ -329,6 +331,7 @@
       tr.appendChild(el('td', r.mb ? r.mb + ' · p' + r.pg + '–' + (r.pg + 9) : (r.st === 'Ongoing' ? 'not yet' : '')));
       tr.appendChild(el('td', String(r.n || 0) + '/6', 'n'));
       tr.appendChild(el('td', r.md == null ? '' : nf(r.md), 'n'));
+      tr.appendChild(el('td', r.ab || '', 'ab ab-' + ({ Y: 'y', N: 'n', '?': 'q' }[r.ab] || 'x')));
       var ph = phases(r);
       for (var k = 0; k < 6; k++) {
         var td = el('td'), x = ph[k];
@@ -346,10 +349,32 @@
       if (r.wlno || r.wl) { wl.appendChild(el('div', r.wlno || '', 'jc')); wl.appendChild(el('small', [r.wl, dmy(r.wld)].filter(Boolean).join(' · '))); }
       tr.appendChild(wl);
       tr.appendChild(el('td', r.left > 0 ? dmy(r.next) : (r.n >= 6 ? '✅ done' : '')));
+      tr.appendChild(rmCell(r));
       frag.appendChild(tr);
     });
     body.appendChild(frag);
-    if (!part.length) { var t0 = el('tr'), c0 = el('td', wv.rows.length ? 'Nothing matches.' : 'No works.'); c0.colSpan = 15; t0.appendChild(c0); body.appendChild(t0); }
+    if (!part.length) { var t0 = el('tr'), c0 = el('td', wv.rows.length ? 'Nothing matches.' : 'No works.'); c0.colSpan = 17; t0.appendChild(c0); body.appendChild(t0); }
+  }
+  // Remarks (v253): one note per work, e.g. the worker died while the work was running; saves on leaving the box
+  function rmCell(r) {
+    var td = el('td', null, 'rm'), inp = el('input'), msg = el('small', '', 'rmsg');
+    inp.type = 'text'; inp.maxLength = 300; inp.placeholder = 'Add note'; inp.value = r.rm || '';
+    if (r.rmat) inp.title = 'Saved ' + new Date(r.rmat).toLocaleString('en-GB');
+    function save() {
+      var v = inp.value.trim(); if (v === (r.rm || '')) return;
+      msg.className = 'rmsg'; msg.textContent = 'Saving…';
+      SB.rpc('iay_work_note_save', { p_work_code: r.wc, p_note: v }, { retry: true, timeout: 30000 }).then(function (x) {
+        r.rm = x && x.note || ''; r.rmat = x && x.updated_at; inp.value = r.rm; msg.textContent = 'Saved ✓';
+        setTimeout(function () { if (msg.textContent === 'Saved ✓') msg.textContent = ''; }, 2500);
+      }, function (e) {
+        msg.className = 'rmsg err';
+        msg.textContent = /iay_work_note_save|PGRST202/.test((e.code || '') + (e.message || '')) ? 'Run SQL v253 first' : '✕ ' + (e.message || e.code);
+      });
+    }
+    inp.addEventListener('change', save);
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); });
+    td.appendChild(inp); td.appendChild(msg);
+    return td;
   }
   function needXlsx() {
     if (window.XLSX) return Promise.resolve();
@@ -358,15 +383,15 @@
   function worksXlsx() {
     var list = wv.shown || []; if (!list.length) return;
     needXlsx().then(function () {
-      var H = ['#', 'Village', 'Job Card', 'Beneficiary', 'Reg No', 'Work Code', 'Work Status', 'MB No', 'MB Pages', 'MRs done', 'Total Mandays'];
+      var H = ['#', 'Village', 'Job Card', 'Beneficiary', 'Reg No', 'Work Code', 'Work Status', 'MB No', 'MB Pages', 'MRs done', 'Total Mandays', 'ABPS'];
       for (var k = 1; k <= 6; k++) H.push('P' + k + ' MR No', 'P' + k + ' From', 'P' + k + ' To', 'P' + k + ' Status', 'P' + k + ' MB Page');
-      H.push('Wagelist', 'WageList No', 'WL Date', 'Next MR from');
+      H.push('Wagelist', 'WageList No', 'WL Date', 'Next MR from', 'Remarks');
       var aoa = [H];
       list.forEach(function (r, i) {
-        var row = [i + 1, r.vill === '—' ? '' : r.vill, r.jcn, r.name, r.reg, r.wc, r.st, r.mb || '', r.mb ? r.pg + '–' + (r.pg + 9) : '', r.n || 0, r.md == null ? '' : +r.md];
+        var row = [i + 1, r.vill === '—' ? '' : r.vill, r.jcn, r.name, r.reg, r.wc, r.st, r.mb || '', r.mb ? r.pg + '–' + (r.pg + 9) : '', r.n || 0, r.md == null ? '' : +r.md, r.ab || ''];
         var ph = phases(r);
         for (var k = 0; k < 6; k++) { var x = ph[k]; row.push(x ? x.no : '', x ? dmy(x.f) : '', x ? dmy(x.t) : '', x ? x.s || '' : '', x && r.mb ? r.pg + k : ''); }
-        row.push(r.wl || '', r.wlno || '', dmy(r.wld), r.left > 0 ? dmy(r.next) : '');
+        row.push(r.wl || '', r.wlno || '', dmy(r.wld), r.left > 0 ? dmy(r.next) : '', r.rm || '');
         aoa.push(row);
       });
       var ws = XLSX.utils.aoa_to_sheet(aoa);

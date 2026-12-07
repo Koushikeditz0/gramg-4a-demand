@@ -90,6 +90,17 @@
     .mbout{font-size:var(--gs-fs-sm);margin-top:6px;} .mbout .ok{color:var(--gs-ok);font-weight:700;} .mbout .bad{color:var(--gs-bad);font-weight:700;} .mbout table{font-size:var(--gs-fs-xs);margin-top:4px;}
     .idbox > summary{cursor:pointer;list-style:none;margin-top:10px;} .idbox > summary::-webkit-details-marker{display:none;} .idbox > summary:before{content:'▸ ';} .idbox[open] > summary:before{content:'▾ ';}
     .iwf{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;} .iwf input,.iwf select{border:1px solid var(--gs-line);border-radius:8px;padding:7px 9px;font-size:var(--gs-fs-sm);} .iwf input{flex:2 1 220px;width:auto;} .iwf select{flex:1 1 160px;width:auto;}
+    /* Excel-style heading filters (All IAY works) */
+    table.iwt th[data-f]{white-space:nowrap;} table.iwt th .cfb{margin-left:4px;background:none;border:1px solid var(--gs-line);border-radius:var(--gs-r-sm);padding:0 5px;font-size:var(--gs-fs-xs);line-height:18px;color:var(--gs-muted);cursor:pointer;}
+    table.iwt th .cfb.on{background:var(--gs-primary);border-color:var(--gs-primary);color:var(--gs-on);}
+    .cfpop{position:absolute;z-index:200;width:260px;background:var(--gs-surface);border:1px solid var(--gs-line);border-radius:var(--gs-r-md);box-shadow:0 8px 24px rgba(18,21,48,.18);padding:var(--gs-sp-2);font-size:var(--gs-fs-sm);color:var(--gs-text);}
+    .cfpop .cfsort{display:flex;flex-direction:column;border-bottom:1px solid var(--gs-line);padding-bottom:4px;margin-bottom:6px;}
+    .cfpop .cfsort button{background:none;border:0;text-align:left;padding:5px 6px;border-radius:var(--gs-r-sm);font-size:var(--gs-fs-sm);color:var(--gs-text);cursor:pointer;font-weight:var(--gs-fw-normal);} .cfpop .cfsort button:hover{background:var(--gs-bg);}
+    .cfpop input[type=search]{width:100%;border:1px solid var(--gs-line);border-radius:var(--gs-r-sm);padding:6px 8px;font-size:var(--gs-fs-sm);}
+    .cfpop .cflist{max-height:240px;overflow:auto;margin:6px 0;border:1px solid var(--gs-line);border-radius:var(--gs-r-sm);padding:4px;}
+    .cfpop .cflist label{display:flex;align-items:center;gap:6px;padding:3px 4px;cursor:pointer;} .cfpop .cflist label span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} .cfpop .cflist label small{color:var(--gs-muted);}
+    .cfpop .cflist label.cfall{border-bottom:1px solid var(--gs-line);font-weight:var(--gs-fw-semi);}
+    .cfpop .cfact{display:flex;justify-content:flex-end;gap:6px;}
     table.iwt{font-size:var(--gs-fs-xs);} table.iwt td{vertical-align:top;white-space:nowrap;} table.iwt td.n{text-align:right;} table.iwt .jc{font-family:var(--gs-mono);font-size:var(--gs-fs-xs);} table.iwt .nm{font-weight:600;white-space:normal;min-width:120px;}
     .ph{border-radius:6px;padding:3px 5px;line-height:1.3;min-width:96px;} .ph b{font-size:var(--gs-fs-xs);} .ph small{display:block;font-size:var(--gs-fs-xs);color:var(--gs-text);}
     .ph.ok{background:var(--gs-ok-soft);} .ph.wl{background:var(--gs-ok-soft);} .ph.run{background:var(--gs-primary-soft);} .ph.due{background:var(--gs-bad-soft);} .ph.fut{background:var(--gs-bg);color:var(--gs-muted);} .ph.none{color:var(--gs-line);background:none;}
@@ -1030,10 +1041,10 @@
          <option value="nomr">No MR yet</option><option value="done6">6 MRs done</option><option value="nomb">No MB page</option>
        </select>
      </div>
-     <div class="muted" id="iwInfo" style="margin:4px 0;"></div>
+     <div class="row" style="gap:8px;margin:4px 0;"><div class="muted" id="iwInfo"></div><button class="btn-light btn-small hidden" id="iwCfClear" type="button">✕ Clear column filters</button></div>
      <div class="table-wrap" style="max-height:70vh;"><table class="iwt">
-       <thead><tr><th>#</th><th>Job Card · Beneficiary</th><th>Village</th><th>Work Code</th><th>MB</th><th class="n">MRs</th>
-         <th>Phase 1</th><th>Phase 2</th><th>Phase 3</th><th>Phase 4</th><th>Phase 5</th><th>Phase 6</th><th>Wagelist</th><th>Next MR</th></tr></thead>
+       <thead><tr><th>#</th><th data-f="jc">Job Card · Beneficiary</th><th data-f="vill">Village</th><th data-f="wc">Work Code</th><th data-f="mb">MB</th><th class="n" data-f="n">MRs</th><th class="n" data-f="md" title="Total Mandays of the work (R6.12 Dynamic report)">Total Mandays</th>
+         <th data-f="p1">Phase 1</th><th data-f="p2">Phase 2</th><th data-f="p3">Phase 3</th><th data-f="p4">Phase 4</th><th data-f="p5">Phase 5</th><th data-f="p6">Phase 6</th><th data-f="wl">Wagelist</th><th data-f="next">Next MR</th></tr></thead>
        <tbody id="iwBody"></tbody></table></div>
      <div class="row" style="justify-content:center;gap:8px;margin-top:6px;" id="iwPager">
        <button class="btn-light btn-small" id="iwPrev">‹ Prev</button><span class="muted" id="iwPage"></span><button class="btn-light btn-small" id="iwNext">Next ›</button>
@@ -1864,7 +1875,7 @@
 <script src="./js/config.js?v=20261106b"></script>
 <script src="./js/sb-client.js?v=20261129a"></script>
 <script src="./js/import-map.js?v=20261020a"></script>
-<script src="./js/iay-dash.js?v=20261112a"></script>
+<script src="./js/iay-dash.js?v=20261207a"></script>
 <script src="./js/admin.js?v=20261129b"></script>
 <script src="./js/admin-masters.js?v=20261107e"></script>
 <script src="./js/admin-villages.js?v=20261114a"></script>
@@ -1876,7 +1887,7 @@
 <script src="./js/admin-iaytrk.js?v=20261207a"></script>
 <script src="./js/admin-pipeline.js?v=20261206l"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
-<script src="./js/admin-dbver.js?v=20261206a"></script>
+<script src="./js/admin-dbver.js?v=20261207a"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>
 <script src="./js/admin-requests.js?v=20261121c"></script>
 <script src="./js/admin-bankqueue.js?v=20261127a"></script>

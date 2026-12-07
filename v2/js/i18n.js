@@ -28,6 +28,7 @@
     ' (আগেই বাছা)': ' (already picked)',
     'এই Supervisor আগেই বাছা হয়েছে। অন্য একজন বাছুন।': 'This Supervisor is already picked. Pick another one.',
     'নিয়ম: প্রতি ২০ জন worker-এ ১ জন Supervisor, কমপক্ষে ১ জন (৪০ জনে ২, ৬০ জনে ৩)।': 'Rule: 1 Supervisor per 20 workers, at least 1 (40 → 2, 60 → 3).',
+    'কমপক্ষে ১ জন Supervisor দিন, দরকারে আরও যোগ করুন।': 'Give at least 1 supervisor; add more if you need.',
     // header, login
     'শ্রমিক নির্বাচন, তালিকা প্রস্তুতি ও ডিমান্ড ব্যবস্থাপনা': 'Worker selection, list making and demand management',
     'Username এবং PIN দিন।': 'Enter the username and PIN.',

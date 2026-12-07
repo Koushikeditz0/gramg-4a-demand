@@ -322,7 +322,7 @@
     var b = P.blk;   // FTO block summary row of this GP (FY), from the Pi
     var genMr = rep ? m.cnt('wl_pending') : (pp.mode !== 'other' ? iay.wl_wait || 0 : null);
     var rows = [
-      { g: 'gp', key: 'emb', label: 'e-MB & AE verification pending', title: 'e-MB entry & AE verification pending', unit: 'MR', who: 'NS / STP/JE',
+      { g: 'gp', key: 'emb', label: 'e-MB & AE verification pending', title: 'e-MB entry & AE verification pending', unit: 'MR', who: 'NS / STP/JE/SAE',
         n: rep ? m.cnt('emb') + m.cnt('verify') : null, age: rep ? oldestTo(m.mrRows, ['emb', 'verify']) : null,
         sub: rep ? m.cnt('emb') + ' e-MB entry · ' + m.cnt('verify') + ' AE verification · PBA skips this' : 'Needs the MR-wise report (R4.2 + R4.4)' },
       { g: 'gp', key: 'fill', label: 'MR fill pending', title: 'MR fill pending', unit: 'MR', who: 'V.L.E',

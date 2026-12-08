@@ -631,23 +631,29 @@ async function mrGpPage(c, prefix, fy) {
     try { const pg = await c.get(known.url, { headers: { Referer: known.ref } }); if (hasWorkList(pg.html)) return pg; } catch (e) {}
     MR_MEM.delete(key);
   }
-  let pg = await c.get(MR_BASE + 'homestciti.aspx?state_code=32&state_name=WEST%20BENGAL&lflag=eng');
+  // each step names itself in the error, so the app can show where the walk stopped
+  const step = async (name, fn) => { try { return await fn(); } catch (e) { throw new Error(name + ': ' + String(e && e.message || e)); } };
+  const seen = (pg, re) => { const ls = pageLinks(pg); return ls.length + ' links, ' + ls.filter((x) => re.test(x.url)).length + ' match; page: ' + hstrip(pg.html).slice(0, 80); };
+  let pg = await step('state page', () => c.get(MR_BASE + 'homestciti.aspx?state_code=32&state_name=WEST%20BENGAL&lflag=eng'));
   for (const [re, k, code, what] of [[/Homedist\.aspx/i, 'district_code', dCode, 'district'], [/PoIndexFrame\.aspx/i, 'block_code', bCode, 'block']]) {
     const l = pageLinks(pg).find((x) => re.test(x.url) && qget(x.url, k) === code);
-    if (!l) throw new Error(what + ' ' + code + ' not on the report site');
-    pg = await c.get(l.url, { headers: { Referer: pg.url } });
+    if (!l) throw new Error(what + ' ' + code + ' link not found (' + seen(pg, re) + ')');
+    const from = pg.url;
+    pg = await step(what + ' page', () => c.get(l.url, { headers: { Referer: from } }));
   }
-  const g = pageLinks(pg).find((x) => /IndexFrame\.aspx/i.test(x.url) && !/PoIndexFrame/i.test(x.url) && qget(x.url, 'panchayat_code') === gCode);
-  if (!g) throw new Error('GP ' + gCode + ' not on the report site');
+  const gre = /\/IndexFrame\.aspx/i;
+  const g = pageLinks(pg).find((x) => gre.test(x.url) && qget(x.url, 'panchayat_code') === gCode);
+  if (!g) throw new Error('GP ' + gCode + ' link not found (' + seen(pg, gre) + ')');
   // the GP page for the wanted year (same address K-Desk builds)
   const p = [['lflag', 'eng'], ['state_code', '32'], ['state_name', qget(g.url, 'state_name') || 'WEST BENGAL'], ['district_code', dCode], ['district_name', qget(g.url, 'district_name')],
     ['block_code', bCode], ['block_name', qget(g.url, 'block_name')], ['Panchayat_Code', gCode], ['Panchayat_name', qget(g.url, 'panchayat_name') || g.text], ['fin_year', fy], ['check', '1']];
   const gpUrl = MR_BASE + 'IndexFrame.aspx?' + p.map(([k, v]) => k + '=' + encodeURIComponent(v || '').replace(/%20/g, '+')).join('&');
-  const home = await c.get(gpUrl, { headers: { Referer: pg.url } });
+  const from = pg.url;
+  const home = await step('GP page', () => c.get(gpUrl, { headers: { Referer: from } }));
   const l = pageLinks(home).find((x) => /^MUSTER ROLLS?$/i.test(x.text));
-  if (!l) throw new Error('"Muster Roll" link not on the GP report page for ' + fy);
-  const mr = await c.get(l.url, { headers: { Referer: home.url } });
-  if (!hasWorkList(mr.html)) throw new Error('Muster Roll page did not open (report site busy?)');
+  if (!l) throw new Error('"Muster Roll" link not on the GP page for ' + fy + ' (' + seen(home, /Muster/i) + ')');
+  const mr = await step('Muster Roll page', () => c.get(l.url, { headers: { Referer: home.url } }));
+  if (!hasWorkList(mr.html)) throw new Error('Muster Roll page has no work list (page: ' + hstrip(mr.html).slice(0, 120) + ')');
   memPut(key, { url: l.url, ref: home.url, gpUrl }, MR_GP_TTL);
   return mr;
 }

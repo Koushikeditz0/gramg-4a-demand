@@ -70,7 +70,8 @@
       : code === 'PORTAL' || code === 'MR_NOT_READ' ? 'Portal-এর report এখন খুলছে না (ব্যস্ত বা বন্ধ)। কিছুক্ষণ পরে আবার চেষ্টা করুন।'
       : 'MR আনা গেল না (' + esc(code || 'error') + ')। আবার চেষ্টা করুন।';
     var link = d.gpUrl ? ' <a href="' + esc(d.gpUrl) + '" target="_blank" rel="noopener">Portal-এ নিজে খুলুন ›</a>' : '';
-    return '<div class="mr-msg err">' + t + link + '</div>';
+    var why = d.message ? '<br><small style="opacity:.75;word-break:break-word">' + esc(String(d.message).slice(0, 300)) + '</small>' : '';
+    return '<div class="mr-msg err">' + t + link + why + '</div>';
   }
   function call(params, wait, then, onErr) {
     if (S.busy) return;

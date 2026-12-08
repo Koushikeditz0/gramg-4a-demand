@@ -28,7 +28,18 @@
     '.mr-d{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 4px;}.mr-d span{width:26px;text-align:center;font-size:12px;font-weight:800;border-radius:7px;padding:3px 0;background:#f1f5f9;color:#94a3b8;}' +
     '.mr-d span.P{background:#dcfce7;color:#166534;}.mr-d span.A{background:#fee2e2;color:#991b1b;}.mr-d span i{display:block;font-style:normal;font-size:9px;font-weight:600;opacity:.7;}' +
     '.mr-w .ft{font-size:11.5px;color:#64748b;line-height:1.45;}.mr-mob{color:#a16207;font-weight:700;}' +
-    '.mr-daily{font-size:12px;color:#475569;margin:6px 2px 14px;}';
+    '.mr-daily{font-size:12px;color:#475569;margin:6px 2px 14px;}' +
+    '.mr-rl{background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;}' +
+    '.mr-rl button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;border:0;border-bottom:1px solid #f1f5f9;background:#fff;padding:12px;font:inherit;color:#0f172a;cursor:pointer;text-align:left;}' +
+    '.mr-rl button:last-child{border-bottom:0;}.mr-rl b{font-size:15px;}.mr-rl small{font-size:12.5px;color:#64748b;}.mr-rl button:after{content:"›";color:#94a3b8;font-size:20px;}' +
+    '.mr-pick{display:flex;align-items:center;gap:8px;margin:0 0 10px;}.mr-pick select{flex:1;min-width:0;font:inherit;font-size:15px;font-weight:700;padding:10px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;}' +
+    '.mr-pick button{flex:none;width:42px;height:42px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;font-size:18px;cursor:pointer;}.mr-pick button:disabled{opacity:.35;}' +
+    '.mr-tb{background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;}' +
+    '.mr-r{display:grid;grid-template-columns:22px 1fr auto;gap:2px 8px;align-items:center;padding:8px 10px;border-bottom:1px solid #f1f5f9;}.mr-r:last-child{border-bottom:0;}' +
+    '.mr-r .no{font-size:12px;color:#94a3b8;font-weight:700;}.mr-r .nm{font-size:13.5px;font-weight:800;line-height:1.25;}.mr-r .nm small{display:block;font-weight:500;font-size:11px;color:#64748b;}' +
+    '.mr-r .tot{font-weight:800;font-size:13px;color:#3730a3;text-align:right;white-space:nowrap;}.mr-r .tot small{display:block;font-weight:600;font-size:11px;color:#64748b;}' +
+    '.mr-r .pa{grid-column:2/4;font-family:ui-monospace,Menlo,monospace;font-size:13px;font-weight:800;letter-spacing:2px;}.mr-r .pa .P{color:#15803d;}.mr-r .pa .A{color:#dc2626;}.mr-r .pa .x{color:#cbd5e1;}' +
+    '.mr-r.mob{background:#fffbeb;}.mr-th{display:flex;justify-content:space-between;padding:7px 10px;background:#f8fafc;font-size:11.5px;color:#64748b;font-weight:700;}';
 
   function build() {
     if ($('mrPage')) return;
@@ -108,11 +119,11 @@
   function rollsView() {
     var w = S.work, list = S.rolls.slice().reverse();          // newest MR first
     show(crumb() + '<div class="mr-hint">' + esc(w.name) + '</div>' +
-      (list.length ? list.map(function (x, i) {
-        return '<button type="button" class="mr-item" data-r="' + esc(x.v) + '"><b>MR ' + esc(x.no) + '</b><small>' + esc(x.from) + ' থেকে ' + esc(x.to) + '</small></button>';
-      }).join('') : '<div class="mr-msg">এই work-এ এখনও কোনো filled muster roll নেই।</div>'));
+      (list.length ? '<div class="mr-rl">' + list.map(function (x) {
+        return '<button type="button" data-r="' + esc(x.v) + '"><span><b>MR ' + esc(x.no) + '</b> <small>· ' + esc(x.from) + ' – ' + esc(x.to) + '</small></span></button>';
+      }).join('') + '</div>' : '<div class="mr-msg">এই work-এ এখনও কোনো filled muster roll নেই।</div>'));
     bindCrumb();
-    Array.prototype.forEach.call(document.querySelectorAll('#mrView .mr-item[data-r]'), function (b) {
+    Array.prototype.forEach.call(document.querySelectorAll('#mrView .mr-rl button[data-r]'), function (b) {
       b.onclick = function () { openRoll(b.getAttribute('data-r')); };
     });
   }
@@ -123,30 +134,48 @@
 
   // ③ one muster roll
   function openRoll(v) {
+    S.cur = v;
     call({ a: 'roll', w: S.work.code, m: v }, 'Muster roll পড়ছে…', function (r) { rollView(r.roll || {}); },
       function (e) { show(crumb() + errBox(e)); bindCrumb(); });
   }
+  function picker() {
+    var list = S.rolls.slice().reverse(), at = list.map(function (x) { return x.v; }).indexOf(S.cur);
+    return '<div class="mr-pick"><button type="button" id="mrPrev" title="আগের MR"' + (at < 0 || at >= list.length - 1 ? ' disabled' : '') + '>‹</button>' +
+      '<select id="mrSel">' + list.map(function (x) {
+        return '<option value="' + esc(x.v) + '"' + (x.v === S.cur ? ' selected' : '') + '>MR ' + esc(x.no) + ' · ' + esc(x.from) + ' – ' + esc(x.to) + '</option>';
+      }).join('') + '</select>' +
+      '<button type="button" id="mrNext" title="পরের MR"' + (at <= 0 ? ' disabled' : '') + '>›</button></div>';
+  }
+  function bindPicker() {
+    var list = S.rolls.slice().reverse(), at = list.map(function (x) { return x.v; }).indexOf(S.cur);
+    var sel = $('mrSel'); if (sel) sel.onchange = function () { openRoll(sel.value); };
+    var p = $('mrPrev'); if (p) p.onclick = function () { if (list[at + 1]) openRoll(list[at + 1].v); };
+    var n = $('mrNext'); if (n) n.onclick = function () { if (at > 0) openRoll(list[at - 1].v); };
+  }
   function rollView(m) {
     var h = m.head || {}, cols = m.cols || [], rows = m.rows || [];
-    var html = '<div class="mr-crumb"><button type="button" id="mrToSearch">‹ খোঁজা</button> · <button type="button" id="mrToRolls">‹ MR list</button></div>' +
+    var html = '<div class="mr-crumb"><button type="button" id="mrToSearch">‹ খোঁজা</button> · <button type="button" id="mrToRolls">‹ MR list</button> · <b>' + esc(S.work.code) + '</b></div>' +
+      (S.rolls.length ? picker() : '') +
       '<div class="mr-head"><h3>MR ' + esc(h.mr) + ' · ' + esc(h.from) + ' – ' + esc(h.to) + '</h3>' +
-      '<div class="ln">' + esc(h.code) + '</div><div class="ln">' + esc(h.name) + '</div>' +
+      '<div class="ln">' + esc(h.name) + '</div>' +
       (h.mb ? '<div class="ln">MB ' + esc(h.mb) + (h.page ? ' · Page ' + esc(h.page) : '') + '</div>' : '') +
       '<div class="mr-sum"><div><b>' + rows.length + '</b><small>শ্রমিক</small></div><div><b>' + esc(m.mandays || '–') + '</b><small>মোট দিন</small></div>' +
       '<div><b>' + (m.cash ? '₹' + esc(m.cash) : '–') + '</b><small>মোট টাকা</small></div></div></div>';
-    html += rows.map(function (x) {
-      var days = (x.d || []).map(function (a, i) {
-        var k = /^P$/i.test(a) ? 'P' : /^A$/i.test(a) ? 'A' : '';
-        return '<span class="' + k + '"><i>' + esc(cols[i] || i + 1) + '</i>' + esc(a || '·') + '</span>';
-      }).join('');
-      var ft = [x.vil, x.wl ? 'WL ' + x.wl : '', x.cash ? '₹' + x.cash : '', x.by ? 'হাজিরা: ' + x.by : '', x.ek ? 'eKYC ' + x.ek : ''].filter(Boolean).map(esc).join(' · ');
-      return '<div class="mr-w"><div class="top"><div><div class="nm">' + esc(x.n) + '. ' + esc(x.name) + '</div><div class="jc">' + esc(x.reg) + '</div></div>' +
-        '<div class="tot">' + esc(x.tot || 0) + ' দিন</div></div><div class="mr-d">' + days + '</div>' +
-        '<div class="ft">' + ft + (x.mob ? ' · <span class="mr-mob">📱 Mobile হাজিরা</span>' : '') + '</div></div>';
-    }).join('');
-    if ((m.daily || []).length) html += '<div class="mr-daily">প্রতিদিন উপস্থিত: ' + m.daily.map(function (n, i) { return esc(cols[i] || i + 1) + '→' + esc(n); }).join(', ') + '</div>';
-    if (!rows.length) html += '<div class="mr-msg">এই MR-এ কোনো শ্রমিক পাওয়া গেল না।</div>';
-    show(html); bindCrumb();
+    if (rows.length) {
+      html += '<div class="mr-tb"><div class="mr-th"><span>নাম · দিন ' + esc(cols.join(' ')) + '</span><span>মোট</span></div>' + rows.map(function (x) {
+        var pa = (x.d || []).map(function (a) {
+          var k = /^P$/i.test(a) ? 'P' : /^A$/i.test(a) ? 'A' : 'x';
+          return '<span class="' + k + '">' + esc(k === 'x' ? '·' : k) + '</span>';
+        }).join('');
+        return '<div class="mr-r' + (x.mob ? ' mob' : '') + '"><span class="no">' + esc(x.n) + '</span>' +
+          '<span class="nm">' + esc(x.name) + '<small>' + esc(x.reg) + (x.wl ? ' · WL ' + esc(x.wl) : '') + (x.mob ? ' · 📱' : '') + '</small></span>' +
+          '<span class="tot">' + esc(x.tot || 0) + ' দিন' + (x.cash ? '<small>₹' + esc(x.cash) + '</small>' : '') + '</span>' +
+          '<span class="pa">' + pa + '</span></div>';
+      }).join('') + '</div>';
+      if ((m.daily || []).length) html += '<div class="mr-daily">প্রতিদিন উপস্থিত: ' + m.daily.map(function (n, i) { return esc(cols[i] || i + 1) + '→' + esc(n); }).join(', ') +
+        (rows.some(function (x) { return x.mob; }) ? ' · হলুদ সারি = 📱 Mobile হাজিরা' : '') + '</div>';
+    } else html += '<div class="mr-msg">এই MR-এ কোনো শ্রমিক পাওয়া গেল না।</div>';
+    show(html); bindCrumb(); bindPicker();
   }
 
   function back() {

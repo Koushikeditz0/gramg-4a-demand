@@ -623,6 +623,17 @@ function pageLinks(pg) {
 }
 const hasWorkList = (html) => /name="[^"]*ddlwork"/i.test(html);
 // prefix WB-08-005-014 → GP's Muster Roll page (found once by walking the public report, then remembered a few hours)
+const MR_GPNAME = new Map();                   // prefix → GP name from the login (link text fallback)
+// a link on a report list page for this place: by its code in any URL parameter, else by its name
+function mrPick(pg, re, code, names) {
+  const ls = pageLinks(pg).filter((x) => re.test(x.url));
+  const tok = new RegExp('(?:^|[=&/_?])' + code + '(?:$|[&#/_.])');
+  const keys = names.filter(Boolean).map(hletters);
+  return ls.find((x) => { try { for (const [, v] of new URL(x.url).searchParams) if (v.trim() === code) return true; } catch (e) {} return false; })
+    || ls.find((x) => tok.test(x.url))
+    || (keys.length && ls.find((x) => keys.includes(hletters(x.text))))
+    || null;
+}
 async function mrGpPage(c, prefix, fy) {
   const m = prefix.match(/^WB-(\d{2})-(\d{3})-(\d{3})$/); if (!m) throw new Error('BAD_PREFIX');
   const dCode = '32' + m[1], bCode = dCode + m[2], gCode = bCode + m[3], key = 'gp:' + gCode + ':' + fy;
@@ -631,23 +642,29 @@ async function mrGpPage(c, prefix, fy) {
     try { const pg = await c.get(known.url, { headers: { Referer: known.ref } }); if (hasWorkList(pg.html)) return pg; } catch (e) {}
     MR_MEM.delete(key);
   }
+  const nm = NMMS_NAMES['WB-' + m[1] + '-' + m[2]] || {};
   // each step names itself in the error, so the app can show where the walk stopped
   const step = async (name, fn) => { try { return await fn(); } catch (e) { throw new Error(name + ': ' + String(e && e.message || e)); } };
-  const seen = (pg, re) => { const ls = pageLinks(pg); return ls.length + ' links, ' + ls.filter((x) => re.test(x.url)).length + ' match; page: ' + hstrip(pg.html).slice(0, 80); };
+  const seen = (pg, re) => { const ls = pageLinks(pg).filter((x) => re.test(x.url));
+    return ls.length + ' match; e.g. ' + ls.slice(0, 2).map((x) => x.text.slice(0, 20) + ' → ' + x.url.replace(/^https?:\/\/[^/]+/, '').slice(0, 110)).join(' | '); };
   let pg = await step('state page', () => c.get(MR_BASE + 'homestciti.aspx?state_code=32&state_name=WEST%20BENGAL&lflag=eng'));
-  for (const [re, k, code, what] of [[/Homedist\.aspx/i, 'district_code', dCode, 'district'], [/PoIndexFrame\.aspx/i, 'block_code', bCode, 'block']]) {
-    const l = pageLinks(pg).find((x) => re.test(x.url) && qget(x.url, k) === code);
+  for (const [re, code, names, what] of [[/Homedist\.aspx/i, dCode, [nm.dist], 'district'],
+                                         [/PoIndexFrame\.aspx/i, bCode, [nm.blk], 'block']]) {
+    const l = mrPick(pg, re, code, names);
     if (!l) throw new Error(what + ' ' + code + ' link not found (' + seen(pg, re) + ')');
     const from = pg.url;
     pg = await step(what + ' page', () => c.get(l.url, { headers: { Referer: from } }));
   }
   const gre = /\/IndexFrame\.aspx/i;
-  const g = pageLinks(pg).find((x) => gre.test(x.url) && qget(x.url, 'panchayat_code') === gCode);
+  const g = mrPick(pg, gre, gCode, [MR_GPNAME.get(prefix)]);
   if (!g) throw new Error('GP ' + gCode + ' link not found (' + seen(pg, gre) + ')');
-  // the GP page for the wanted year (same address K-Desk builds)
-  const p = [['lflag', 'eng'], ['state_code', '32'], ['state_name', qget(g.url, 'state_name') || 'WEST BENGAL'], ['district_code', dCode], ['district_name', qget(g.url, 'district_name')],
-    ['block_code', bCode], ['block_name', qget(g.url, 'block_name')], ['Panchayat_Code', gCode], ['Panchayat_name', qget(g.url, 'panchayat_name') || g.text], ['fin_year', fy], ['check', '1']];
-  const gpUrl = MR_BASE + 'IndexFrame.aspx?' + p.map(([k, v]) => k + '=' + encodeURIComponent(v || '').replace(/%20/g, '+')).join('&');
+  // the GP page for the wanted year (same address K-Desk builds) when the link carries the names; else the link itself
+  let gpUrl = g.url;
+  if (qget(g.url, 'panchayat_code') && qget(g.url, 'block_name')) {
+    const p = [['lflag', 'eng'], ['state_code', '32'], ['state_name', qget(g.url, 'state_name') || 'WEST BENGAL'], ['district_code', dCode], ['district_name', qget(g.url, 'district_name')],
+      ['block_code', bCode], ['block_name', qget(g.url, 'block_name')], ['Panchayat_Code', gCode], ['Panchayat_name', qget(g.url, 'panchayat_name') || g.text], ['fin_year', fy], ['check', '1']];
+    gpUrl = MR_BASE + 'IndexFrame.aspx?' + p.map(([k, v]) => k + '=' + encodeURIComponent(v || '').replace(/%20/g, '+')).join('&');
+  }
   const from = pg.url;
   const home = await step('GP page', () => c.get(gpUrl, { headers: { Referer: from } }));
   const l = pageLinks(home).find((x) => /^MUSTER ROLLS?$/i.test(x.text));
@@ -721,6 +738,7 @@ async function mrSearch(token, url) {
   let prefix = ctx.jc_prefix || '';
   if (ctx.role === 'super_admin' && PREFIX_RE.test(url.searchParams.get('prefix') || '')) prefix = url.searchParams.get('prefix');
   if (!PREFIX_RE.test(prefix)) return json({ error: 'NO_GP' }, 400);
+  if (ctx.gp_name) MR_GPNAME.set(prefix, ctx.gp_name);
   // a supervisor taps a few times a minute at most; this stops a stuck phone from hammering the portal
   const who = ctx.username || prefix, now = Date.now(), hits = (MR_RATE.get(who) || []).filter((t) => now - t < 60000);
   if (hits.length >= 20) return json({ error: 'TOO_FAST' }, 429);

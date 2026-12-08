@@ -3,7 +3,7 @@
    Rule: no raw hex / px font-size in page CSS; use var(--gs-*). */
 :root{
   /* Brand: app-icon navy + orange (2026-12-08, Koushik: no purple) */
-  --gs-primary:#1b4f9c; --gs-primary-strong:#163a73; --gs-primary-soft:#e6edf7;
+  --gs-primary:#2563eb; --gs-primary-strong:#1e40af; --gs-primary-soft:#e8f0fe;
   --gs-accent:#ea580c;  --gs-accent-soft:#fdeee3;
   /* Neutrals (slate, warm page ground like the Supervisor app) */
   --gs-bg:#f6f3ee; --gs-surface:#ffffff; --gs-line:#e2e8f0;

@@ -12,7 +12,7 @@
   <!-- 2026-11-29: font CSS loads without blocking the first paint (it held the whole page white on a slow network) -->
   <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;600;700&display=swap"></noscript>
-  <link rel="stylesheet" href="./css/setu-tokens.css?v=20261128a">
+  <link rel="stylesheet" href="./css/setu-tokens.css?v=20261208a">
   <style>
     /* 2026-11-28 design system: one font everywhere, calmer line height (Hind Siliguri runs tall) */
     html,body{line-height:1.4;}
@@ -308,7 +308,7 @@
 
     #dbVer{display:none;}   /* DB version shows only in Today → System health (old DB still shows the red warning line) */
     /* Today (2026-11-20: one task list, colour rule late/warn/idle/done; Koushik kept the orange→blue gradient hero) */
-    .hero{border-radius:18px;padding:16px 22px;color:#fff;background:linear-gradient(110deg,#f59e0b 0%,#f97316 32%,#3b82f6 100%);border:0;position:relative;overflow:hidden;display:flex;gap:14px;align-items:flex-start;justify-content:space-between;min-height:92px;}
+    .hero{border-radius:18px;padding:16px 22px;color:#fff;background:#163a73;border:0;box-shadow:inset 0 -4px 0 #f59e42;position:relative;overflow:hidden;display:flex;gap:14px;align-items:flex-start;justify-content:space-between;min-height:92px;}
     .hero-t,.hero-r{position:relative;z-index:1;min-width:0;}
     .hero h1{font-size:var(--gs-fs-xl);margin:0;color:#fff;}
     .hero #tdSub{margin-top:3px;font-size:var(--gs-fs-sm);color:#fff;opacity:.95;}
@@ -419,7 +419,7 @@
     .side-foot{position:relative;}
     .prof{display:flex;align-items:center;gap:9px;width:100%;background:none;border:1px solid transparent;border-radius:12px;padding:7px 8px;text-align:left;color:var(--gs-ink);font-weight:400;}
     .prof:hover{background:var(--gs-bg);}
-    .pav{width:32px;height:32px;flex:0 0 32px;border-radius:50%;background:linear-gradient(135deg,#f97316,#2563eb);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;}
+    .pav{width:32px;height:32px;flex:0 0 32px;border-radius:50%;background:#1b4f9c;color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;}
     .pname{flex:1;min-width:0;display:flex;flex-direction:column;} .pname b{font-size:var(--gs-fs-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .pname small{font-size:var(--gs-fs-xs);color:var(--gs-muted);}
     .pcar{color:var(--gs-muted);font-size:var(--gs-fs-xs);}
     .profmenu{position:absolute;left:0;right:0;bottom:calc(100% + 6px);background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 40px rgba(15,23,42,.18);padding:6px;z-index:120;display:flex;flex-direction:column;gap:2px;}
@@ -511,7 +511,7 @@
       .profmenu{position:fixed;left:auto;right:8px;top:54px;bottom:auto;width:280px;}
       .pm-credit{display:block;}
     }
-    html[data-theme=dark] .status.ok{background:#052e1f;color:#4ade80;} html[data-theme=dark] .status.err{background:#3b1219;color:#fca5a5;} html[data-theme=dark] .status.info{background:#1e1b4b;color:#c7d2fe;}
+    html[data-theme=dark] .status.ok{background:#052e1f;color:#4ade80;} html[data-theme=dark] .status.err{background:#3b1219;color:#fca5a5;} html[data-theme=dark] .status.info{background:#1b2d4d;color:#b9cbe6;}
 
     /* ---------- Demand lists page, 2026-11-20: grouped by task ----------
        colour rule: .tg-bad red ⛔ = export would stop · .tg-warn orange ⚠ = work left · .tg-info grey · .tg-ok green ✓ */
@@ -579,7 +579,7 @@
     html[data-theme=dark] .dlang button.on{background:#c2410c;color:#fff;} html[data-theme=dark] .btn-ghost{color:#cbd5e1;border-color:#374151;}
     /* ===== Account copy (v239): K-Desk look — navy/indigo + gold ===== */
     #tab-photos{--kn1:var(--gs-primary-strong);--kn2:var(--gs-primary);--kn3:var(--gs-primary);--kg:#f5b72a;--kl:var(--gs-bg);--kb:var(--gs-line);--ki:var(--gs-primary);--km:var(--gs-muted);}
-    .ac-hd,.acv-hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:linear-gradient(90deg,#14124a,#2d2a8c 70%,#3b36a8);color:#fff;border-bottom:3px solid #f5b72a;padding:12px 16px;}
+    .ac-hd,.acv-hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#163a73;color:#fff;border-bottom:3px solid #f5b72a;padding:12px 16px;}
     .ac-hd{border-radius:14px;margin-bottom:12px;}
     .ac-k{width:32px;height:32px;flex:0 0 32px;border-radius:8px;background:linear-gradient(135deg,#fcd34d,#f59e0b);color:var(--gs-primary-strong);font:900 18px Georgia,serif;display:flex;align-items:center;justify-content:center;}
     .ac-tt h2{margin:1px 0 0;font-size:var(--gs-fs-lg);font-weight:800;color:#fff;} .ac-sm{font-size:var(--gs-fs-xs);letter-spacing:1.5px;color:var(--gs-line);} .ac-sm b{color:#f5b72a;}
@@ -653,7 +653,7 @@
     .acv-ok{flex:1;padding:11px;font-size:var(--gs-fs-md);}
     .acv-donebox{margin-top:12px;border:1px dashed var(--gs-primary-soft);border-radius:10px;padding:10px 12px;font-size:var(--gs-fs-sm);display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;}
     .acv-donebox button{background:#fcd34d;color:var(--gs-primary-strong);}
-    .acv-toast{position:fixed;right:18px;bottom:18px;z-index:120;background:var(--gs-primary-strong);color:var(--gs-on);border-left:4px solid #f5b72a;border-radius:10px;padding:9px 12px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px #1e1b4b55;font-size:var(--gs-fs-sm);max-width:calc(100vw - 36px);}
+    .acv-toast{position:fixed;right:18px;bottom:18px;z-index:120;background:var(--gs-primary-strong);color:var(--gs-on);border-left:4px solid #f5b72a;border-radius:10px;padding:9px 12px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 20px #163a7355;font-size:var(--gs-fs-sm);max-width:calc(100vw - 36px);}
     .acv-toast b{color:#fcd34d;} .acv-toast #acvUndo{background:#fcd34d;color:var(--gs-primary-strong);padding:5px 10px;} .acv-toast #acvToastX{background:none;color:var(--gs-line);padding:4px 6px;}
     @media (max-width:900px){ .acv-main{grid-template-columns:1fr;} .acv-stage{height:60vh;} .acv-toast{left:10px;right:10px;bottom:84px;} }
   </style>
@@ -1231,7 +1231,7 @@
       .sr-tot{font-weight:800;}
       .sr-also{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:var(--gs-fs-xs);}
       .sr-also button{font-size:var(--gs-fs-xs);}
-      html[data-theme=dark] .sr-san tr.on td{background:#1e1b4b;}
+      html[data-theme=dark] .sr-san tr.on td{background:#1b2d4d;}
       html[data-theme=dark] .sr-lock.on{background:#052e1f;} html[data-theme=dark] .sr-lock.off{background:#3a2a0c;}
     </style>
     <div class="card">
@@ -1352,7 +1352,7 @@
       .pr-gh small{font-weight:var(--gs-fw-normal);font-size:var(--gs-fs-xs);}
       .pr-track{display:grid;position:relative;}
       .pr-track::before{content:'';position:absolute;left:12%;right:12%;top:11px;height:2px;background:var(--gs-line);}
-      .pr-grp.g-gp .pr-track::before{background:rgba(55,48,163,.25);}
+      .pr-grp.g-gp .pr-track::before{background:rgba(27,79,156,.25);}
       .pr-st{position:relative;text-align:center;padding:0 4px 4px;display:flex;flex-direction:column;align-items:center;border-radius:8px;min-width:0;}
       .pr-st.go{cursor:pointer;} .pr-st.go:hover{background:var(--gs-surface);}
       .pr-dot{width:24px;height:24px;border-radius:50%;background:var(--gs-surface);border:2px solid var(--gs-line);position:relative;display:block;flex:0 0 auto;}
@@ -1878,7 +1878,7 @@
 <script src="./js/config.js?v=20261106b"></script>
 <script src="./js/sb-client.js?v=20261129a"></script>
 <script src="./js/import-map.js?v=20261020a"></script>
-<script src="./js/iay-dash.js?v=20261207b"></script>
+<script src="./js/iay-dash.js?v=20261208a"></script>
 <script src="./js/admin.js?v=20261129b"></script>
 <script src="./js/admin-masters.js?v=20261107e"></script>
 <script src="./js/admin-villages.js?v=20261114a"></script>
@@ -1888,7 +1888,7 @@
 <script src="./js/admin-wlcaste.js?v=20261115a"></script>
 <script src="./js/admin-registers.js?v=20261128a"></script>
 <script src="./js/admin-iaytrk.js?v=20261207a"></script>
-<script src="./js/admin-pipeline.js?v=20261207c"></script>
+<script src="./js/admin-pipeline.js?v=20261208a"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
 <script src="./js/admin-dbver.js?v=20261207c"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>

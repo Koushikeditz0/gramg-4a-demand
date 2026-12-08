@@ -87,7 +87,7 @@
     dist.forEach(function (n, i) {
       var r = el('div', null, 'iddr');
       r.appendChild(el('span', i === 0 ? 'No MR' : i + ' MR' + (i > 1 ? 's' : ''), 'k'));
-      var b = el('span', null, 'b'), f = el('i'); f.style.width = (100 * n / mx) + '%'; f.style.background = i === 6 ? '#16a34a' : i === 0 ? '#94a3b8' : '#6366f1'; b.appendChild(f); r.appendChild(b);
+      var b = el('span', null, 'b'), f = el('i'); f.style.width = (100 * n / mx) + '%'; f.style.background = i === 6 ? '#16a34a' : i === 0 ? '#94a3b8' : '#1b4f9c'; b.appendChild(f); r.appendChild(b);
       r.appendChild(el('span', nf(n) + (works ? ' · ' + pct(n, works) + '%' : ''), 'v'));
       dl.appendChild(r);
     });

@@ -18,7 +18,7 @@
   function $(id) { return document.getElementById(id); }
   if (!$('tab-pipeline') || !SB) return;
 
-  var COLORS = ['#f59e0b', '#ec4899', '#8b5cf6', '#3b82f6', '#22c55e'];
+  var COLORS = ['#f59e0b', '#ec4899', '#0f766e', '#3b82f6', '#22c55e'];
   var pp = { gp: null, data: null, mode: 'all', open: '', holdView: 'held' };
   // 2026-12-06 (Koushik): PBA MRs have no e-MB amount → the money K-Desk "Payment only" saved on the MR (SQL v251, amt). No estimate.
   function mrAmt(x) { return Number(x.tot) > 0 ? Number(x.tot) : Number(x.amt) > 0 ? Number(x.amt) : 0; }

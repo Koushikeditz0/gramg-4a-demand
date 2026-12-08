@@ -28,6 +28,11 @@
     '.mr-d{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 4px;}.mr-d span{width:26px;text-align:center;font-size:12px;font-weight:800;border-radius:7px;padding:3px 0;background:#f1f5f9;color:#94a3b8;}' +
     '.mr-d span.P{background:#dcfce7;color:#166534;}.mr-d span.A{background:#fee2e2;color:#991b1b;}.mr-d span i{display:block;font-style:normal;font-size:9px;font-weight:600;opacity:.7;}' +
     '.mr-w .ft{font-size:11.5px;color:#64748b;line-height:1.45;}.mr-mob{color:#a16207;font-weight:700;}' +
+    '.mr-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;background:#fff;border:1px solid #cbd5e1;border-radius:10px;}' +
+    '.mr-grid{border-collapse:collapse;font-size:12px;white-space:nowrap;}.mr-grid th{background:#5d7b9d;color:#fff;font-weight:700;padding:6px 7px;border:1px solid #458cc0;position:sticky;top:0;}' +
+    '.mr-grid td{padding:5px 7px;border:1px solid #c8d6e5;color:#1e293b;}.mr-grid td.c{text-align:center;font-weight:700;}.mr-grid td.r{text-align:right;}' +
+    '.mr-grid tr.mob td{background:#fffacd;}.mr-grid td.P{color:#15803d;}.mr-grid td.A{color:#dc2626;}.mr-grid tr.dl td{background:#5d7b9d;color:#fff;font-weight:700;}' +
+    '.mr-grid td.nm{white-space:normal;min-width:140px;max-width:180px;}.mr-grid td.nm small{display:block;color:#2563eb;}.mr-swipe{font-size:11.5px;color:#64748b;margin:0 2px 6px;}' +
     '.mr-daily{font-size:12px;color:#475569;margin:6px 2px 14px;}' +
     '.mr-rl{background:#fff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;}' +
     '.mr-rl button{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;border:0;border-bottom:1px solid #f1f5f9;background:#fff;padding:12px;font:inherit;color:#0f172a;cursor:pointer;text-align:left;}' +
@@ -163,18 +168,19 @@
       '<div class="mr-sum"><div><b>' + rows.length + '</b><small>শ্রমিক</small></div><div><b>' + esc(m.mandays || '–') + '</b><small>মোট দিন</small></div>' +
       '<div><b>' + (m.cash ? '₹' + esc(m.cash) : '–') + '</b><small>মোট টাকা</small></div></div></div>';
     if (rows.length) {
-      html += '<div class="mr-tb"><div class="mr-th"><span class="pa">' + cols.map(function (c) { return '<span>' + esc(c) + '</span>'; }).join('') + '</span><span>মোট</span></div>' + rows.map(function (x) {
-        var pa = (x.d || []).map(function (a) {
-          var k = /^P$/i.test(a) ? 'P' : /^A$/i.test(a) ? 'A' : 'x';
-          return '<span class="' + k + '">' + esc(k === 'x' ? '·' : k) + '</span>';
-        }).join('');
-        return '<div class="mr-r' + (x.mob ? ' mob' : '') + '"><span class="no">' + esc(x.n) + '</span>' +
-          '<span class="nm">' + esc(x.name) + '<small>' + esc(x.reg) + (x.wl ? ' · WL ' + esc(x.wl) : '') + (x.mob ? ' · 📱' : '') + '</small></span>' +
-          '<span class="tot">' + esc(x.tot || 0) + ' দিন' + (x.cash ? '<small>₹' + esc(x.cash) + '</small>' : '') + '</span>' +
-          '<span class="pa">' + pa + '</span></div>';
-      }).join('') + '</div>';
-      if ((m.daily || []).length) html += '<div class="mr-daily">প্রতিদিন উপস্থিত: ' + m.daily.map(function (n, i) { return esc(cols[i] || i + 1) + '→' + esc(n); }).join(', ') +
-        (rows.some(function (x) { return x.mob; }) ? ' · হলুদ সারি = 📱 Mobile হাজিরা' : '') + '</div>';
+      // same columns as the portal's Muster Roll page (bank columns left out); swipe left/right on the phone
+      var th = ['S.No', 'Name/RegNo', 'Caste', 'Village'].concat(cols, ['Total Attendance', 'Wage Per Day', 'Amt Due', 'Total Cash payment', 'Wagelist No.', 'Status', 'Attendance By', 'eKyc Status']);
+      html += '<div class="mr-swipe">↔ পুরো table দেখতে ডানে-বাঁয়ে সরান। হলুদ সারি = Mobile হাজিরা।</div><div class="mr-scroll"><table class="mr-grid"><thead><tr>' +
+        th.map(function (t) { return '<th>' + esc(t) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        rows.map(function (x) {
+          return '<tr' + (x.mob ? ' class="mob"' : '') + '><td class="c">' + esc(x.n) + '</td><td class="nm">' + esc(x.name) + '<small>' + esc(x.reg) + '</small></td>' +
+            '<td>' + esc(x.caste) + '</td><td>' + esc(x.vil) + '</td>' +
+            (x.d || []).map(function (a) { var k = /^P$/i.test(a) ? 'P' : /^A$/i.test(a) ? 'A' : ''; return '<td class="c ' + k + '">' + esc(a) + '</td>'; }).join('') +
+            '<td class="c">' + esc(x.tot) + '</td><td class="r">' + esc(x.wage) + '</td><td class="r">' + esc(x.amt) + '</td><td class="r">' + esc(x.cash) + '</td>' +
+            '<td>' + esc(x.wl) + '</td><td>' + esc(x.st) + '</td><td>' + esc(x.by) + '</td><td>' + esc(x.ek) + '</td></tr>';
+        }).join('') +
+        ((m.daily || []).length ? '<tr class="dl"><td></td><td colspan="3" class="r">Daily Attendance</td>' + m.daily.map(function (n) { return '<td class="c">' + esc(n) + '</td>'; }).join('') + '<td colspan="8"></td></tr>' : '') +
+        '</tbody></table></div>';
     } else html += '<div class="mr-msg">এই MR-এ কোনো শ্রমিক পাওয়া গেল না।</div>';
     show(html); bindCrumb(); bindPicker();
   }

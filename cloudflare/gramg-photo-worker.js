@@ -686,7 +686,7 @@ function mrRead(html) {
   const hi = rows.findIndex((r) => r.cells.some((x) => /^Total Attendance$/i.test(x.t))); if (hi < 0) return null;
   const cols = rows[hi].cells.map((x) => x.t), at = (re) => cols.findIndex((c) => re.test(c));
   const days = []; cols.forEach((c, k) => { if (/^\d{1,2}$/.test(c)) days.push(k); });
-  const ci = { vil: at(/^Village/i), tot: at(/^Total Attendance$/i), wage: at(/^Wage Per Day/i), cash: at(/^Total Cash payment/i), wl: at(/^Wagelist No/i),
+  const ci = { caste: at(/^Caste$/i), amt: at(/^Amt Due/i), vil: at(/^Village/i), tot: at(/^Total Attendance$/i), wage: at(/^Wage Per Day/i), cash: at(/^Total Cash payment/i), wl: at(/^Wagelist No/i),
     st: at(/^Status$/i), by: at(/^Attendance By/i), ek: at(/^eKyc/i) };
   const out = { cols: days.map((k) => cols[k]), rows: [], daily: [] };
   const Y = /lemonchiffon|yellow|#ffff00/i;
@@ -695,7 +695,7 @@ function mrRead(html) {
     if (/^\d+$/.test(t[0] || '')) {
       const reg = (t[1].match(/[A-Z]{2}-\d{2}-\d{3}-\d{3}-\d{3}\/[0-9A-Z-]+/i) || [''])[0];
       const g = (k) => (k >= 0 ? t[k] || '' : '');
-      out.rows.push({ n: +t[0], name: (reg ? t[1].replace(reg, '') : t[1]).trim(), reg, vil: g(ci.vil), d: days.map((k) => t[k] || ''),
+      out.rows.push({ n: +t[0], name: (reg ? t[1].replace(reg, '') : t[1]).trim(), reg, caste: g(ci.caste), amt: g(ci.amt), vil: g(ci.vil), d: days.map((k) => t[k] || ''),
         tot: g(ci.tot), wage: g(ci.wage), cash: g(ci.cash), wl: g(ci.wl), st: g(ci.st), by: g(ci.by), ek: g(ci.ek),
         mob: Y.test(r.a) || r.cells.filter((x) => Y.test(x.a)).length >= r.cells.length - 2 });
     } else if (t.some((x) => /Daily\s*Attend/i.test(x))) {

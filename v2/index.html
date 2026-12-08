@@ -1501,7 +1501,7 @@
     .nh-sn{display:flex;align-items:center;gap:4px;max-width:52%;border:0;border-radius:20px;background:var(--nsoft);color:var(--ni);font:inherit;font-weight:800;font-size:13.5px;padding:8px 12px;cursor:pointer;}
     .nh-sn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
     .nh-sn svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;}
-    .nh-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+    .nh-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;}
     .nh-st{display:flex;flex-direction:column;align-items:flex-start;gap:4px;background:#fff;border:0;border-radius:16px;padding:12px 12px 10px;font:inherit;cursor:pointer;text-align:left;box-shadow:0 4px 14px -8px rgba(15,23,42,.25);min-width:0;}
     .nh-st small{font-size:12px;color:var(--nmut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
     .nh-st b{font-size:24px;font-weight:800;color:var(--nink);line-height:1.1;}
@@ -1644,6 +1644,19 @@
 
 <body>
 
+<!-- SPLASH (2026-12-08): icon + name while the app starts; hidden by gsSplashOff() -->
+<div id="gsSplash" style="position:fixed;inset:0;z-index:10000;background:#f1f5f9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;transition:opacity .35s;font-family:'Hind Siliguri',system-ui,sans-serif;">
+  <img src="./icon-192.png" alt="" style="width:112px;height:112px;border-radius:28px;box-shadow:0 12px 30px -12px rgba(15,23,42,.45);">
+  <b style="font-size:30px;font-weight:700;color:#1f1a6b;margin-top:10px;">গ্রাম সেতু</b>
+  <span style="font-size:15px;font-weight:600;color:#3b2fb8;letter-spacing:.5px;">Gram Setu</span>
+  <small style="font-size:13px;color:#64748b;text-align:center;padding:0 24px;">শ্রমিক নির্বাচন, তালিকা প্রস্তুতি ও ডিমান্ড ব্যবস্থাপনা</small>
+  <small style="position:absolute;bottom:28px;font-size:12px;color:#94a3b8;">গ্রাম আর অফিসের সেতু</small>
+</div>
+<script>
+function gsSplashOff(){ var s=document.getElementById('gsSplash'); if(!s||s.dataset.off) return; s.dataset.off='1'; s.style.opacity='0'; s.style.pointerEvents='none'; setTimeout(function(){ s.remove(); },400); }
+setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
+</script>
+
 
 <!-- LOADING -->
 
@@ -1672,7 +1685,7 @@
 
     <div class="header-title">
 
-      🌉 Gram Setu <span style="font-weight:600;opacity:.85;">· গ্রাম সেতু</span>
+      <img src="./icon-192.png" alt="" style="width:24px;height:24px;border-radius:6px;vertical-align:middle;margin-right:6px;">Gram Setu <span style="font-weight:600;opacity:.85;">· গ্রাম সেতু</span>
 
     </div>
 
@@ -1695,7 +1708,8 @@
 
 
       <div style="text-align:center;margin-bottom:12px;">
-        <div style="font-size:22px;font-weight:800;color:#0f172a;">🌉 Gram Setu</div>
+        <img src="./icon-192.png" alt="Gram Setu" style="width:64px;height:64px;border-radius:16px;display:block;margin:0 auto 8px;box-shadow:0 6px 16px -8px rgba(15,23,42,.45);">
+        <div style="font-size:22px;font-weight:800;color:#0f172a;">Gram Setu</div>
         <div style="font-size:13px;color:#475569;margin-top:2px;">গ্রাম সেতু · গ্রাম আর অফিসের সেতু</div>
       </div>
 
@@ -1826,6 +1840,7 @@
       </div>
       <div class="nh-stats">
         <button type="button" class="nh-st" id="nhReqSt" onclick="openSec('req')"><small>অনুরোধ ও নোট</small><b id="nhReq">–</b><span id="nhTot" hidden></span></button>
+        <button type="button" class="nh-st warn" onclick="openSec('abps')"><small>eKYC বাকি</small><b id="nhEkyc">–</b></button>
         <button type="button" class="nh-st warn" onclick="openSec('abps')"><small>ABPS বাকি</small><b id="nhAbps">–</b></button>
         <button type="button" class="nh-st bad" onclick="openSec('acc')"><small>পাসবুক বাকি</small><b id="nhAcc">–</b></button>
       </div>
@@ -5105,10 +5120,10 @@ function renderHomeAbps(){
   document.getElementById('gsAbpsHead').textContent=mine.length?(en?'My Sansad · eKYC / ABPS':'আমার Sansad · eKYC / ABPS'):'eKYC / ABPS';
   if(abpsRows && abpsRows.length){
     const rows=mine.length?abpsRows.filter(function(r){ return mine.indexOf(Number(r.village_no))>=0; }):abpsRows;
-    let tw=0,tb=0,worst=null; rows.forEach(function(r){ tw+=r.workers; tb+=r.both; const left=r.workers-r.both; if(left>0 && (!worst||left>worst.left)) worst={v:r.village_no,left:left}; });
-    const p=tw?Math.round(tb*100/tw):0, left=tw-tb;
+    let tw=0,tb=0,ta=0,te=0,worst=null; rows.forEach(function(r){ tw+=r.workers; tb+=r.both; ta+=r.abps; te+=r.ekyc; const left=r.workers-r.both; if(left>0 && (!worst||left>worst.left)) worst={v:r.village_no,left:left}; });
+    const p=tw?Math.round(tb*100/tw):0, left=tw-tb, eLeft=tw-te, aLeft=tw-ta;
     pc.textContent=p+'% ›';
-    document.getElementById('nhTot').textContent=gsNum(tw); document.getElementById('nhAbps').textContent=gsNum(left); document.getElementById('nhAbps').parentNode.classList.toggle('warn',left>0);
+    document.getElementById('nhTot').textContent=gsNum(tw); document.getElementById('nhAbps').textContent=gsNum(aLeft); document.getElementById('nhAbps').parentNode.classList.toggle('warn',aLeft>0); document.getElementById('nhEkyc').textContent=gsNum(eLeft); document.getElementById('nhEkyc').parentNode.classList.toggle('warn',eLeft>0);
     if(mine.length){
       tn.textContent=left?String(left):'';
       rows.forEach(function(r){
@@ -5121,7 +5136,7 @@ function renderHomeAbps(){
       const accN=acReqs.filter(function(r){ return r.status==='open' && mine.indexOf(Number(r.village_no))>=0; }).length;
       if(left || accN){
         al.innerHTML='<div class="gs-alert"><i>🔔</i><div><b>'+escapeHtml(mine.map(function(v){ return vLabel(v); }).join(', '))+' Sansad-এর খবর</b>'+
-          (left?left+' জনের eKYC / ABPS বাকি।':'')+(left&&accN?' ':'')+(accN?accN+' জনের passbook photo চাই।':'')+'</div></div>';
+          (left?[eLeft?eLeft+' জনের eKYC বাকি।':'',aLeft?aLeft+' জনের ABPS বাকি।':''].filter(Boolean).join(' '):'')+(left&&accN?' ':'')+(accN?accN+' জনের passbook photo চাই।':'')+'</div></div>';
         al.firstChild.style.cursor='pointer'; al.firstChild.onclick=function(){ if(left) openSec('abps'); else openSec('acc'); };
       }
     }else{
@@ -5131,7 +5146,7 @@ function renderHomeAbps(){
     }
   }else{
     pc.textContent='›';
-    document.getElementById('nhTot').textContent='–'; document.getElementById('nhAbps').textContent='–';
+    document.getElementById('nhTot').textContent='–'; document.getElementById('nhAbps').textContent='–'; document.getElementById('nhEkyc').textContent='–';
     box.innerHTML='<div class="gs-none">'+escapeHtml(gsAbpsErr||(abpsRows?'কোনো worker নেই।':'আনছি...'))+'</div>';
   }
   if(!gsAbpsBusy && Date.now()-gsAbpsAt>10*60000 && currentUser){
@@ -5549,12 +5564,14 @@ updateInstallBtn();
 window.addEventListener('online',function(){ if(currentUser && isSelectionDirty()) scheduleSaveSelection(); });
 document.getElementById('workName').addEventListener('change',function(e){ gramgAdapter.setWorkName(e.target.value); });
 (function restoreSession(){
-  if(!GramgSB.hasSession()) return;
+  var t0=Date.now(), off=function(){ setTimeout(gsSplashOff, Math.max(0,1200-(Date.now()-t0))); };
+  if(!GramgSB.hasSession()){ off(); return; }
   showLoading('আগের Login চালু হচ্ছে...');
   gramgAdapter.restore().then(function(res){
     hideLoading();
     if(res && res.ok) enterApp(res);
-  }, function(){ hideLoading(); });
+    off();
+  }, function(){ hideLoading(); off(); });
 })();
 </script>
 <script src="./js/sup-requests.js?v=20261121c"></script>
@@ -5567,7 +5584,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 </script>
 
-<script src="./js/i18n.js?v=20261207a"></script>
+<script src="./js/i18n.js?v=20261208a"></script>
 </body>
 
 </html>

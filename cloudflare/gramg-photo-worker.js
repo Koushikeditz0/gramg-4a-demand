@@ -17,6 +17,8 @@
           (= Worker secret REGISTER_KEY), body = gzipped JSON of R6.12 for that GP
      GET  /register?prefix=WB-08-005-014   from the Report page with the login token;
           allowed only when report_context lists that GP for this user
+
+   Muster Roll search (Supervisor app, view only): GET /mr?a=works|rolls|roll ... — see mrSearch() below
    ===================================================================== */
 const SUPABASE_URL = 'https://wbzybizfpdalpukfzefk.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_fCY9paYMNTyepXdI7YRhkw_2u85P7bn';
@@ -580,6 +582,213 @@ async function labour(req, env, url) {
   return new Response(JSON.stringify({ blk, day, at: s2 && s2.at, error: err, fields: ['gp_name', 'all', 'iay'], rows }), { headers: hdr });
 }
 
+/* ---------------------------------------------------------------------
+   Muster Roll search for the Supervisor app (2026-12-08). VIEW ONLY: nothing is saved anywhere
+   (no Supabase table, no D1, no R2). The Worker reads the PUBLIC portal report
+   Citizen_html/Musternew.aspx (no login) the same way K-Desk "Filled MR" does:
+   state page → district → block → GP report page → "Muster Roll" link → pick work → pick MR.
+     GET /mr?a=works&q=7775          works of the user's GP whose code/name has q
+     GET /mr?a=rolls&w=<work code>   filled muster rolls of that work
+     GET /mr?a=roll&w=<code>&m=<MR value>   one muster roll (names, P/A per day, totals; no bank details)
+   Optional &fy=2026-2027. Login token required (get_my_context: supervisor or admin; GP from the login).
+   A small in-memory cache (5-10 min, lost when Cloudflare restarts the Worker) stops repeated portal reads.
+   --------------------------------------------------------------------- */
+const MR_BASE = 'https://vbgramgrep.dord.gov.in/VBGRAMG/';
+const MR_TTL = 5 * 60000, MR_WORKS_TTL = 10 * 60000, MR_GP_TTL = 6 * 3600000;
+const MR_MEM = new Map();                      // key → { at, ttl, v }
+const MR_RATE = new Map();                     // user → [times]
+function memGet(k) { const x = MR_MEM.get(k); if (!x) return null; if (Date.now() - x.at > x.ttl) { MR_MEM.delete(k); return null; } return x.v; }
+function memPut(k, v, ttl) {
+  if (MR_MEM.size > 200) for (const key of [...MR_MEM.keys()].slice(0, 50)) MR_MEM.delete(key);
+  MR_MEM.set(k, { at: Date.now(), ttl, v });
+}
+function fyNow() {
+  const d = new Date(Date.now() + 5.5 * 3600000), y = d.getUTCFullYear();
+  return d.getUTCMonth() >= 3 ? `${y}-${y + 1}` : `${y - 1}-${y}`;
+}
+async function myContext(token) {
+  const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/get_my_context', {
+    method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: '{}'
+  });
+  if (r.status === 401) return 'login';
+  if (!r.ok) return null;
+  return r.json();
+}
+const qget = (u, k) => { try { for (const [a, b] of new URL(u).searchParams) if (a.toLowerCase() === k) return b; } catch (e) {} return ''; };
+function pageLinks(pg) {
+  return [...pg.html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/gi)].map((m) => {
+    let u = ''; try { u = new URL(hdec(m[1]), pg.url).href; } catch (e) {}
+    return { url: u, text: hstrip(m[2]) };
+  }).filter((l) => l.url && !/^javascript:/i.test(l.url));
+}
+const hasWorkList = (html) => /name="[^"]*ddlwork"/i.test(html);
+// prefix WB-08-005-014 → GP's Muster Roll page (found once by walking the public report, then remembered a few hours)
+async function mrGpPage(c, prefix, fy) {
+  const m = prefix.match(/^WB-(\d{2})-(\d{3})-(\d{3})$/); if (!m) throw new Error('BAD_PREFIX');
+  const dCode = '32' + m[1], bCode = dCode + m[2], gCode = bCode + m[3], key = 'gp:' + gCode + ':' + fy;
+  const known = memGet(key);
+  if (known) {
+    try { const pg = await c.get(known.url, { headers: { Referer: known.ref } }); if (hasWorkList(pg.html)) return pg; } catch (e) {}
+    MR_MEM.delete(key);
+  }
+  let pg = await c.get(MR_BASE + 'homestciti.aspx?state_code=32&state_name=WEST%20BENGAL&lflag=eng');
+  for (const [re, k, code, what] of [[/Homedist\.aspx/i, 'district_code', dCode, 'district'], [/PoIndexFrame\.aspx/i, 'block_code', bCode, 'block']]) {
+    const l = pageLinks(pg).find((x) => re.test(x.url) && qget(x.url, k) === code);
+    if (!l) throw new Error(what + ' ' + code + ' not on the report site');
+    pg = await c.get(l.url, { headers: { Referer: pg.url } });
+  }
+  const g = pageLinks(pg).find((x) => /IndexFrame\.aspx/i.test(x.url) && !/PoIndexFrame/i.test(x.url) && qget(x.url, 'panchayat_code') === gCode);
+  if (!g) throw new Error('GP ' + gCode + ' not on the report site');
+  // the GP page for the wanted year (same address K-Desk builds)
+  const p = [['lflag', 'eng'], ['state_code', '32'], ['state_name', qget(g.url, 'state_name') || 'WEST BENGAL'], ['district_code', dCode], ['district_name', qget(g.url, 'district_name')],
+    ['block_code', bCode], ['block_name', qget(g.url, 'block_name')], ['Panchayat_Code', gCode], ['Panchayat_name', qget(g.url, 'panchayat_name') || g.text], ['fin_year', fy], ['check', '1']];
+  const gpUrl = MR_BASE + 'IndexFrame.aspx?' + p.map(([k, v]) => k + '=' + encodeURIComponent(v || '').replace(/%20/g, '+')).join('&');
+  const home = await c.get(gpUrl, { headers: { Referer: pg.url } });
+  const l = pageLinks(home).find((x) => /^MUSTER ROLLS?$/i.test(x.text));
+  if (!l) throw new Error('"Muster Roll" link not on the GP report page for ' + fy);
+  const mr = await c.get(l.url, { headers: { Referer: home.url } });
+  if (!hasWorkList(mr.html)) throw new Error('Muster Roll page did not open (report site busy?)');
+  memPut(key, { url: l.url, ref: home.url, gpUrl }, MR_GP_TTL);
+  return mr;
+}
+const selName = (f, part) => Object.keys(f.sel).find((n) => new RegExp(part, 'i').test(n));
+async function mrPickWork(c, page, code) {
+  const find = (pg) => { const f = hform(pg.html, pg.url), ws = selName(f, 'ddlwork');
+    return { f, ws, o: ws && f.sel[ws].find((x) => x.v.toUpperCase() === code.toUpperCase()) }; };
+  let { f, ws, o } = find(page);
+  if (!o) {                                     // not in the first list: search by the code's last part, as a person would
+    const btn = (page.html.match(/<input\b[^>]*type="image"[^>]*name="([^"]*ImgbtnSearch)"/i) || [])[1], tx = Object.keys(f.f).find((n) => /txtSearch/i.test(n));
+    if (!btn || !tx) return null;
+    page = await c.post(page, { [tx]: code.split('/').pop(), [btn + '.x']: '10', [btn + '.y']: '10', __EVENTTARGET: '', __EVENTARGUMENT: '' });
+    ({ f, ws, o } = find(page));
+    if (!o) return null;
+  }
+  return { pg: await c.post(page, { [ws]: o.v, __EVENTTARGET: ws, __EVENTARGUMENT: '' }), wv: o.v, ws };
+}
+function mrRolls(html) {
+  const f = hform(html, MR_BASE), ms = selName(f, 'ddlMsrno'), seen = new Set(), out = [];
+  for (const o of (ms && f.sel[ms]) || []) {
+    const p = o.v.split('~~'); if (p.length < 3) continue;
+    const no = String(+p[0].trim() || p[0].trim()); if (seen.has(no)) continue;
+    seen.add(no); out.push({ v: o.v, no, from: p[1].trim(), to: p[2].trim() });
+  }
+  return out;
+}
+const lbl = (html, end) => { const m = html.match(new RegExp('id="[^"]*_' + end + '"[^>]*>([\\s\\S]*?)</span>', 'i')); return m ? hstrip(m[1]) : ''; };
+function mrRead(html) {
+  const s = html.search(/id="[^"]*_grdShowRecords"/i); if (s < 0) return null;
+  const tb = html.slice(s, html.indexOf('</table>', s) + 8);
+  const rows = [];
+  for (const m of tb.matchAll(/<tr\b([^>]*)>([\s\S]*?)(?=<tr\b|<\/table>)/gi)) {
+    const cells = [...m[2].matchAll(/<t([dh])\b([^>]*)>([\s\S]*?)(?=<t[dh]\b|<\/tr>|$)/gi)].map((x) => ({ a: x[2], t: hstrip(x[3].replace(/<br\s*\/?>/gi, ' ')) }));
+    rows.push({ a: m[1], cells });
+  }
+  const hi = rows.findIndex((r) => r.cells.some((x) => /^Total Attendance$/i.test(x.t))); if (hi < 0) return null;
+  const cols = rows[hi].cells.map((x) => x.t), at = (re) => cols.findIndex((c) => re.test(c));
+  const days = []; cols.forEach((c, k) => { if (/^\d{1,2}$/.test(c)) days.push(k); });
+  const ci = { caste: at(/^Caste$/i), amt: at(/^Amt Due/i), vil: at(/^Village/i), tot: at(/^Total Attendance$/i), wage: at(/^Wage Per Day/i), cash: at(/^Total Cash payment/i), wl: at(/^Wagelist No/i),
+    st: at(/^Status$/i), by: at(/^Attendance By/i), ek: at(/^eKyc/i) };
+  const out = { cols: days.map((k) => cols[k]), rows: [], daily: [] };
+  const Y = /lemonchiffon|yellow|#ffff00/i;
+  for (const r of rows.slice(hi + 1)) {
+    const t = r.cells.map((x) => x.t);
+    if (/^\d+$/.test(t[0] || '')) {
+      const reg = (t[1].match(/[A-Z]{2}-\d{2}-\d{3}-\d{3}-\d{3}\/[0-9A-Z-]+/i) || [''])[0];
+      const g = (k) => (k >= 0 ? t[k] || '' : '');
+      out.rows.push({ n: +t[0], name: (reg ? t[1].replace(reg, '') : t[1]).trim(), reg, caste: g(ci.caste), amt: g(ci.amt), vil: g(ci.vil), d: days.map((k) => t[k] || ''),
+        tot: g(ci.tot), wage: g(ci.wage), cash: g(ci.cash), wl: g(ci.wl), st: g(ci.st), by: g(ci.by), ek: g(ci.ek),
+        mob: Y.test(r.a) || r.cells.filter((x) => Y.test(x.a)).length >= r.cells.length - 2 });
+    } else if (t.some((x) => /Daily\s*Attend/i.test(x))) {
+      const k = t.findIndex((x) => /Daily\s*Attend/i.test(x)); out.daily = t.slice(k + 1, k + 1 + days.length);
+    }
+  }
+  const body = hstrip(html), md = body.match(/Total\s*man\s*days\s*:?\s*(\d+(?:\.\d+)?)/i), cash = body.match(/Total Cash payment\(In Rs\.\)\s*Cash\s*([\d.]+)/i);
+  out.head = { mr: lbl(html, 'lblMsrNo2'), from: lbl(html, 'lbldatefrom'), to: lbl(html, 'lbldateto'), code: lbl(html, 'lblWorkCode'), name: lbl(html, 'lblWorkName'),
+    mb: lbl(html, 'mbno'), page: lbl(html, 'page_no'), sanction: lbl(html, 'lblSanctionno') };
+  out.mandays = md ? md[1] : ''; out.cash = cash ? cash[1] : '';
+  return out;
+}
+async function mrSearch(token, url) {
+  const ctx = await myContext(token);
+  if (ctx === 'login') return json({ error: 'JWT expired' }, 401);
+  if (!ctx || !['gp_user', 'gp_admin', 'super_admin'].includes(ctx.role)) return json({ error: 'NOT_AUTHORIZED' }, 403);
+  let prefix = ctx.jc_prefix || '';
+  if (ctx.role === 'super_admin' && PREFIX_RE.test(url.searchParams.get('prefix') || '')) prefix = url.searchParams.get('prefix');
+  if (!PREFIX_RE.test(prefix)) return json({ error: 'NO_GP' }, 400);
+  // a supervisor taps a few times a minute at most; this stops a stuck phone from hammering the portal
+  const who = ctx.username || prefix, now = Date.now(), hits = (MR_RATE.get(who) || []).filter((t) => now - t < 60000);
+  if (hits.length >= 20) return json({ error: 'TOO_FAST' }, 429);
+  hits.push(now); MR_RATE.set(who, hits);
+
+  const a = url.searchParams.get('a') || '', fy = /^\d{4}-\d{4}$/.test(url.searchParams.get('fy') || '') ? url.searchParams.get('fy') : fyNow();
+  const w = String(url.searchParams.get('w') || '').trim().toUpperCase(), base = prefix + ':' + fy + ':';
+  const hdr = { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' };
+  const send = (v) => new Response(JSON.stringify({ fy, gp: ctx.gp_name, ...v }), { headers: hdr });
+  try {
+    const c = nmmsClient();
+    if (a === 'works') {
+      const q = String(url.searchParams.get('q') || '').trim().toUpperCase();
+      if (q.length < 3) return json({ error: 'SHORT_QUERY' }, 400);
+      let works = memGet(base + 'works');
+      if (!works) {
+        const pg = await mrGpPage(c, prefix, fy), f = hform(pg.html, pg.url), ws = selName(f, 'ddlwork');
+        works = ((ws && f.sel[ws]) || []).filter((o) => /^\d{10}\//.test(o.v)).map((o) => o.t || o.v);
+        memPut(base + 'works', works, MR_WORKS_TTL);
+      }
+      const gCode = prefix.replace(/^WB-(\d{2})-(\d{3})-(\d{3})$/, '32$1$2$3');
+      let hit = works.filter((t) => t.startsWith(gCode + '/') && t.toUpperCase().includes(q));
+      if (!hit.length) {
+        // not in the page's first list: use the page's own "Search Key for Work" box (one more portal read)
+        let sk = memGet(base + 'sk:' + q);
+        if (!sk) {
+          const pg = await mrGpPage(c, prefix, fy), btn = (pg.html.match(/<input\b[^>]*type="image"[^>]*name="([^"]*ImgbtnSearch)"/i) || [])[1];
+          const f = hform(pg.html, pg.url), tx = Object.keys(f.f).find((n) => /txtSearch/i.test(n));
+          sk = [];
+          if (btn && tx) {
+            const r = await c.post(pg, { [tx]: q, [btn + '.x']: '10', [btn + '.y']: '10', __EVENTTARGET: '', __EVENTARGUMENT: '' });
+            const f2 = hform(r.html, r.url), ws2 = selName(f2, 'ddlwork');
+            sk = ((ws2 && f2.sel[ws2]) || []).filter((o) => /^\d{10}\//.test(o.v)).map((o) => o.t || o.v);
+          }
+          memPut(base + 'sk:' + q, sk, MR_WORKS_TTL);
+        }
+        hit = sk.filter((t) => t.startsWith(gCode + '/'));
+      }
+      const list = hit.slice(0, 40).map((t) => {
+        const m = t.match(/^(\d{10}\/[^(\s]+)\s*\(?([\s\S]*?)\)?$/); return { code: m ? m[1] : t, name: m ? m[2] : '' };
+      });
+      return send({ works: list, total: works.length });
+    }
+    if (!/^\d{10}\/[A-Z0-9/]+$/.test(w)) return json({ error: 'BAD_WORK' }, 400);
+    if (a === 'rolls') {
+      let v = memGet(base + 'rolls:' + w);
+      if (!v) {
+        const r = await mrPickWork(c, await mrGpPage(c, prefix, fy), w);
+        if (!r) return send({ rolls: [], none: 'NOT_IN_GP' });
+        v = mrRolls(r.pg.html); memPut(base + 'rolls:' + w, v, MR_TTL);
+      }
+      return send({ rolls: v });
+    }
+    if (a === 'roll') {
+      const mv = String(url.searchParams.get('m') || ''); if (!/^\d+~~/.test(mv)) return json({ error: 'BAD_MR' }, 400);
+      let v = memGet(base + 'roll:' + w + ':' + mv);
+      if (!v) {
+        const r = await mrPickWork(c, await mrGpPage(c, prefix, fy), w);
+        if (!r) return json({ error: 'NOT_IN_GP' }, 404);
+        const f = hform(r.pg.html, r.pg.url), ms = selName(f, 'ddlMsrno');
+        if (!ms || !f.sel[ms].some((o) => o.v === mv)) return json({ error: 'MR_NOT_FOUND' }, 404);
+        const pg = await c.post(r.pg, { [ms]: mv, [r.ws]: r.wv, __EVENTTARGET: ms, __EVENTARGUMENT: '' });
+        v = mrRead(pg.html); if (!v) return json({ error: 'MR_NOT_READ' }, 502);
+        memPut(base + 'roll:' + w + ':' + mv, v, MR_TTL);
+      }
+      return send({ roll: v });
+    }
+    return json({ error: 'BAD_ACTION' }, 400);
+  } catch (e) {
+    const known = memGet('gp:' + prefix.replace(/^WB-(\d{2})-(\d{3})-(\d{3})$/, '32$1$2$3') + ':' + fy);
+    return json({ error: 'PORTAL', message: String(e && e.message || e), gpUrl: known ? known.gpUrl : '' }, 502);
+  }
+}
+
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -612,6 +821,8 @@ export default {
     if (!token) return json({ error: 'NOT_LOGGED_IN' }, 401);
 
     try {
+      if (url.pathname === '/mr' && req.method === 'GET') return await mrSearch(token, url);
+
       if (url.pathname === '/photo' && (req.method === 'PUT' || req.method === 'GET')) {
         const path = url.searchParams.get('path') || '';
         if (!PATH_RE.test(path)) return json({ error: 'BAD_PATH' }, 400);

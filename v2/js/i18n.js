@@ -338,6 +338,10 @@
     // v6 Home + app bar
     // v8 Home (2026-11-21, new look)
     'গ্রাম সেতু': 'Gram Setu',
+    'Login করুন': 'Log in',
+    'Admin-এর দেওয়া Username আর PIN দিন': 'Enter the Username and PIN your Admin gave you',
+    'Gram Setu · গ্রাম আর অফিসের সেতু': 'গ্রাম সেতু · Bridge between village and office',
+    'PIN দেখাও / লুকাও': 'Show / hide PIN',
     'সুপারভাইজার': 'Supervisor',
     'সব Sansad': 'All Sansads',
     'মোট কর্মী': 'Total workers',

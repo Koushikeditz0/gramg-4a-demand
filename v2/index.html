@@ -1635,7 +1635,28 @@
     .rq-warn{font-size:12.5px;color:#9a3412;background:#fff7ed;border-radius:12px;padding:8px 10px;margin-top:12px;}
     .rq-send{display:block;width:100%;margin:14px 0 6px;border:0;border-radius:999px;padding:14px;background:var(--gb,#3b2fb8);color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer;box-shadow:var(--gsh);}
     .rq-send:disabled{opacity:.6;}
-  </style>
+  
+    /* 2026-12-08 login look B (Koushik): icon colours navy #163a73 + orange #c2621a, no gradient/glow; only before login */
+    @media screen{
+      html:has(body:not(.gs-in) #loginView:not([style*="none"])){background:#f6f3ee!important;}
+      body:not(.gs-in):has(#loginView:not([style*="none"])):before{display:none!important;}
+      body:not(.gs-in):has(#loginView:not([style*="none"])) .header{background:none!important;box-shadow:none!important;min-height:44px;padding:0!important;margin:0!important;}
+      body:not(.gs-in):has(#loginView:not([style*="none"])) .header-title,
+      body:not(.gs-in):has(#loginView:not([style*="none"])) .header-sub{display:none!important;}
+      body:not(.gs-in):has(#loginView:not([style*="none"])) .lang-switch{background:#fff!important;box-shadow:0 1px 3px rgba(15,23,42,.12);top:12px!important;right:12px!important;}
+      body:not(.gs-in):has(#loginView:not([style*="none"])) .lang-switch button{color:#64748b!important;}
+      body:not(.gs-in):has(#loginView:not([style*="none"])) .lang-switch button.on{background:#163a73!important;color:#fff!important;}
+      #loginView .login-box{margin-top:18px;box-shadow:0 10px 30px -18px rgba(60,40,10,.35)!important;}
+      #loginView .btn-primary{background:#1b4f9c!important;box-shadow:0 8px 18px -10px rgba(27,79,156,.7)!important;}
+      #loginView input:focus{border-color:#1b4f9c!important;box-shadow:0 0 0 3px rgba(27,79,156,.15)!important;outline:0;}
+      .lg-stripe{height:4px;width:64px;border-radius:4px;margin:14px auto 0;background:linear-gradient(90deg,#f59e42 50%,#2f6fc4 50%);}
+      .lg-title{margin-top:16px;} .lg-h{font-size:19px;font-weight:700;color:#0f172a;} .lg-s{font-size:12.5px;font-weight:500;color:#64748b;margin-top:2px;}
+      #loginView .field{position:relative;}
+      .lg-eye{position:absolute;right:8px;bottom:6px;width:40px;height:40px;border:0;background:none;color:#64748b;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;}
+      .lg-eye.on{color:#1b4f9c;}
+      .lg-help{border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:#c2621a;cursor:pointer;padding:6px 10px;}
+    }
+</style>
 
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap">
@@ -1656,6 +1677,7 @@
   <style>.gs-sp-txt{animation:gsSpIn .45s ease-out both}@keyframes gsSpIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}</style>
 </div>
 <script>
+document.addEventListener('DOMContentLoaded',function(){ var v=document.getElementById('lgVer'); if(!v||!window.caches) return; caches.keys().then(function(k){ var m=(k.join(' ').match(/v(\d+\.\d+\.\d+)/)||[])[0]; if(m) v.textContent=" · "+m; }).catch(function(){}); });
 function gsSplashOff(){ var s=document.getElementById('gsSplash'); if(!s||s.dataset.off) return; s.dataset.off='1'; s.style.opacity='0'; s.style.pointerEvents='none'; setTimeout(function(){ s.remove(); },400); }
 setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
 </script>
@@ -1711,15 +1733,15 @@ setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
 
 
       <div style="text-align:center;margin-bottom:12px;">
-        <img src="./icon-192.png" alt="Gram Setu" style="width:64px;height:64px;border-radius:16px;display:block;margin:0 auto 8px;box-shadow:0 6px 16px -8px rgba(15,23,42,.45);">
-        <div style="font-size:22px;font-weight:800;color:#0f172a;">Gram Setu</div>
-        <div style="font-size:13px;color:#475569;margin-top:2px;">গ্রাম সেতু · গ্রাম আর অফিসের সেতু</div>
+        <img src="./icon-192.png" alt="Gram Setu" style="width:76px;height:76px;border-radius:18px;display:block;margin:0 auto 10px;box-shadow:0 8px 20px -10px rgba(15,23,42,.5);">
+        <div style="font-size:26px;font-weight:700;color:#163a73;line-height:1.2;">গ্রাম সেতু</div>
+        <div style="font-size:13px;color:#64748b;margin-top:2px;">Gram Setu · গ্রাম আর অফিসের সেতু</div>
+        <div class="lg-stripe"></div>
       </div>
 
-      <div class="login-title">
-
-        🔐 User Login
-
+      <div class="login-title lg-title">
+        <div class="lg-h">Login করুন</div>
+        <div class="lg-s">Admin-এর দেওয়া Username আর PIN দিন</div>
       </div>
 
 
@@ -1755,7 +1777,9 @@ setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
           type="password"
           inputmode="numeric"
           placeholder="PIN"
-          autocomplete="current-password">
+          autocomplete="current-password"
+          style="padding-right:48px;">
+        <button type="button" class="lg-eye" aria-label="PIN দেখাও / লুকাও" onclick="var i=document.getElementById('pin');i.type=i.type==='password'?'text':'password';this.classList.toggle('on',i.type==='text');"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
 
       </div>
 
@@ -1777,10 +1801,9 @@ setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
 
       </div>
 
-      <div class="login-branding" style="text-align:center;margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;">
-        <div style="font-size:12px;color:#475569;">Developed &amp; Maintained by</div>
-        <div style="font-size:14px;font-weight:800;color:#0f172a;margin-top:3px;">Koushik Sarkar (VLE)</div>
-        <button class="btn-light btn-small" style="margin-top:10px;" onclick="openUserGuide()">❔ User Guide &amp; Help</button>
+      <div class="login-branding" style="text-align:center;margin-top:12px;">
+        <button type="button" class="lg-help" onclick="openUserGuide()">User Guide &amp; Help ›</button>
+        <div style="font-size:11.5px;color:#94a3b8;margin-top:10px;">Developed by <b style="color:#475569;">Koushik Sarkar (VLE)</b><span id="lgVer"></span></div>
       </div>
 
       <div id="userGuideModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.65);z-index:9999;padding:12px;overflow:auto;">
@@ -5587,7 +5610,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 }
 </script>
 
-<script src="./js/i18n.js?v=20261208a"></script>
+<script src="./js/i18n.js?v=20261208b"></script>
 </body>
 
 </html>

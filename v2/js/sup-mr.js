@@ -1,0 +1,168 @@
+/* Gram Setu Supervisor app: 🔍 MR দেখো (2026-12-08)
+   View only. The photo Worker reads the PUBLIC portal Muster Roll report (Citizen_html/Musternew.aspx)
+   for the supervisor's own GP and sends back names + P/A per day + totals. Nothing is saved: not in
+   Supabase, not on the phone. Closing the page clears it.
+   Steps: ① work খোঁজা (code-এর শেষ কয়েকটা সংখ্যা বা নাম) → ② MR নং বাছা → ③ MR দেখা */
+(function () {
+  'use strict';
+  var S = { works: [], work: null, rolls: [], busy: false, seq: 0 };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var $ = function (id) { return document.getElementById(id); };
+
+  var CSS = '' +
+    '#mrPage .ac-body{padding:12px;max-width:760px;margin:0 auto;}' +
+    '.mr-q{display:flex;gap:8px;margin:4px 0 6px;}.mr-q input{flex:1;min-width:0;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #cbd5e1;border-radius:12px;background:#fff;}' +
+    '.mr-q button{flex:none;}.mr-hint{font-size:12.5px;color:#64748b;margin:0 2px 10px;line-height:1.45;}' +
+    '.mr-msg{margin:10px 0;padding:10px 12px;border-radius:12px;font-size:13.5px;line-height:1.45;background:#f1f5f9;color:#334155;}' +
+    '.mr-msg.err{background:#fef2f2;color:#991b1b;}.mr-msg a{color:inherit;font-weight:700;}' +
+    '.mr-item{display:block;width:100%;text-align:left;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:11px 12px;margin:0 0 8px;font:inherit;color:#0f172a;cursor:pointer;}' +
+    '.mr-item b{display:block;font-size:13.5px;word-break:break-all;}.mr-item small{display:block;font-size:12px;color:#64748b;margin-top:3px;line-height:1.35;}' +
+    '.mr-crumb{font-size:12.5px;color:#475569;margin:2px 0 10px;line-height:1.4;}.mr-crumb button{border:0;background:none;color:#2563eb;font:inherit;font-weight:700;padding:0;cursor:pointer;}' +
+    '.mr-head{background:#fff;border-radius:14px;padding:12px;margin-bottom:10px;border:1px solid #e2e8f0;}' +
+    '.mr-head h3{margin:0 0 4px;font-size:15px;}.mr-head .ln{font-size:12.5px;color:#475569;line-height:1.5;word-break:break-word;}' +
+    '.mr-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px;}.mr-sum div{background:#f8fafc;border-radius:10px;padding:7px 4px;text-align:center;}' +
+    '.mr-sum b{display:block;font-size:16px;}.mr-sum small{font-size:11px;color:#64748b;}' +
+    '.mr-w{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:10px 12px;margin-bottom:8px;}' +
+    '.mr-w .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;}.mr-w .nm{font-weight:800;font-size:14px;}' +
+    '.mr-w .jc{font-size:11.5px;color:#64748b;}.mr-w .tot{flex:none;font-weight:800;font-size:13px;background:#eef2ff;color:#3730a3;border-radius:10px;padding:3px 8px;}' +
+    '.mr-d{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 4px;}.mr-d span{width:26px;text-align:center;font-size:12px;font-weight:800;border-radius:7px;padding:3px 0;background:#f1f5f9;color:#94a3b8;}' +
+    '.mr-d span.P{background:#dcfce7;color:#166534;}.mr-d span.A{background:#fee2e2;color:#991b1b;}.mr-d span i{display:block;font-style:normal;font-size:9px;font-weight:600;opacity:.7;}' +
+    '.mr-w .ft{font-size:11.5px;color:#64748b;line-height:1.45;}.mr-mob{color:#a16207;font-weight:700;}' +
+    '.mr-daily{font-size:12px;color:#475569;margin:6px 2px 14px;}';
+
+  function build() {
+    if ($('mrPage')) return;
+    var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    var d = document.createElement('div');
+    d.className = 'acpage'; d.id = 'mrPage'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true');
+    d.innerHTML = '<div class="ac-top"><button class="btn-light btn-small" type="button" id="mrBack">← ফিরে যান</button><b>🔍 MR দেখো</b></div>' +
+      '<div class="ac-body"><div id="mrView"></div></div>';
+    document.body.appendChild(d);
+    $('mrBack').onclick = back;
+  }
+
+  function show(html) { $('mrView').innerHTML = html; $('mrPage').scrollTop = 0; }
+  function loading(t) { show('<div class="mr-msg">⏳ ' + esc(t) + '</div>'); }
+  function errBox(e) {
+    var code = (e && e.code) || '', d = (e && e.data) || {};
+    var t = code === 'NETWORK' ? 'Internet নেই বা দুর্বল। আবার চেষ্টা করুন।'
+      : code === 'TOO_FAST' ? 'খুব তাড়াতাড়ি অনেকবার খোঁজা হয়েছে। এক মিনিট পরে আবার চেষ্টা করুন।'
+      : code === 'NOT_AUTHORIZED' ? 'এই login-এ MR দেখার অনুমতি নেই।'
+      : code === 'NO_GP' ? 'আপনার login-এ GP বসানো নেই। Admin-কে বলুন।'
+      : code === 'MR_NOT_FOUND' ? 'এই MR এখন portal-এ পাওয়া গেল না। আবার খুঁজে দেখুন।'
+      : code === 'PORTAL' || code === 'MR_NOT_READ' ? 'Portal-এর report এখন খুলছে না (ব্যস্ত বা বন্ধ)। কিছুক্ষণ পরে আবার চেষ্টা করুন।'
+      : 'MR আনা গেল না (' + esc(code || 'error') + ')। আবার চেষ্টা করুন।';
+    var link = d.gpUrl ? ' <a href="' + esc(d.gpUrl) + '" target="_blank" rel="noopener">Portal-এ নিজে খুলুন ›</a>' : '';
+    return '<div class="mr-msg err">' + t + link + '</div>';
+  }
+  function call(params, wait, then, onErr) {
+    if (S.busy) return;
+    S.busy = true; var my = ++S.seq; loading(wait);
+    GramgSB.mr(params).then(function (r) { S.busy = false; if (my === S.seq) then(r); },
+      function (e) { S.busy = false; if (my === S.seq) onErr(e); });
+  }
+
+  // ① search
+  function searchView(msg) {
+    S.work = null;
+    show('<div class="mr-q"><input id="mrQ" inputmode="search" autocomplete="off" placeholder="Work code-এর শেষ সংখ্যা বা নাম" value="' + esc(S.q || '') + '">' +
+      '<button class="btn-primary" type="button" id="mrGo">খুঁজুন</button></div>' +
+      '<div class="mr-hint">যেমন 7775 বা DRAINAGE। শুধু আপনার GP-র যে MR ভরা হয়েছে (Filled) সেগুলো দেখাবে। শুধু দেখা যাবে, কিছু save হবে না।</div>' +
+      (msg || '') + worksHtml());
+    $('mrGo').onclick = find;
+    $('mrQ').onkeydown = function (ev) { if (ev.key === 'Enter') find(); };
+    bindWorks();
+  }
+  function worksHtml() {
+    if (!S.works.length) return '';
+    return S.works.map(function (w, i) {
+      return '<button type="button" class="mr-item" data-i="' + i + '"><b>' + esc(w.code) + '</b><small>' + esc(w.name) + '</small></button>';
+    }).join('');
+  }
+  function bindWorks() {
+    Array.prototype.forEach.call(document.querySelectorAll('#mrView .mr-item[data-i]'), function (b) {
+      b.onclick = function () { openWork(S.works[+b.getAttribute('data-i')]); };
+    });
+  }
+  function find() {
+    var q = ($('mrQ').value || '').trim();
+    if (q.length < 3) { searchView('<div class="mr-msg err">কমপক্ষে ৩টে অক্ষর বা সংখ্যা লিখুন।</div>'); return; }
+    S.q = q; S.works = [];
+    call({ a: 'works', q: q }, 'Portal থেকে work খুঁজছে…', function (r) {
+      S.works = r.works || [];
+      searchView(S.works.length ? '' : '<div class="mr-msg">"' + esc(q) + '" দিয়ে আপনার GP-তে কোনো work পাওয়া গেল না।</div>');
+      if (S.works.length === 1) openWork(S.works[0]);
+    }, function (e) { searchView(errBox(e)); });
+  }
+
+  // ② muster rolls of one work
+  function crumb(extra) {
+    return '<div class="mr-crumb"><button type="button" id="mrToSearch">‹ খোঁজা</button> · <b>' + esc(S.work.code) + '</b>' + (extra || '') + '</div>';
+  }
+  function openWork(w) {
+    S.work = w; S.rolls = [];
+    call({ a: 'rolls', w: w.code }, 'Muster roll-এর list আনছে…', function (r) {
+      S.rolls = r.rolls || []; rollsView();
+    }, function (e) { show(crumb() + errBox(e)); bindCrumb(); });
+  }
+  function rollsView() {
+    var w = S.work, list = S.rolls.slice().reverse();          // newest MR first
+    show(crumb() + '<div class="mr-hint">' + esc(w.name) + '</div>' +
+      (list.length ? list.map(function (x, i) {
+        return '<button type="button" class="mr-item" data-r="' + esc(x.v) + '"><b>MR ' + esc(x.no) + '</b><small>' + esc(x.from) + ' থেকে ' + esc(x.to) + '</small></button>';
+      }).join('') : '<div class="mr-msg">এই work-এ এখনও কোনো filled muster roll নেই।</div>'));
+    bindCrumb();
+    Array.prototype.forEach.call(document.querySelectorAll('#mrView .mr-item[data-r]'), function (b) {
+      b.onclick = function () { openRoll(b.getAttribute('data-r')); };
+    });
+  }
+  function bindCrumb() {
+    var b = $('mrToSearch'); if (b) b.onclick = function () { searchView(''); };
+    var r = $('mrToRolls'); if (r) r.onclick = rollsView;
+  }
+
+  // ③ one muster roll
+  function openRoll(v) {
+    call({ a: 'roll', w: S.work.code, m: v }, 'Muster roll পড়ছে…', function (r) { rollView(r.roll || {}); },
+      function (e) { show(crumb() + errBox(e)); bindCrumb(); });
+  }
+  function rollView(m) {
+    var h = m.head || {}, cols = m.cols || [], rows = m.rows || [];
+    var html = '<div class="mr-crumb"><button type="button" id="mrToSearch">‹ খোঁজা</button> · <button type="button" id="mrToRolls">‹ MR list</button></div>' +
+      '<div class="mr-head"><h3>MR ' + esc(h.mr) + ' · ' + esc(h.from) + ' – ' + esc(h.to) + '</h3>' +
+      '<div class="ln">' + esc(h.code) + '</div><div class="ln">' + esc(h.name) + '</div>' +
+      (h.mb ? '<div class="ln">MB ' + esc(h.mb) + (h.page ? ' · Page ' + esc(h.page) : '') + '</div>' : '') +
+      '<div class="mr-sum"><div><b>' + rows.length + '</b><small>শ্রমিক</small></div><div><b>' + esc(m.mandays || '–') + '</b><small>মোট দিন</small></div>' +
+      '<div><b>' + (m.cash ? '₹' + esc(m.cash) : '–') + '</b><small>মোট টাকা</small></div></div></div>';
+    html += rows.map(function (x) {
+      var days = (x.d || []).map(function (a, i) {
+        var k = /^P$/i.test(a) ? 'P' : /^A$/i.test(a) ? 'A' : '';
+        return '<span class="' + k + '"><i>' + esc(cols[i] || i + 1) + '</i>' + esc(a || '·') + '</span>';
+      }).join('');
+      var ft = [x.vil, x.wl ? 'WL ' + x.wl : '', x.cash ? '₹' + x.cash : '', x.by ? 'হাজিরা: ' + x.by : '', x.ek ? 'eKYC ' + x.ek : ''].filter(Boolean).map(esc).join(' · ');
+      return '<div class="mr-w"><div class="top"><div><div class="nm">' + esc(x.n) + '. ' + esc(x.name) + '</div><div class="jc">' + esc(x.reg) + '</div></div>' +
+        '<div class="tot">' + esc(x.tot || 0) + ' দিন</div></div><div class="mr-d">' + days + '</div>' +
+        '<div class="ft">' + ft + (x.mob ? ' · <span class="mr-mob">📱 Mobile হাজিরা</span>' : '') + '</div></div>';
+    }).join('');
+    if ((m.daily || []).length) html += '<div class="mr-daily">প্রতিদিন উপস্থিত: ' + m.daily.map(function (n, i) { return esc(cols[i] || i + 1) + '→' + esc(n); }).join(', ') + '</div>';
+    if (!rows.length) html += '<div class="mr-msg">এই MR-এ কোনো শ্রমিক পাওয়া গেল না।</div>';
+    show(html); bindCrumb();
+  }
+
+  function back() {
+    if (S.busy) S.seq++;                           // ignore an answer still on its way
+    S.busy = false;
+    close();
+  }
+  function close() {
+    S.works = []; S.work = null; S.rolls = []; S.q = '';
+    if ($('mrView')) $('mrView').innerHTML = '';   // nothing stays on the phone
+    if (typeof window.closePage === 'function') window.closePage('mrPage'); else $('mrPage').classList.remove('show');
+  }
+  window.openMrSearch = function () {
+    if (!window.GramgSB || !GramgSB.mr) return;
+    build(); searchView('');
+    if (typeof window.openPage === 'function') window.openPage('mrPage'); else $('mrPage').classList.add('show');
+    setTimeout(function () { var q = $('mrQ'); if (q) q.focus(); }, 50);
+  };
+})();

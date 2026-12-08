@@ -1844,6 +1844,7 @@
         <button type="button" class="nh-tile" onclick="openSec('abps')"><span class="gs-n" id="gsNAbps"></span><i><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/><path d="M16 11l2 2 4-4"/></svg></i><b>eKYC / ABPS</b></button>
         <button type="button" class="nh-tile" onclick="openSec('req')"><span class="gs-n" id="gsNReq"></span><i><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg></i><b>অনুরোধ ও নোট</b></button>
         <button type="button" class="nh-tile" onclick="openSansadPick()"><i><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></i><b>আমার সংসদ নির্বাচন</b></button>
+        <button type="button" class="nh-tile" onclick="openMrSearch()"><i><svg viewBox="0 0 24 24"><rect x="4" y="3" width="13" height="17" rx="2"/><path d="M8 8h5M8 12h3"/><circle cx="16.5" cy="16.5" r="3.5"/><path d="M19 19l2.5 2.5"/></svg></i><b>MR দেখো</b></button>
         <button type="button" class="nh-tile wide" id="nhSync" onclick="homeSync()"><i><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4"/></svg></i><span><b>অফলাইন ডেটা সিঙ্ক</b><small id="gsData"></small></span></button>
       </div>
       <div class="gs-sh"><span>সাম্প্রতিক list</span><button type="button" onclick="openSec('list')">সব ›</button></div>
@@ -2366,7 +2367,7 @@
   </div>
 
 <script src="./js/config.js?v=20261106b"></script>
-<script src="./js/sb-client.js?v=20261120a"></script>
+<script src="./js/sb-client.js?v=20261208a"></script>
 <script src="./js/gramg-adapter.js?v=20261130a"></script>
 <script>
 
@@ -5557,6 +5558,7 @@ document.getElementById('workName').addEventListener('change',function(e){ gramg
 })();
 </script>
 <script src="./js/sup-requests.js?v=20261121c"></script>
+<script src="./js/sup-mr.js?v=20261208a"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', function(){

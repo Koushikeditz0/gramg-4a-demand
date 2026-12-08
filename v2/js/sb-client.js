@@ -242,7 +242,7 @@
           return res.text().then(function (t) {
             var d = null; try { d = JSON.parse(t); } catch (e) {}
             var code = (d && d.error) || ('HTTP ' + res.status);
-            throw ApiError(code, code, { status: res.status });
+            var er = ApiError(code, code, { status: res.status }); er.data = d; throw er;
           });
         }
         return res;
@@ -304,7 +304,15 @@
     return worker('GET', '/reports/' + kind + '?prefix=' + encodeURIComponent(prefix)).then(function (r) { return r.json(); });
   }
 
+  // Muster Roll search (Supervisor app, view only): the Worker reads the public portal report, nothing is saved
+  function mr(params) {
+    if (!workerUrl()) return Promise.reject(ApiError('NO_WORKER', 'PHOTO_WORKER_URL missing'));
+    var q = Object.keys(params).map(function (k) { return k + '=' + encodeURIComponent(params[k]); }).join('&');
+    return worker('GET', '/mr?' + q).then(function (r) { return r.json(); });
+  }
+
   var api = {
+    mr: mr,
     signIn: signIn, signOut: signOut, rpc: rpc, shareReads: shareReads, quickRetry: quickRetry, callFunction: callFunction, storage: storage, photos: photos, register: register, payReport: payReport,
     hasSession: function () { return !!session; },
     userId: function () { return session && session.user_id; },

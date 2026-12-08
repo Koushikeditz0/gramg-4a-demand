@@ -169,7 +169,10 @@
       '<div><b>' + (m.cash ? '₹' + esc(m.cash) : '–') + '</b><small>মোট টাকা</small></div></div></div>';
     if (rows.length) {
       // same columns as the portal's Muster Roll page (bank columns left out); swipe left/right on the phone
-      var th = ['S.No', 'Name/RegNo', 'Caste', 'Village'].concat(cols, ['Total Attendance', 'Wage Per Day', 'Amt Due', 'Total Cash payment', 'Wagelist No.', 'Status', 'Attendance By', 'eKyc Status']);
+      // one wage list for the whole MR (usual case) → shown once above, not in every row
+      var wls = rows.map(function (x) { return x.wl; }).filter(function (v, i, a) { return v && a.indexOf(v) === i; }), oneWl = wls.length <= 1;
+      var th = ['S.No', 'Name/RegNo', 'Caste', 'Village'].concat(cols, ['Total Attendance', 'Wage Per Day', 'Amt Due', 'Total Cash payment'], oneWl ? [] : ['Wagelist No.'], ['Status', 'Attendance By', 'eKyc Status']);
+      if (oneWl) html += '<div class="mr-head" style="padding:9px 12px"><div class="ln">Wagelist No.: <b>' + esc(wls[0] || 'এখনও হয়নি') + '</b></div></div>';
       html += '<div class="mr-swipe">↔ পুরো table দেখতে ডানে-বাঁয়ে সরান। হলুদ সারি = Mobile হাজিরা।</div><div class="mr-scroll"><table class="mr-grid"><thead><tr>' +
         th.map(function (t) { return '<th>' + esc(t) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         rows.map(function (x) {
@@ -177,9 +180,9 @@
             '<td>' + esc(x.caste) + '</td><td>' + esc(x.vil) + '</td>' +
             (x.d || []).map(function (a) { var k = /^P$/i.test(a) ? 'P' : /^A$/i.test(a) ? 'A' : ''; return '<td class="c ' + k + '">' + esc(a) + '</td>'; }).join('') +
             '<td class="c">' + esc(x.tot) + '</td><td class="r">' + esc(x.wage) + '</td><td class="r">' + esc(x.amt) + '</td><td class="r">' + esc(x.cash) + '</td>' +
-            '<td>' + esc(x.wl) + '</td><td>' + esc(x.st) + '</td><td>' + esc(x.by) + '</td><td>' + esc(x.ek) + '</td></tr>';
+            (oneWl ? '' : '<td>' + esc(x.wl) + '</td>') + '<td>' + esc(x.st) + '</td><td>' + esc(x.by) + '</td><td>' + esc(x.ek) + '</td></tr>';
         }).join('') +
-        ((m.daily || []).length ? '<tr class="dl"><td></td><td colspan="3" class="r">Daily Attendance</td>' + m.daily.map(function (n) { return '<td class="c">' + esc(n) + '</td>'; }).join('') + '<td colspan="8"></td></tr>' : '') +
+        ((m.daily || []).length ? '<tr class="dl"><td></td><td colspan="3" class="r">Daily Attendance</td>' + m.daily.map(function (n) { return '<td class="c">' + esc(n) + '</td>'; }).join('') + '<td colspan="' + (oneWl ? 7 : 8) + '"></td></tr>' : '') +
         '</tbody></table></div>';
     } else html += '<div class="mr-msg">এই MR-এ কোনো শ্রমিক পাওয়া গেল না।</div>';
     show(html); bindCrumb(); bindPicker();

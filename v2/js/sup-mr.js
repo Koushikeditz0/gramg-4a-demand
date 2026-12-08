@@ -38,7 +38,8 @@
     '.mr-r{display:grid;grid-template-columns:22px 1fr auto;gap:2px 8px;align-items:center;padding:8px 10px;border-bottom:1px solid #f1f5f9;}.mr-r:last-child{border-bottom:0;}' +
     '.mr-r .no{font-size:12px;color:#94a3b8;font-weight:700;}.mr-r .nm{font-size:13.5px;font-weight:800;line-height:1.25;}.mr-r .nm small{display:block;font-weight:500;font-size:11px;color:#64748b;}' +
     '.mr-r .tot{font-weight:800;font-size:13px;color:#3730a3;text-align:right;white-space:nowrap;}.mr-r .tot small{display:block;font-weight:600;font-size:11px;color:#64748b;}' +
-    '.mr-r .pa{grid-column:2/4;font-family:ui-monospace,Menlo,monospace;font-size:13px;font-weight:800;letter-spacing:2px;}.mr-r .pa .P{color:#15803d;}.mr-r .pa .A{color:#dc2626;}.mr-r .pa .x{color:#cbd5e1;}' +
+    '.mr-r .pa{grid-column:2/4;font-family:ui-monospace,Menlo,monospace;font-size:13px;font-weight:800;}.mr-r .pa span,.mr-th .pa span{display:inline-block;width:20px;text-align:center;}' +
+    '.mr-th .pa{font-family:ui-monospace,Menlo,monospace;color:#475569;padding-left:30px;}.mr-r .pa .P{color:#15803d;}.mr-r .pa .A{color:#dc2626;}.mr-r .pa .x{color:#cbd5e1;}' +
     '.mr-r.mob{background:#fffbeb;}.mr-th{display:flex;justify-content:space-between;padding:7px 10px;background:#f8fafc;font-size:11.5px;color:#64748b;font-weight:700;}';
 
   function build() {
@@ -162,7 +163,7 @@
       '<div class="mr-sum"><div><b>' + rows.length + '</b><small>শ্রমিক</small></div><div><b>' + esc(m.mandays || '–') + '</b><small>মোট দিন</small></div>' +
       '<div><b>' + (m.cash ? '₹' + esc(m.cash) : '–') + '</b><small>মোট টাকা</small></div></div></div>';
     if (rows.length) {
-      html += '<div class="mr-tb"><div class="mr-th"><span>নাম · দিন ' + esc(cols.join(' ')) + '</span><span>মোট</span></div>' + rows.map(function (x) {
+      html += '<div class="mr-tb"><div class="mr-th"><span class="pa">' + cols.map(function (c) { return '<span>' + esc(c) + '</span>'; }).join('') + '</span><span>মোট</span></div>' + rows.map(function (x) {
         var pa = (x.d || []).map(function (a) {
           var k = /^P$/i.test(a) ? 'P' : /^A$/i.test(a) ? 'A' : 'x';
           return '<span class="' + k + '">' + esc(k === 'x' ? '·' : k) + '</span>';

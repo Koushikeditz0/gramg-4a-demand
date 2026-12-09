@@ -230,9 +230,11 @@ function makeRunner(o) {
     let left = 0;
     // the row limit per run is for the big Muster Track lists only; FTO lists are small and must never wait behind them
     if (t === 'mr') { if (up.length > budget) { left = up.length - budget; up = up.slice(0, Math.max(0, budget)); } budget -= up.length; }
-    for (let i = 0; i < Math.max(up.length, del.length, 1); i += 250) {
-      const last = i + 250 >= Math.max(up.length, del.length);
-      await worker('POST', 'push', { t, kind, prefix, rows: up.slice(i, i + 250), del: del.slice(i, i + 250), total: last && !left ? rows.length : undefined });
+    // Worker accepts max 300 rows + keys per push (rows AND deleted keys together) → 150 each (2026-12-09: 250+250 gave 413 TOO_MANY)
+    const CH = 150;
+    for (let i = 0; i < Math.max(up.length, del.length, 1); i += CH) {
+      const last = i + CH >= Math.max(up.length, del.length);
+      await worker('POST', 'push', { t, kind, prefix, rows: up.slice(i, i + CH), del: del.slice(i, i + CH), total: last && !left ? rows.length : undefined });
     }
     return { total: rows.length, up: up.length, del: del.length, left };
   }

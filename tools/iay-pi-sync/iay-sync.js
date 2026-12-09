@@ -301,6 +301,11 @@ async function payTick() {
   else if (!inRange(CFG.payHours) || Date.now() - (pay.lastAt || 0) < (CFG.payEvery - 5) * 60000) return;
   pay.lastAt = Date.now(); savePay();                    // counts as a run even if it fails (portal stays unbothered)
   try { await payRun(done); } catch (e) { log('❌ Payment reports failed: ' + e.message); }
+  // 2026-12-09: portal answered HTTP 401 to every report at night (02:12 / 02:50 runs) and the run counted as done → retry next tick
+  const l = pay.last;
+  if (l && l.at && Date.now() - new Date(l.at).getTime() < 3600e3 && !l.mr && !l.fto && (l.errors || []).some(x => /HTTP 401/.test(x))) {
+    pay.lastAt = 0; if (done) pay.nightDay = ''; savePay(); log('💳 Portal said HTTP 401 for every report — will try again in the next round');
+  }
 }
 
 // ---------------- Today's NMMS PD of the block → D1 (every NMMS_EVERY_MIN in NMMS_HOURS) ----------------

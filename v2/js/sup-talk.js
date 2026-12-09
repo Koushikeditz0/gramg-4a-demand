@@ -232,10 +232,7 @@
         // keep this phone linked to the person logged in now (another login on the same phone)
         saveSub(sub, null).then(function () {
           box.innerHTML = '';
-          var l = el('label', null, 'tk-nall'); var c = el('input'); c.type = 'checkbox'; c.checked = tk.push.all;
-          c.onchange = function () { saveSub(sub, c.checked).then(function () { showStatus(c.checked ? 'সব মেসেজে নোটিফিকেশন আসবে।' : 'শুধু Admin-এর মেসেজে নোটিফিকেশন আসবে।', 'success'); }); };
-          l.appendChild(c); l.appendChild(document.createTextNode(' নোটিফিকেশন চালু · সুপারভাইজারদের মেসেজেও'));
-          box.appendChild(l);
+          box.appendChild(el('span', '✓ নোটিফিকেশন চালু আছে। Admin মেসেজ দিলে ফোনে আসবে।'));
         }, function () { box.style.display = 'none'; });
       });
     });

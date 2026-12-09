@@ -1,8 +1,8 @@
 // v2 service worker: caches only the app shell (same origin). Data requests go to
 // Supabase (another origin) and are never cached, so offline never shows stale data
 // as if it were saved.
-const CACHE_NAME = 'gramg-4a-demand-v2.85.0';
-const APP_SHELL = ['./', './index.html', './manifest.json', './js/config.js?v=20261106b', './js/sb-client.js?v=20261208a', './js/sup-mr.js?v=20261208h', './js/sb-client.js?v=20261129a', './js/gramg-adapter.js?v=20261130a', './js/sup-requests.js?v=20261121c', './js/sup-talk.js?v=20261209a', './js/admin-talk.js?v=20261209a', './admin.html', './css/setu-tokens.css?v=20261208c', './js/iay-dash.js?v=20261208c', './js/admin.js?v=20261129b', './js/admin-masters.js?v=20261107e', './js/admin-villages.js?v=20261114a', './js/admin-signup.js?v=20261114a', './js/admin-aadhaar.js?v=20261116r', './js/admin-wlcaste.js?v=20261115a', './js/admin-registers.js?v=20261128a', './js/admin-iaytrk.js?v=20261207a', './js/admin-pipeline.js?v=20261208a', './js/admin-shell.js?v=20261209a', './js/admin-requests.js?v=20261121c', './js/admin-bankqueue.js?v=20261127a', './js/admin-masterdata.js?v=20261129b', './js/admin-dbver.js?v=20261209a', './js/admin-search.js?v=20261118a', './js/vendor/qrcode-1.4.4.js', './join.html', './js/import-map.js?v=20261020a', './js/i18n.js?v=20261208b', './iay.html', './report.html', './js/sb-client.js?v=20261202a', './js/report.js?v=20261202a', './js/report-pay.js?v=20261202a', './js/iay.js?v=20261206a', './js/iay-summary.js?v=20261110c', './icon-192.png?v=20261209b', './icon-512.png?v=20261209b', './icon-maskable-192.png?v=20261209b', './icon-maskable-512.png?v=20261209b', './apple-touch-icon.png?v=20261209b', './favicon-32.png?v=20261209b', './icon-shine.svg?v=20261209b', './logo-shine.svg?v=20261209b'];
+const CACHE_NAME = 'gramg-4a-demand-v2.86.0';
+const APP_SHELL = ['./', './index.html', './manifest.json', './js/config.js?v=20261106b', './js/sb-client.js?v=20261209a', './js/sup-mr.js?v=20261208h', './js/sb-client.js?v=20261129a', './js/gramg-adapter.js?v=20261130a', './js/sup-requests.js?v=20261121c', './js/sup-talk.js?v=20261209b', './js/admin-talk.js?v=20261209b', './admin.html', './css/setu-tokens.css?v=20261208c', './js/iay-dash.js?v=20261208c', './js/admin.js?v=20261129b', './js/admin-masters.js?v=20261107e', './js/admin-villages.js?v=20261114a', './js/admin-signup.js?v=20261114a', './js/admin-aadhaar.js?v=20261116r', './js/admin-wlcaste.js?v=20261115a', './js/admin-registers.js?v=20261128a', './js/admin-iaytrk.js?v=20261207a', './js/admin-pipeline.js?v=20261208a', './js/admin-shell.js?v=20261209a', './js/admin-requests.js?v=20261121c', './js/admin-bankqueue.js?v=20261127a', './js/admin-masterdata.js?v=20261129b', './js/admin-dbver.js?v=20261209b', './js/admin-search.js?v=20261118a', './js/vendor/qrcode-1.4.4.js', './join.html', './js/import-map.js?v=20261020a', './js/i18n.js?v=20261208b', './iay.html', './report.html', './js/sb-client.js?v=20261202a', './js/report.js?v=20261202a', './js/report-pay.js?v=20261202a', './js/iay.js?v=20261206a', './js/iay-summary.js?v=20261110c', './icon-192.png?v=20261209b', './icon-512.png?v=20261209b', './icon-maskable-192.png?v=20261209b', './icon-maskable-512.png?v=20261209b', './apple-touch-icon.png?v=20261209b', './favicon-32.png?v=20261209b', './icon-shine.svg?v=20261209b', './logo-shine.svg?v=20261209b'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(APP_SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {
@@ -25,4 +25,26 @@ self.addEventListener('fetch', e => {
     return;
   }
   e.respondWith(fresh().catch(() => caches.match(req).then(c => c || caches.match('./index.html'))));
+});
+
+// Setu Talk phone notifications (SQL v256): the Worker sends {title, body, url, tag}
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Setu Talk', {
+    body: d.body || '', tag: d.tag || 'setu-talk', renotify: true,
+    icon: './icon-192.png?v=20261209b', badge: './icon-192.png?v=20261209b', data: { url: d.url || './?talk=1' }
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const target = new URL((e.notification.data && e.notification.data.url) || './?talk=1', self.registration.scope);
+  const admin = /admin\.html/.test(target.pathname);
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) {
+      const u = new URL(c.url);
+      if (admin === /admin\.html/.test(u.pathname)) { c.postMessage({ setuTalk: 1 }); return c.focus(); }
+    }
+    return self.clients.openWindow(target.href);
+  }));
 });

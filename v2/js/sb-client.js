@@ -311,8 +311,14 @@
     return worker('GET', '/mr?' + q).then(function (r) { return r.json(); });
   }
 
+  // Setu Talk phone notifications (SQL v256): the Worker notifies the phones for these new messages
+  function push(ids) {
+    if (!workerUrl()) return Promise.resolve(null);
+    return worker('POST', '/push', JSON.stringify({ ids: ids }), 'application/json').then(function (r) { return r.json(); });
+  }
+
   var api = {
-    mr: mr,
+    mr: mr, push: push,
     signIn: signIn, signOut: signOut, rpc: rpc, shareReads: shareReads, quickRetry: quickRetry, callFunction: callFunction, storage: storage, photos: photos, register: register, payReport: payReport,
     hasSession: function () { return !!session; },
     userId: function () { return session && session.user_id; },

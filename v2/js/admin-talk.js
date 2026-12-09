@@ -18,7 +18,7 @@
 
   var POLL_MS = 8000, MAX_KB = 580;
   var tk = { gp: null, msgs: [], byId: {}, last: 0, since: null, super: false, settings: null, members: [], img: null, imgKb: 0,
-             urls: {}, timer: null, seq: 0, busy: false, oldest: null, cleaned: {} };
+             urls: {}, timer: null, seq: 0, busy: false, oldest: null, cleaned: {}, reply: null };
 
   // ---------------------------------------------------------------- helpers
   function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
@@ -31,7 +31,7 @@
     var map = { NOT_AUTHORIZED: 'You are not allowed to do this.', NOT_FOUND: 'Not found. Refresh.', EMPTY: 'Write something or add a photo.',
                 TOO_LONG: 'At most 1000 characters.', NO_AADHAAR: 'An Aadhaar number cannot be written here.',
                 BAD_IMAGE: 'Photo upload problem. Add the photo again.', BAD_INPUT: 'The input is not valid.',
-                PHOTO_TOO_BIG: 'The photo is too big.', NETWORK: 'Could not reach the server. Check the internet connection.' };
+                PHOTO_TOO_BIG: 'The photo is too big.', PUSH_NOT_SET: 'Phone notifications: the 2 secret keys are not in the Worker yet.', NETWORK: 'Could not reach the server. Check the internet connection.' };
     return map[e && e.code] || (e && e.hint) || (e && e.message) || String(e);
   }
   function ask(msg, yes) {
@@ -131,6 +131,7 @@
   }
   function row(m) {
     var d = el('div', null, 'tk-m' + (m.admin ? ' adm' : '') + (m.del ? ' del' : '') + (m.hidden && !m.del ? ' hid' : ''));
+    d.setAttribute('data-mid', m.id);
     var h = el('div', null, 'tk-h');
     h.appendChild(el('b', m.name || '—'));
     if (m.admin) h.appendChild(el('span', 'Admin', 'tk-tag'));
@@ -138,6 +139,12 @@
     if (m.pin) h.appendChild(el('span', 'Pinned', 'pill tk-mute'));
     if (m.reports) h.appendChild(el('span', 'Reported ' + m.reports, 'pill tk-ban'));
     d.appendChild(h);
+    if (m.reply) {
+      var q = el('div', null, 'tk-q'); q.appendChild(el('b', (m.reply.name || '—') + (m.reply.admin ? ' · Admin' : '')));
+      q.appendChild(el('span', m.reply.body == null ? '(deleted message)' : (m.reply.body || 'photo')));
+      q.onclick = function () { var x = document.querySelector('#tkFeed [data-mid="' + m.reply.id + '"]'); if (x) x.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+      d.appendChild(q);
+    }
     if (m.body) { var b = el('div', null, 'tk-b'); linkify(b, m.body); d.appendChild(b); }
     if (m.img) {
       var im = el('img', null, 'tk-img'); im.alt = 'photo';
@@ -151,6 +158,12 @@
     function btn(t, cls, fn) { var x = el('button', t, cls || 'btn-light'); x.type = 'button'; x.onclick = fn; a.appendChild(x); }
     if (m.del) btn('Bring back', 'btn-light', function () { act('admin_chat_delete', { p_id: m.id, p_undo: true }); });
     else {
+      btn('Reply', 'btn-light', function () { setReply(m); });
+      if (m.admin && m.members != null) {
+        var sb = el('button', 'Seen ' + (m.seen || 0) + ' / ' + m.members, 'btn-light tk-seen'); sb.type = 'button';
+        sb.title = 'Supervisors of this GP who opened Setu Talk after this message';
+        sb.onclick = function () { seenList(m, d); }; a.appendChild(sb);
+      }
       if (m.hidden) btn('Keep', 'btn-light', function () { act('admin_chat_delete', { p_id: m.id, p_undo: true }); });
       btn(m.pin ? 'Unpin' : 'Pin', 'btn-light', function () { act('admin_chat_pin', { p_id: m.id, p_on: !m.pin }); });
       btn('Delete', 'btn-danger', function () {
@@ -166,6 +179,29 @@
     d.appendChild(a);
     return d;
   }
+  // names of supervisors who saw / did not yet see an Admin message
+  function seenList(m, box) {
+    var old = box.querySelector('.tk-seenbox'); if (old) { old.remove(); return; }
+    SB.rpc('admin_chat_unseen', { p_id: m.id }).then(function (r) {
+      var w = el('div', null, 'tk-seenbox');
+      var s1 = el('div'); s1.appendChild(el('b', 'Seen (' + ((r && r.seen) || []).length + '): ')); s1.appendChild(document.createTextNode(((r && r.seen) || []).join(', ') || '—'));
+      var s2 = el('div'); s2.appendChild(el('b', 'Not yet (' + ((r && r.unseen) || []).length + '): ')); s2.appendChild(document.createTextNode(((r && r.unseen) || []).join(', ') || '—'));
+      w.appendChild(s1); w.appendChild(s2); box.appendChild(w);
+    }, function (e) { status(errText(e), 'err'); });
+  }
+  function setReply(m) {
+    tk.reply = m || null;
+    $('tkReplyBar').classList.toggle('hidden', !m);
+    if (m) { $('tkReplyName').textContent = 'Reply to ' + (m.name || '—') + (m.admin ? ' · Admin' : ''); $('tkReplyText').textContent = m.body || 'photo'; $('tkText').focus(); }
+  }
+  $('tkReplyX').addEventListener('click', function () { setReply(null); });
+  // ask the Worker to send the phone notifications of new messages (more calls while it says "left")
+  function notify(ids, round) {
+    if (!SB.push || !ids || !ids.length || (round || 0) > 8) return;
+    SB.push(ids).then(function (r) { if (r && r.left && r.left.length) notify(r.left, (round || 0) + 1); },
+      function (e) { if (e && e.code === 'PUSH_NOT_SET' && tk.super) status(errText(e), 'err'); });
+  }
+
   function act(fn, args) {
     SB.rpc(fn, args).then(function () { load(false); }, function (e) { status(errText(e), 'err'); });
   }
@@ -297,10 +333,13 @@
       }
       up.then(function () {
         loading('');
-        return SB.rpc('admin_chat_send', { p_gp_ids: gps, p_body: text || null, p_image_path: path, p_image_kb: path ? tk.imgKb : null, p_pin: $('tkPin').checked });
-      }).then(function (n) {
+        return SB.rpc('admin_chat_send', { p_gp_ids: gps, p_body: text || null, p_image_path: path, p_image_kb: path ? tk.imgKb : null, p_pin: $('tkPin').checked,
+                                           p_reply_to: tk.reply && gps.length === 1 ? tk.reply.id : null });
+      }).then(function (r) {
+        var n = (r && r.sent) || 0;
         $('tkText').value = ''; count(); $('tkPin').checked = false; $('tkAll').checked = false;
-        tk.img = null; $('tkPrev').classList.add('hidden');
+        tk.img = null; $('tkPrev').classList.add('hidden'); setReply(null);
+        notify((r && r.ids) || []);
         if (n > 1) status('Sent to ' + n + ' GPs ✓', 'ok');
         load(false); setTimeout(function () { $('tkFeed').scrollTop = $('tkFeed').scrollHeight; }, 400);
       }).catch(function (e) { loading(''); status(errText(e), 'err'); })
@@ -311,6 +350,110 @@
   $('tkShowDel').addEventListener('change', function () { render(true); });
   $('tkBig').addEventListener('click', function () { $('tkBig').classList.remove('show'); });
 
+  // ---------------------------------------------------------------- phone notifications (SQL v256)
+  // Super Admin makes the keys once, here in the browser: the public key goes to Supabase,
+  // the private key + PUSH_KEY are shown once to paste into the gramg-photo Worker as Secrets.
+  function b64u(buf) { var b = ''; new Uint8Array(buf).forEach(function (x) { b += String.fromCharCode(x); }); return btoa(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function unb64u(t) { t = String(t || '').replace(/-/g, '+').replace(/_/g, '/'); while (t.length % 4) t += '='; var bin = atob(t), o = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; }
+  function hex(buf) { return [].map.call(new Uint8Array(buf), function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
+  function pushOk() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window && window.isSecureContext; }
+
+  function pushLoad() {
+    SB.rpc('admin_push_status', {}).then(paintPush, function (e) {
+      var box = $('tkPushInfo'); box.textContent = missing(e) || (e && e.status === 404) ? 'Run supabase/2026-12-09_setu_talk_push_v256.sql first.' : errText(e);
+    });
+  }
+  function paintPush(st) {
+    st = st || {}; tk.pushSt = st;
+    var info = $('tkPushInfo'); info.innerHTML = '';
+    if (!st.ready) info.appendChild(el('div', st.super ? 'Not set up yet. Press "Set up" once.' : 'Not set up yet. The Super Admin sets it up once.'));
+    else {
+      info.appendChild(el('div', 'Ready · ' + (st.phones || 0) + ' phone(s) / browser(s) turned on'));
+      if (st.set_at) info.appendChild(el('div', 'Keys made ' + fmt(st.set_at), 'muted'));
+    }
+    $('tkPushSetup').classList.toggle('hidden', !st.super);
+    $('tkPushSetup').textContent = st.ready ? 'Make new keys' : 'Set up';
+    paintMine();
+  }
+  function setup() {
+    var again = tk.pushSt && tk.pushSt.ready;
+    (again ? ask('Make new keys? Every phone has to turn notifications on again, and you must paste the 2 new secrets into the Worker.', 'Make new keys') : Promise.resolve(true)).then(function (y) {
+      if (!y) return;
+      var pushKey, jwk;
+      crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']).then(function (k) {
+        return crypto.subtle.exportKey('jwk', k.privateKey);
+      }).then(function (j) {
+        jwk = JSON.stringify({ kty: 'EC', crv: 'P-256', x: j.x, y: j.y, d: j.d });
+        pushKey = b64u(crypto.getRandomValues(new Uint8Array(32)));
+        return crypto.subtle.digest('SHA-256', new TextEncoder().encode(pushKey));
+      }).then(function (h) {
+        var pub = b64u(new Uint8Array([4].concat([].slice.call(unb64u(JSON.parse(jwk).x)), [].slice.call(unb64u(JSON.parse(jwk).y)))));
+        return SB.rpc('admin_push_setup', { p_vapid_public: pub, p_key_hash: hex(h) });
+      }).then(function () {
+        showSecrets(jwk, pushKey); pushLoad();
+      }).catch(function (e) { status(errText(e), 'err'); });
+    });
+  }
+  function showSecrets(jwk, key) {
+    var box = $('tkPushKeys'); box.innerHTML = ''; box.classList.remove('hidden');
+    box.appendChild(el('b', 'Paste these 2 secrets into the Worker now (they are shown only once):'));
+    box.appendChild(el('div', 'Cloudflare → Workers & Pages → gramg-photo → Settings → Variables and Secrets → Add → Type: Secret → Deploy.', 'muted'));
+    [['VAPID_PRIVATE_JWK', jwk], ['PUSH_KEY', key]].forEach(function (x) {
+      var r = el('div', null, 'tk-key');
+      r.appendChild(el('b', x[0]));
+      var t = el('textarea'); t.readOnly = true; t.value = x[1]; t.rows = 2; r.appendChild(t);
+      var c = el('button', 'Copy', 'btn-light btn-small'); c.type = 'button';
+      c.onclick = function () { t.select(); (navigator.clipboard ? navigator.clipboard.writeText(x[1]) : Promise.reject()).then(function () { c.textContent = 'Copied ✓'; }, function () { document.execCommand('copy'); c.textContent = 'Copied ✓'; }); };
+      r.appendChild(c); box.appendChild(r);
+    });
+    var done = el('button', 'Done, I pasted both', 'btn-primary btn-small'); done.type = 'button';
+    done.onclick = function () { box.innerHTML = ''; box.classList.add('hidden'); };
+    box.appendChild(done);
+  }
+  // this browser (Admin's own PC / phone): notifications for supervisor messages
+  function mySub() {
+    if (!pushOk()) return Promise.resolve(null);
+    return navigator.serviceWorker.getRegistration('./').then(function (r) { return r ? r.pushManager.getSubscription() : null; }).catch(function () { return null; });
+  }
+  function paintMine() {
+    var c = $('tkPushMine'), w = $('tkPushMineWrap');
+    w.classList.toggle('hidden', !(tk.pushSt && tk.pushSt.ready) || !pushOk());
+    if (w.classList.contains('hidden')) return;
+    mySub().then(function (sub) {
+      if (!sub || Notification.permission !== 'granted') { c.checked = false; return; }
+      SB.rpc('push_mine', { p_endpoint: sub.endpoint }).then(function (r) { c.checked = !!(r && r.on); }, function () { c.checked = false; });
+    });
+  }
+  function toggleMine() {
+    var c = $('tkPushMine');
+    if (!c.checked) {
+      mySub().then(function (sub) { return sub && SB.rpc('push_unsubscribe', { p_endpoint: sub.endpoint }); })
+        .then(function () { status('Notifications off on this browser.', 'ok'); pushLoad(); }, function (e) { status(errText(e), 'err'); });
+      return;
+    }
+    SB.rpc('push_public_key', {}).then(function (key) {
+      if (!key) throw new Error('Set up phone notifications first.');
+      return Notification.requestPermission().then(function (p) {
+        if (p !== 'granted') throw new Error('Notifications are blocked for this site in the browser settings.');
+        return navigator.serviceWorker.register('./service-worker.js').then(function () { return navigator.serviceWorker.ready; });
+      }).then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (old) {
+          return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(key) });
+        });
+      });
+    }).then(function (sub) {
+      var j = sub.toJSON();
+      return SB.rpc('push_subscribe', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_all: true });
+    }).then(function () { status('Notifications on: supervisor messages will show on this browser.', 'ok'); pushLoad(); },
+            function (e) { c.checked = false; status(e.message && !e.code ? e.message : errText(e), 'err'); });
+  }
+  $('tkPushSetup').addEventListener('click', setup);
+  $('tkPushMine').addEventListener('change', toggleMine);
+  // a tap on a Setu Talk notification while this page is open → show Setu Talk
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
+    if (e.data && e.data.setuTalk) { var b = document.querySelector('.tab[data-tab="talk"]'); if (b) b.click(); }
+  });
+
   // ---------------------------------------------------------------- tab + polling
   function poll() {
     clearTimeout(tk.timer);
@@ -320,7 +463,7 @@
     b.addEventListener('click', function () {
       var mine = b.dataset.tab === 'talk';
       $('tab-talk').classList.toggle('hidden', !mine);
-      if (mine) { copyGps(); tk.noOlder = false; load(true); poll(); }
+      if (mine) { copyGps(); tk.noOlder = false; load(true); poll(); pushLoad(); }
     });
   });
   $('tkGp').addEventListener('change', function () { tk.noOlder = false; load(true); });

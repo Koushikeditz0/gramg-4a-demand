@@ -12,6 +12,7 @@
      GET  /photo?path=...                      → the JPEG
      POST /delete   {"paths": [...]}           → {"deleted": n}
    Setu Talk photos (SQL v255) use the same /photo route: file name r2c….jpg.
+   Setu Talk phone notifications (SQL v256): POST /push — see pushSend() below.
 
    Work Register (Report page 📒 tab), stored in the same R2 bucket under register/:
      PUT  /register?prefix=WB-08-005-014   from the Raspberry Pi, header X-Register-Key
@@ -814,6 +815,107 @@ async function mrSearch(token, url) {
   }
 }
 
+/* ---------------------------------------------------------------------
+   Setu Talk phone notifications (Web Push, SQL v256)
+     POST /push {"ids":[message ids]}  with the SENDER's login token.
+   The Worker asks Supabase chat_push_targets() (sender token + PUSH_KEY)
+   for the phones to notify, encrypts the text for each phone (RFC 8291,
+   aes128gcm) and signs with the VAPID key (RFC 8292). Secrets (Worker
+   settings → Variables and Secrets): VAPID_PRIVATE_JWK, PUSH_KEY. Both are
+   made once in Admin panel → Setu Talk → "Set up phone notifications".
+   Free plan: at most 50 outgoing requests per call, so one call notifies
+   about 40 phones; the page calls again while "left" is not empty.
+   --------------------------------------------------------------------- */
+const PUSH_BATCH = 40;
+function b64u(buf) {
+  const b = new Uint8Array(buf); let s = '';
+  for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function unb64u(s) {
+  s = String(s || '').replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+  const bin = atob(s), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function cat(...parts) {
+  const n = parts.reduce((a, p) => a + p.length, 0), out = new Uint8Array(n); let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+const enc = new TextEncoder();
+async function hkdf(salt, ikm, info, len) {
+  const k = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt, info }, k, len * 8));
+}
+// RFC 8291: one record, aes128gcm
+async function pushEncrypt(payload, p256dh, authSecret) {
+  const ua = unb64u(p256dh), auth = unb64u(authSecret);
+  const eph = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey('raw', eph.publicKey));
+  const uaKey = await crypto.subtle.importKey('raw', ua, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+  const secret = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: uaKey }, eph.privateKey, 256));
+  const ikm = await hkdf(auth, secret, cat(enc.encode('WebPush: info\0'), ua, asPub), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, enc.encode('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = await hkdf(salt, ikm, enc.encode('Content-Encoding: nonce\0'), 12);
+  const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, key, cat(enc.encode(payload), new Uint8Array([2]))));
+  const head = new Uint8Array(21); head.set(salt, 0); new DataView(head.buffer).setUint32(16, 4096); head[20] = 65;
+  return cat(head, asPub, ct);
+}
+// RFC 8292: VAPID JWT (ES256), one per push service origin
+async function vapidAuth(jwkText, endpoint, cache) {
+  const aud = new URL(endpoint).origin;
+  if (cache[aud]) return cache[aud];
+  const jwk = JSON.parse(jwkText);
+  const key = await crypto.subtle.importKey('jwk', { kty: 'EC', crv: 'P-256', x: jwk.x, y: jwk.y, d: jwk.d, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const pub = b64u(cat(new Uint8Array([4]), unb64u(jwk.x), unb64u(jwk.y)));
+  const h = b64u(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const c = b64u(enc.encode(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://gramsetu.koushiktech.co.in' })));
+  const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(h + '.' + c));
+  cache[aud] = 'vapid t=' + h + '.' + c + '.' + b64u(sig) + ', k=' + pub;
+  return cache[aud];
+}
+async function sbRpc(token, fn, args) {
+  const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, {
+    method: 'POST', headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(args)
+  });
+  if (r.status === 401) return { login: true };
+  if (!r.ok) return { error: (await r.text()).slice(0, 200) };
+  return { data: await r.json() };
+}
+async function pushSend(token, req, env) {
+  if (!env.VAPID_PRIVATE_JWK || !env.PUSH_KEY) return json({ error: 'PUSH_NOT_SET' }, 501);
+  const body = await req.json().catch(() => ({}));
+  const items = (Array.isArray(body.ids) ? body.ids : []).map((x) => (typeof x === 'object' ? x : { id: x, next: 0 }))
+    .filter((x) => Number.isInteger(Number(x.id))).slice(0, 20);
+  let budget = 46, sent = 0; const left = [], gone = [], ok = [], cache = {};
+  for (const it of items) {
+    if (budget < 3) { left.push(it); continue; }
+    budget--;
+    const r = await sbRpc(token, 'chat_push_targets', { p_message_id: Number(it.id), p_key: env.PUSH_KEY, p_offset: Number(it.next) || 0, p_limit: Math.min(PUSH_BATCH, budget - 2) });
+    if (r.login) return json({ error: 'JWT expired' }, 401);
+    if (r.error || !r.data) continue;
+    const d = r.data, payload = JSON.stringify({ title: d.title, body: d.body, url: d.url, tag: d.tag });
+    for (const t of d.targets || []) {
+      budget--;
+      try {
+        const res = await fetch(t.endpoint, {
+          method: 'POST', body: await pushEncrypt(payload, t.p256dh, t.auth),
+          headers: { Authorization: await vapidAuth(env.VAPID_PRIVATE_JWK, t.endpoint, cache), 'Content-Encoding': 'aes128gcm',
+                     'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high' }
+        });
+        if (res.status === 404 || res.status === 410) gone.push(t.endpoint);
+        else if (res.ok) { ok.push(t.endpoint); sent++; }
+      } catch (e) { /* one phone failing must not stop the others */ }
+    }
+    if (d.more) left.push({ id: it.id, next: d.next });
+  }
+  if (gone.length || ok.length) { await sbRpc(token, 'push_report', { p_key: env.PUSH_KEY, p_gone: gone, p_ok: ok.slice(0, 200) }); }
+  return json({ sent, gone: gone.length, left });
+}
+
 export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
@@ -847,6 +949,7 @@ export default {
 
     try {
       if (url.pathname === '/mr' && req.method === 'GET') return await mrSearch(token, url);
+      if (url.pathname === '/push' && req.method === 'POST') return await pushSend(token, req, env);
 
       if (url.pathname === '/photo' && (req.method === 'PUT' || req.method === 'GET')) {
         const path = url.searchParams.get('path') || '';

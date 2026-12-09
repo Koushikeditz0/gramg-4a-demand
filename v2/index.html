@@ -1628,6 +1628,18 @@
     .tk-prev{display:flex;gap:8px;align-items:center;margin-bottom:6px;font-size:12px;color:#64748b;} .tk-prev img{height:56px;border-radius:6px;border:1px solid #e5e1d8;}
     .tk-prev button{border:0;background:none;color:#b91c1c;font:inherit;font-size:12px;}
     .tk-lock{text-align:center;font-size:13px;color:#334155;padding:6px;} .tk-lock b{display:block;color:#0f172a;}
+    .tk-q{border-left:3px solid #1b4f9c;background:rgba(27,79,156,.07);border-radius:6px;padding:4px 8px;margin:2px 0 4px;font-size:12.5px;cursor:pointer;}
+    .tk-m.adm .tk-q{border-left-color:#ea580c;} .tk-q b{display:block;color:#1b4f9c;font-size:12px;} .tk-q span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:#475569;}
+    .tk-reply{display:flex;align-items:center;gap:8px;background:#f1efe9;border-left:3px solid #1b4f9c;border-radius:8px;padding:6px 8px;margin-bottom:6px;font-size:12.5px;}
+    .tk-reply span{flex:1;min-width:0;} .tk-reply b{display:block;color:#1b4f9c;font-size:12px;} .tk-reply i{font-style:normal;color:#475569;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .tk-reply button{border:0;background:none;font-size:16px;color:#64748b;padding:4px 8px;}
+    .tk-notif{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid #e5e1d8;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:13px;color:#334155;}
+    .tk-notif span{flex:1;min-width:160px;} .tk-nb{border:0;background:#1b4f9c;color:#fff;border-radius:99px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;}
+    .tk-nall{display:flex;gap:8px;align-items:center;font-size:12.5px;color:#475569;} .tk-nall input{width:18px;height:18px;}
+    .tk-menu{position:fixed;inset:0;background:rgba(15,23,42,.35);display:none;align-items:flex-end;z-index:10000;}
+    .tk-menu.show{display:flex;} .tk-menu>div{background:#fff;width:100%;border-radius:16px 16px 0 0;padding:8px 8px calc(10px + env(safe-area-inset-bottom));}
+    .tk-menu button{display:block;width:100%;text-align:left;border:0;background:none;font:inherit;font-size:15px;padding:13px 14px;border-radius:10px;color:#0f172a;}
+    .tk-menu button.bad{color:#b91c1c;} .tk-menu button.ghost{color:#64748b;text-align:center;}
     .tk-big{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;align-items:center;justify-content:center;z-index:10001;}
     .tk-big.show{display:flex;} .tk-big img{max-width:100vw;max-height:100vh;}
     /* ===== 📨 অনুরোধ ও নোট (2026-11-21, SQL v234, js/sup-requests.js) — indigo look ===== */
@@ -1994,9 +2006,11 @@ setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
     <div class="sec-page" id="talkPage">
       <div id="tkPin"></div>
       <div id="tkList"></div>
+      <div class="tk-notif" id="tkNotif" style="display:none"></div>
       <div class="tk-foot">
         <div class="tk-lock" id="tkLock" style="display:none"></div>
         <div id="tkBar">
+          <div class="tk-reply" id="tkReply" style="display:none"><span><b id="tkReplyName"></b><i id="tkReplyText"></i></span><button type="button" id="tkReplyX" aria-label="বাতিল">✕</button></div>
           <div class="tk-prev" id="tkPrev" style="display:none"><img id="tkPrevImg" alt=""><span>ছবি</span><button type="button" id="tkPrevX">সরাও</button></div>
           <div class="tk-bar">
             <label class="tk-ib" id="tkPhotoBtn" aria-label="ছবি"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M21 16l-5-5-8 8"/></svg><input type="file" id="tkFile" accept="image/*" hidden></label>
@@ -2006,6 +2020,7 @@ setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
         </div>
       </div>
       <div class="tk-big" id="tkBig"><img id="tkBigImg" alt=""></div>
+      <div class="tk-menu" id="tkMenu"><div id="tkMenuList"></div></div>
     </div>
 
     <!-- 📨 অনুরোধ ও নোট (SQL v234, js/sup-requests.js) -->
@@ -2465,7 +2480,7 @@ setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
   </div>
 
 <script src="./js/config.js?v=20261106b"></script>
-<script src="./js/sb-client.js?v=20261208a"></script>
+<script src="./js/sb-client.js?v=20261209a"></script>
 <script src="./js/gramg-adapter.js?v=20261130a"></script>
 <script>
 
@@ -5672,7 +5687,7 @@ document.getElementById('workName').addEventListener('change',function(e){ gramg
 })();
 </script>
 <script src="./js/sup-requests.js?v=20261121c"></script>
-<script src="./js/sup-talk.js?v=20261209a"></script>
+<script src="./js/sup-talk.js?v=20261209b"></script>
 <script src="./js/sup-mr.js?v=20261208h"></script>
 <script>
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

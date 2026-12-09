@@ -179,7 +179,7 @@ begin
   if p_vapid_public !~ '^[A-Za-z0-9_-]{80,100}$' or p_key_hash !~ '^[0-9a-f]{64}$' then raise exception 'BAD_INPUT' using errcode = '22023'; end if;
   insert into public.push_config as c (id, vapid_public, key_hash, set_at, set_by) values (1, p_vapid_public, p_key_hash, now(), auth.uid())
   on conflict (id) do update set vapid_public = excluded.vapid_public, key_hash = excluded.key_hash, set_at = now(), set_by = auth.uid();
-  delete from public.push_subscriptions;                    -- old subscriptions were made with the old key
+  delete from public.push_subscriptions where true;                  -- old subscriptions were made with the old key
 end $$;
 
 create or replace function public.admin_push_status()

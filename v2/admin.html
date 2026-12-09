@@ -1233,6 +1233,13 @@
       .tk-mem select{font-size:12px;padding:2px;}
       .pill.tk-ok{background:var(--gs-ok-soft);color:var(--gs-ok);} .pill.tk-mute{background:var(--gs-warn-soft);color:var(--gs-warn);} .pill.tk-ban{background:var(--gs-bad-soft);color:var(--gs-bad);}
       .tk-use{font-size:var(--gs-fs-xs);color:var(--gs-text);line-height:1.8;margin-top:6px;}
+      .tk-q{border-left:3px solid var(--gs-primary);background:var(--gs-bg);border-radius:6px;padding:3px 8px;margin-top:4px;font-size:var(--gs-fs-xs);cursor:pointer;}
+      .tk-q b{display:block;color:var(--gs-primary);} .tk-q span{color:var(--gs-muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .tk-seenbox{font-size:var(--gs-fs-xs);margin-top:6px;line-height:1.6;border-top:1px dashed var(--gs-line);padding-top:4px;}
+      .tk-rbar{display:flex;gap:8px;align-items:center;border-left:3px solid var(--gs-primary);background:var(--gs-bg);border-radius:6px;padding:4px 8px;margin-bottom:6px;font-size:var(--gs-fs-xs);}
+      .tk-rbar span{flex:1;min-width:0;} .tk-rbar b{display:block;color:var(--gs-primary);} .tk-rbar i{font-style:normal;color:var(--gs-muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+      .tk-keys{margin-top:8px;font-size:var(--gs-fs-xs);border:1px solid var(--gs-warn);background:var(--gs-warn-soft);border-radius:8px;padding:8px;}
+      .tk-key{margin-top:6px;} .tk-key textarea{width:100%;font-family:monospace;font-size:11px;}
       .tk-big{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:9999;cursor:zoom-out;}
       .tk-big.show{display:flex;} .tk-big img{max-width:94vw;max-height:92vh;border-radius:6px;}
     </style>
@@ -1249,6 +1256,7 @@
           <span><label class="check" style="margin:0;display:inline-flex;"><input type="checkbox" id="tkShowDel"><span>Show deleted</span></label></span></div>
         <div class="tk-feed" id="tkFeed"></div>
         <div class="tk-comp">
+          <div class="tk-rbar hidden" id="tkReplyBar"><span><b id="tkReplyName"></b><i id="tkReplyText"></i></span><button class="btn-light btn-small" id="tkReplyX" type="button">✕</button></div>
           <textarea id="tkText" maxlength="1000" placeholder="Write to everyone… (links and a photo are fine)"></textarea>
           <div class="tk-prev hidden" id="tkPrev"><img id="tkPrevImg" alt=""><span id="tkPrevInfo"></span><button class="btn-light btn-small" id="tkPrevX" type="button">Remove photo</button></div>
           <div class="tk-row">
@@ -1266,6 +1274,14 @@
           <label class="tk-sw"><span><b>Group on</b><small>Off = the Setu Talk tile and card are hidden in the Supervisor app</small></span><input type="checkbox" id="tkOn"></label>
           <label class="tk-sw"><span><b>Admin only</b><small>On = only Admins write; supervisors can still read</small></span><input type="checkbox" id="tkAdminOnly"></label>
           <label class="tk-sw"><span><b>Supervisors can send photos</b><small>Up to 10 a day each, about 300 KB</small></span><input type="checkbox" id="tkImages"></label>
+        </div>
+        <div class="card">
+          <h3 style="margin:0;">Phone notifications</h3>
+          <div class="muted">Supervisors get your messages on the phone even when the app is closed (they tap "নোটিফিকেশন চালু করুন" once in Setu Talk).</div>
+          <div class="tk-use" id="tkPushInfo">—</div>
+          <button class="btn-light btn-small hidden" id="tkPushSetup" type="button">Set up</button>
+          <label class="tk-sw hidden" id="tkPushMineWrap"><span><b>Notify me on this browser</b><small>New supervisor messages of your GP(s)</small></span><input type="checkbox" id="tkPushMine"></label>
+          <div class="tk-keys hidden" id="tkPushKeys"></div>
         </div>
         <div class="card">
           <h3 style="margin:0;">Members</h3>
@@ -1958,7 +1974,7 @@
 </div>
 
 <script src="./js/config.js?v=20261106b"></script>
-<script src="./js/sb-client.js?v=20261129a"></script>
+<script src="./js/sb-client.js?v=20261209a"></script>
 <script src="./js/import-map.js?v=20261020a"></script>
 <script src="./js/iay-dash.js?v=20261208c"></script>
 <script src="./js/admin.js?v=20261129b"></script>
@@ -1972,10 +1988,10 @@
 <script src="./js/admin-iaytrk.js?v=20261207a"></script>
 <script src="./js/admin-pipeline.js?v=20261208a"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
-<script src="./js/admin-dbver.js?v=20261209a"></script>
+<script src="./js/admin-dbver.js?v=20261209b"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>
 <script src="./js/admin-requests.js?v=20261121c"></script>
-<script src="./js/admin-talk.js?v=20261209a"></script>
+<script src="./js/admin-talk.js?v=20261209b"></script>
 <script src="./js/admin-bankqueue.js?v=20261127a"></script>
 <script src="./js/admin-masterdata.js?v=20261129b"></script>
 <script src="./js/admin-shell.js?v=20261209a"></script>

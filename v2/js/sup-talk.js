@@ -18,7 +18,8 @@
 
   var POLL_MS = 5000, MAX_KB = 300;
   var tk = { msgs: [], byId: {}, last: 0, since: null, me: {}, settings: { enabled: false }, pinned: [], home: null,
-             urls: {}, timer: null, busy: false, img: null, imgKb: 0, oldest: null, noOlder: false, setup: false, readSent: 0 };
+             urls: {}, timer: null, busy: false, img: null, imgKb: 0, oldest: null, noOlder: false, setup: false, readSent: 0,
+             reply: null, push: { key: undefined, on: false, all: false } };
 
   function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
   function bn(n) { return String(n).replace(/\d/g, function (d) { return '০১২৩৪৫৬৭৮৯'[d]; }); }
@@ -137,22 +138,114 @@
       if (m.admin) n.appendChild(el('span', 'Admin', 'tk-tag'));
       d.appendChild(n);
     }
+    if (m.reply) {
+      var q = el('div', null, 'tk-q'); q.appendChild(el('b', (m.reply.name || '') + (m.reply.admin ? ' · Admin' : '')));
+      q.appendChild(el('span', m.reply.body || 'মুছে ফেলা মেসেজ'));
+      q.onclick = function (ev) { ev.stopPropagation(); var x = document.querySelector('[data-mid="' + m.reply.id + '"]'); if (x) x.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+      d.appendChild(q);
+    }
     if (m.body) { var b = el('div', null, 'tk-b'); linkify(b, m.body); d.appendChild(b); }
     if (m.img) { var h = el('div', null, 'tk-img'); imgInto(h, m.img); d.appendChild(h); }
     else if (m.img_gone) d.appendChild(el('div', 'পুরোনো ছবি সরানো হয়েছে', 'tk-gone'));
     d.appendChild(el('div', fmt(m.at), 'tk-t'));
-    if (!m.mine && !m.admin) {
-      d.onclick = function () {
-        askYesNo({ icon: '⚑', title: 'এই মেসেজটা Admin-কে জানাবেন?', msg: 'কাজের বাইরের বা খারাপ কথা হলে জানান। ৩ জন জানালে মেসেজটা লুকিয়ে যাবে, Admin দেখে ঠিক করবেন।', yes: 'জানাও', no: 'না' })
-          .then(function (y) {
-            if (!y) return;
-            SB.rpc('chat_report', { p_id: m.id }).then(function () { showStatus('Admin-কে জানানো হয়েছে।', 'success'); load(false); },
-              function (e) { showStatus(errText(e), 'error'); });
-          });
-      };
-    }
+    d.onclick = function (ev) { if (ev.target.closest('a')) return; menu(m); };
     return d;
   }
+  // tap on a message: উত্তর দিন · Admin-কে জানাও (others' supervisor messages)
+  function menu(m) {
+    var box = $('tkMenu'), list = $('tkMenuList'); list.innerHTML = '';
+    function item(t, fn, cls) { var b = el('button', t, cls || ''); b.type = 'button'; b.onclick = function () { box.classList.remove('show'); fn(); }; list.appendChild(b); }
+    var canWrite = $('tkBar').style.display !== 'none';
+    if (canWrite) item('উত্তর দিন', function () { setReply(m); });
+    if (m.body) item('লেখাটা কপি করুন', function () { try { navigator.clipboard.writeText(m.body); showStatus('কপি হয়েছে।', 'success'); } catch (e) {} });
+    if (!m.mine && !m.admin) item('Admin-কে জানাও (খারাপ / কাজের বাইরের কথা)', function () {
+      askYesNo({ icon: '⚑', title: 'এই মেসেজটা Admin-কে জানাবেন?', msg: '৩ জন জানালে মেসেজটা লুকিয়ে যাবে, Admin দেখে ঠিক করবেন।', yes: 'জানাও', no: 'না' })
+        .then(function (y) {
+          if (!y) return;
+          SB.rpc('chat_report', { p_id: m.id }).then(function () { showStatus('Admin-কে জানানো হয়েছে।', 'success'); load(false); },
+            function (e) { showStatus(errText(e), 'error'); });
+        });
+    }, 'bad');
+    if (!list.childNodes.length) return;
+    item('বাতিল', function () {}, 'ghost');
+    box.classList.add('show');
+  }
+  function setReply(m) {
+    tk.reply = m || null;
+    $('tkReply').style.display = m ? '' : 'none';
+    if (m) { $('tkReplyName').textContent = (m.name || '') + (m.admin ? ' · Admin' : ''); $('tkReplyText').textContent = m.body || 'ছবি'; $('tkText').focus(); }
+  }
+  $('tkReplyX').addEventListener('click', function () { setReply(null); });
+  $('tkMenu').addEventListener('click', function (e) { if (e.target === $('tkMenu')) $('tkMenu').classList.remove('show'); });
+
+  // ---------------------------------------------------------------- phone notifications (SQL v256)
+  function unb64u(s) {
+    s = String(s || '').replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '=';
+    var bin = atob(s), out = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out;
+  }
+  function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function isIos() { return /iPhone|iPad|iPod/.test(navigator.userAgent); }
+  function standalone() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+  function pushKey() {
+    if (tk.push.key !== undefined) return Promise.resolve(tk.push.key);
+    return SB.rpc('push_public_key', {}).then(function (k) { tk.push.key = k || null; return tk.push.key; }, function () { tk.push.key = null; return null; });
+  }
+  function currentSub() {
+    if (!pushSupported()) return Promise.resolve(null);
+    return navigator.serviceWorker.getRegistration().then(function (r) { return r ? r.pushManager.getSubscription() : null; }).catch(function () { return null; });
+  }
+  function saveSub(sub, all) {
+    var j = sub.toJSON();
+    return SB.rpc('push_subscribe', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_all: all == null ? null : !!all })
+      .then(function (r) { tk.push.on = true; tk.push.all = !!(r && r.all); });
+  }
+  function turnOn() {
+    pushKey().then(function (key) {
+      if (!key) throw new Error('Admin এখনো নোটিফিকেশন চালু করেননি।');
+      return Notification.requestPermission().then(function (p) {
+        if (p !== 'granted') throw new Error('নোটিফিকেশন বন্ধ করা আছে। Chrome-এর ⋮ → Settings → Notifications থেকে Gram Setu-কে Allow করুন।');
+        return navigator.serviceWorker.ready;
+      }).then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (old) {
+          return old || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(key) });
+        });
+      }).then(function (sub) { return saveSub(sub, null); });
+    }).then(function () { showStatus('নোটিফিকেশন চালু হয়েছে। Admin মেসেজ দিলে ফোনে আসবে।', 'success'); paintNotif(); },
+            function (e) { showStatus(errText(e), 'error'); paintNotif(); });
+  }
+  function paintNotif() {
+    var box = $('tkNotif'); box.innerHTML = ''; box.style.display = 'none';
+    if (!pushSupported()) {
+      if (isIos() && !standalone()) { box.style.display = ''; box.appendChild(el('span', 'iPhone-এ নোটিফিকেশন পেতে: Share → "Add to Home Screen" করে সেখান থেকে খুলুন।')); }
+      return;
+    }
+    pushKey().then(function (key) {
+      if (!key) return;
+      return currentSub().then(function (sub) {
+        box.style.display = '';
+        if (Notification.permission === 'denied') { box.appendChild(el('span', 'নোটিফিকেশন বন্ধ করা আছে। Chrome-এর ⋮ → Settings → Notifications থেকে Gram Setu-কে Allow করুন।')); return; }
+        if (!sub || Notification.permission !== 'granted') {
+          box.appendChild(el('span', 'অ্যাপ বন্ধ থাকলেও Admin-এর মেসেজ ফোনে পেতে'));
+          var b = el('button', 'নোটিফিকেশন চালু করুন', 'tk-nb'); b.type = 'button'; b.onclick = turnOn; box.appendChild(b);
+          return;
+        }
+        // keep this phone linked to the person logged in now (another login on the same phone)
+        saveSub(sub, null).then(function () {
+          box.innerHTML = '';
+          var l = el('label', null, 'tk-nall'); var c = el('input'); c.type = 'checkbox'; c.checked = tk.push.all;
+          c.onchange = function () { saveSub(sub, c.checked).then(function () { showStatus(c.checked ? 'সব মেসেজে নোটিফিকেশন আসবে।' : 'শুধু Admin-এর মেসেজে নোটিফিকেশন আসবে।', 'success'); }); };
+          l.appendChild(c); l.appendChild(document.createTextNode(' নোটিফিকেশন চালু · সুপারভাইজারদের মেসেজেও'));
+          box.appendChild(l);
+        }, function () { box.style.display = 'none'; });
+      });
+    });
+  }
+  // ask the Worker to notify the phones for a new message (more calls while it says "left")
+  function notify(ids, round) {
+    if (!SB.push || !ids.length || (round || 0) > 8) return;
+    SB.push(ids).then(function (r) { if (r && r.left && r.left.length) notify(r.left, (round || 0) + 1); }, function () {});
+  }
+
   function render() {
     var list = $('tkList'), pin = $('tkPin');
     // pinned (Admin's important messages) on top
@@ -197,7 +290,7 @@
       if (curSection === 'talk' && document.visibilityState === 'visible') load(false).then(poll, poll); else tk.timer = null;
     }, POLL_MS);
   }
-  window.openTalkPage = function () { load(true); poll(); };
+  window.openTalkPage = function () { load(true); poll(); paintNotif(); };
   function open() { setSection('talk'); }
   window.openTalk = open;
 
@@ -243,10 +336,11 @@
       path = tk.gp + '/' + SB.userId() + '/r2c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8) + '.jpg';
       up = SB.photos.upload(path, tk.img);
     }
-    up.then(function () { return SB.rpc('chat_send', { p_body: text || null, p_image_path: path, p_image_kb: path ? tk.imgKb : null }); })
+    up.then(function () { return SB.rpc('chat_send', { p_body: text || null, p_image_path: path, p_image_kb: path ? tk.imgKb : null, p_reply_to: tk.reply ? tk.reply.id : null }); })
       .then(function (m) {
         $('tkText').value = ''; grow(); tk.img = null; $('tkPrev').style.display = 'none';
-        merge([m]); render(); toEnd(); tk.readSent = 0; markRead();
+        setReply(null);
+        merge([m]); render(); toEnd(); tk.readSent = 0; markRead(); notify([m.id]);
       }, function (e) { showStatus(errText(e), 'error'); if (e && /MUTED|ADMIN_ONLY|CHAT_OFF|CHAT_BANNED|NO_IMAGES/.test(e.code || e.message || '')) load(false); })
       .then(function () { tk.busy = false; $('tkSend').disabled = false; });
   }
@@ -258,4 +352,14 @@
   });
   // Home: refresh the card now and then while the app is open
   setInterval(function () { if (curSection === 'home' && document.visibilityState === 'visible') window.talkHome(); }, 60000);
+  // opened from a notification: ./?talk=1, or the open app gets a message from the service worker
+  function goTalkWhenReady(n) {
+    if (currentUser && SB.hasSession()) { open(); return; }
+    if ((n || 0) < 60) setTimeout(function () { goTalkWhenReady((n || 0) + 1); }, 500);
+  }
+  if (/[?&]talk=1/.test(location.search)) {
+    goTalkWhenReady(0);
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.setuTalk) goTalkWhenReady(0); });
 })();

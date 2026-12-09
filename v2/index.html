@@ -1884,7 +1884,6 @@ setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
         <button type="button" class="nh-tile" onclick="openSec('acc')"><span class="gs-n" id="gsNAcc"></span><i><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/></svg></i><b>Bank Account</b></button>
         <button type="button" class="nh-tile" onclick="openSec('abps')"><span class="gs-n" id="gsNAbps"></span><i><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/><path d="M16 11l2 2 4-4"/></svg></i><b>eKYC / ABPS</b></button>
         <button type="button" class="nh-tile" onclick="openSec('req')"><span class="gs-n" id="gsNReq"></span><i><svg viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/></svg></i><b>অনুরোধ ও নোট</b></button>
-        <button type="button" class="nh-tile" onclick="openSansadPick()"><i><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></i><b>আমার সংসদ নির্বাচন</b></button>
         <button type="button" class="nh-tile" onclick="openMrSearch()"><i><svg viewBox="0 0 24 24"><rect x="4" y="3" width="13" height="17" rx="2"/><path d="M8 8h5M8 12h3"/><circle cx="16.5" cy="16.5" r="3.5"/><path d="M19 19l2.5 2.5"/></svg></i><b>MR দেখো</b></button>
         <button type="button" class="nh-tile wide" id="nhSync" onclick="homeSync()"><i><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4"/></svg></i><span><b>অফলাইন ডেটা সিঙ্ক</b><small id="gsData"></small></span></button>
       </div>
@@ -2761,6 +2760,7 @@ setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
 
           villages = res || [];
           setTimeout(renderSnTiles,0);
+          setTimeout(snAskFirst,700);
 
 
           const select =
@@ -5135,9 +5135,19 @@ function openSansadPick(){
 }
 function saveSansad(list){
   if(list===null) list=Array.prototype.map.call(document.querySelectorAll('#snList input:checked'),function(i){ return Number(i.value); });
-  try{ localStorage.setItem(snKey(), JSON.stringify(list)); }catch(e){}
-  closePage('snPage'); renderOthers(); renderHome(); const vs=document.getElementById('villageSelect'); if(vs && list.length && list.indexOf(Number(vs.value))<0){ vs.value=String(list[0]); } renderSnTiles();
+  try{ localStorage.setItem(snKey(), JSON.stringify(list)); localStorage.setItem(snKey()+'.asked','1'); }catch(e){}
+  snFirstMode(false); closePage('snPage'); renderOthers(); renderHome(); const vs=document.getElementById('villageSelect'); if(vs && list.length && list.indexOf(Number(vs.value))<0){ vs.value=String(list[0]); } renderSnTiles();
   showStatus(list.length?'✅ আপনার Sansad: '+list.map(function(v){ return vLabel(v); }).join(', ')+'। Home-এ এদের খবর দেখাবে।':'✅ সব Sansad-এর খবর Home-এ দেখাবে।','success');
+}
+/* 2026-12-09 (Koushik): Home tile removed (Others ⚙ has it). First login on a phone: ask the supervisor to pick Sansad once. */
+function snFirstMode(on){
+  const t=document.getElementById('snTitle'); if(t) t.textContent=on?'📍 প্রথমে আপনার Sansad বাছুন':'📍 আমার Sansad';
+  const b=document.querySelector('#snPage .ac-top button'); if(b) b.style.display=on?'none':'';
+}
+function snAskFirst(){
+  if(!currentUser || !(villages||[]).length) return;
+  try{ if(localStorage.getItem(snKey()+'.asked') || mySansad().length) return; }catch(e){ return; }
+  snFirstMode(true); openSansadPick();
 }
 function renderHomeAbps(){
   const box=document.getElementById('gsAbps'), pc=document.getElementById('gsAbpsPct'), al=document.getElementById('gsAlert'), tn=document.getElementById('gsNAbps'); if(!box) return;

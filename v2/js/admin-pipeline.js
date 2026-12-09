@@ -300,13 +300,17 @@
 
     // freshness
     var f = $('ppFresh'), lines = [];
-    function seen(label, at) { var old = ageDays(at) > 2; return label + ': <span class="' + (old ? 'old' : '') + '">' + (at ? fmtAt(at) + (old ? ' (old)' : '') : 'never') + '</span>'; }
+    function seen(label, at, maxDays) { var old = ageDays(at) > (maxDays || 2); return label + ': <span class="' + (old ? 'old' : '') + '">' + (at ? fmtAt(at) + (old ? ' (old)' : '') : 'never') + '</span>'; }
     lines.push(seen('K-Desk last read Generate Wagelist', m.gen.at));
     lines.push(seen('Send Wagelist For Payment', m.send.at));
     lines.push(seen('MR-wise report', rep && rep.at));
     lines.push(seen('IAY Tracker report', iay.report_at));
-    if (m.pay.has) lines.push(seen('Muster Track (Pi)', m.pay.at));
-    f.innerHTML = lines.join(' · ') + '<br>To update: open those two portal pages with K-Desk (logged in to Gram Setu). Nothing is clicked on the portal; K-Desk only reads the lists.';
+    // 2026-12-09: the Pi sends Muster Track + FTO every 2 h (09-21 IST) — older than 6 h means the Pi payment run is not reaching Gram Setu
+    var piAt = m.pay.ftoAt || m.pay.at, piOld = (m.pay.has || m.pay.ftoAt) && ageDays(piAt) > 0.25;
+    if (m.pay.has) lines.push(seen('Muster Track (Pi)', m.pay.at, 0.25));
+    if (m.pay.ftoAt) lines.push(seen('FTO status (Pi)', m.pay.ftoAt, 0.25));
+    f.innerHTML = lines.join(' · ') + '<br>To update: open those two portal pages with K-Desk (logged in to Gram Setu). Nothing is clicked on the portal; K-Desk only reads the lists.' +
+      (piOld ? '<br><span class="old">FTO / sign / paid status is from ' + fmtAt(piAt) + ': the Raspberry Pi payment reports have not arrived since then. Check the Pi log (lines with 💳).</span>' : '');
 
   }
 

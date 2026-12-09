@@ -104,7 +104,7 @@
 
   /* ------------------------ one Gram Panchayat picker ------------------------ */
   // page → its own (now hidden) GP picker
-  var PAGE_GP = { dash: 'dashGp', photos: 'phGp', marks: 'mkGp', pmiss: 'pmGp', pipeline: 'ppGp', wlcaste: 'wcGp', masters: 'msGp', signup: 'suGp', sreq: 'srGp', import: 'gpSelect' };
+  var PAGE_GP = { dash: 'dashGp', photos: 'phGp', marks: 'mkGp', pmiss: 'pmGp', pipeline: 'ppGp', wlcaste: 'wcGp', masters: 'msGp', signup: 'suGp', sreq: 'srGp', talk: 'tkGp', import: 'gpSelect' };
   Object.keys(PAGE_GP).forEach(function (k) {
     var s = $(PAGE_GP[k]); if (!s) return;
     s.classList.add('gp-dup');
@@ -189,7 +189,7 @@
   $('srchBtn').addEventListener('click', function () { if (window.AdminSearch) window.AdminSearch.open(); });
 
   /* ------------------------------ page header: refresh + time ------------------------------ */
-  var REFRESH = { dash: 'dashRefresh', photos: 'phRefresh', marks: 'mkRefresh', pmiss: 'pmRefresh', pipeline: 'ppRefresh', wlcaste: 'wcRefresh', signup: 'suRefresh', sreq: 'srRefresh', iay: 'idRefresh' };
+  var REFRESH = { dash: 'dashRefresh', photos: 'phRefresh', marks: 'mkRefresh', pmiss: 'pmRefresh', pipeline: 'ppRefresh', wlcaste: 'wcRefresh', signup: 'suRefresh', sreq: 'srRefresh', talk: 'tkRefresh', iay: 'idRefresh' };
   function stamp() { $('subWhen').textContent = 'Updated ' + new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
   $('subRefresh').addEventListener('click', function () { var b = $(REFRESH[current]); if (b) { b.click(); stamp(); } });
 

@@ -821,6 +821,7 @@
       <div class="gsubs">
         <button class="tab" data-tab="users"><i>👤</i><span>Users</span></button>
         <button class="tab" data-tab="signup"><i>🙋</i><span>Login requests <b class="badge badge-admin hidden" id="suBadge"></b></span></button>
+        <button class="tab" data-tab="talk"><i>💬</i><span>Setu Talk <b class="badge badge-admin hidden" id="tkBadge"></b></span></button>
       </div>
     </div>
     <div class="grp" data-g="setup">
@@ -1197,6 +1198,87 @@
     <div class="ac-foot">✦ Crafted by <b>KOUSHIK</b></div>
   </section>
 
+
+  <!-- ============ SETU TALK: group chat of each GP (v255, js/admin-talk.js) ============ -->
+  <section id="tab-talk" class="hidden">
+    <style>
+      .tk-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;align-items:start;}
+      @media (max-width:980px){.tk-grid{grid-template-columns:1fr;}}
+      .tk-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;}
+      .tk-feed{display:flex;flex-direction:column;gap:6px;max-height:62vh;overflow:auto;padding:4px 2px;margin-top:8px;border-top:1px solid var(--gs-line);border-bottom:1px solid var(--gs-line);}
+      .tk-m{border:1px solid var(--gs-line);border-radius:10px;padding:8px 10px;background:var(--gs-surface);}
+      .tk-m.adm{border-left:3px solid var(--gs-accent);}
+      .tk-m.del{opacity:.6;background:var(--gs-bg);}
+      .tk-m.hid{border-color:var(--gs-bad);}
+      .tk-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:var(--gs-fs-xs);color:var(--gs-muted);}
+      .tk-h b{color:var(--gs-ink);font-size:var(--gs-fs-sm);} .tk-m.adm .tk-h b{color:var(--gs-accent);}
+      .tk-tag{font-size:11px;font-weight:700;border-radius:4px;padding:0 5px;border:1px solid currentColor;}
+      .tk-b{white-space:pre-wrap;word-break:break-word;font-size:var(--gs-fs-md);color:var(--gs-text);margin-top:3px;line-height:1.45;}
+      .tk-b a{color:var(--gs-primary);}
+      .tk-img{margin-top:6px;max-width:260px;max-height:200px;border-radius:8px;border:1px solid var(--gs-line);cursor:zoom-in;display:block;background:var(--gs-bg);min-height:40px;}
+      .tk-act{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px;}
+      .tk-act button{font-size:12px;padding:2px 8px;}
+      .tk-note{font-size:var(--gs-fs-xs);color:var(--gs-bad);margin-top:3px;}
+      .tk-comp{margin-top:10px;}
+      .tk-comp textarea{width:100%;min-height:70px;resize:vertical;}
+      .tk-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:var(--gs-fs-xs);}
+      .tk-row .grow{flex:1;}
+      .tk-prev{display:flex;gap:8px;align-items:center;margin-top:6px;font-size:var(--gs-fs-xs);}
+      .tk-prev img{max-height:70px;border-radius:6px;border:1px solid var(--gs-line);}
+      .tk-sw{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--gs-line);border-radius:10px;padding:10px;margin-top:8px;}
+      .tk-sw b{display:block;font-size:var(--gs-fs-sm);color:var(--gs-ink);} .tk-sw small{color:var(--gs-muted);font-size:var(--gs-fs-xs);}
+      .tk-sw input{margin-left:auto;width:20px;height:20px;flex:none;}
+      .tk-mem{width:100%;border-collapse:collapse;font-size:var(--gs-fs-xs);margin-top:6px;}
+      .tk-mem td{padding:5px 4px;border-bottom:1px solid var(--gs-line);vertical-align:middle;}
+      .tk-mem select{font-size:12px;padding:2px;}
+      .pill.tk-ok{background:var(--gs-ok-soft);color:var(--gs-ok);} .pill.tk-mute{background:var(--gs-warn-soft);color:var(--gs-warn);} .pill.tk-ban{background:var(--gs-bad-soft);color:var(--gs-bad);}
+      .tk-use{font-size:var(--gs-fs-xs);color:var(--gs-text);line-height:1.8;margin-top:6px;}
+      .tk-big{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:9999;cursor:zoom-out;}
+      .tk-big.show{display:flex;} .tk-big img{max-width:94vw;max-height:92vh;border-radius:6px;}
+    </style>
+    <div class="card">
+      <div class="tk-top"><h2 style="margin:0;">Setu Talk</h2><button class="btn-light btn-small" id="tkRefresh">Refresh</button></div>
+      <div class="muted">Group chat of each Gram Panchayat: all its supervisors, the GP Admin and you. Share tutorial videos (links) and photos, answer questions where everyone can read them. You can delete any message, mute or ban a supervisor, and turn on <b>Admin only</b> whenever you want.</div>
+      <label class="f" for="tkGp">Gram Panchayat</label>
+      <select id="tkGp"></select>
+      <div class="muted" id="tkSetup" style="color:var(--gs-bad);"></div>
+    </div>
+    <div class="tk-grid">
+      <div class="card">
+        <div class="tk-top"><h3 style="margin:0;">Messages</h3>
+          <span><label class="check" style="margin:0;display:inline-flex;"><input type="checkbox" id="tkShowDel"><span>Show deleted</span></label></span></div>
+        <div class="tk-feed" id="tkFeed"></div>
+        <div class="tk-comp">
+          <textarea id="tkText" maxlength="1000" placeholder="Write to everyone… (links and a photo are fine)"></textarea>
+          <div class="tk-prev hidden" id="tkPrev"><img id="tkPrevImg" alt=""><span id="tkPrevInfo"></span><button class="btn-light btn-small" id="tkPrevX" type="button">Remove photo</button></div>
+          <div class="tk-row">
+            <label class="btn-light btn-small" style="cursor:pointer;margin:0;">Photo<input type="file" id="tkFile" accept="image/*" hidden></label>
+            <label class="check" style="margin:0;"><input type="checkbox" id="tkPin"><span>Pin on top</span></label>
+            <label class="check hidden" style="margin:0;" id="tkAllWrap"><input type="checkbox" id="tkAll"><span>Send to all GPs</span></label>
+            <span class="grow"></span><span class="muted" id="tkCount">0 / 1000</span>
+            <button class="btn-primary btn-small" id="tkSend">Send</button>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="card">
+          <h3 style="margin:0;">Group controls</h3>
+          <label class="tk-sw"><span><b>Group on</b><small>Off = the Setu Talk tile and card are hidden in the Supervisor app</small></span><input type="checkbox" id="tkOn"></label>
+          <label class="tk-sw"><span><b>Admin only</b><small>On = only Admins write; supervisors can still read</small></span><input type="checkbox" id="tkAdminOnly"></label>
+          <label class="tk-sw"><span><b>Supervisors can send photos</b><small>Up to 10 a day each, about 300 KB</small></span><input type="checkbox" id="tkImages"></label>
+        </div>
+        <div class="card">
+          <h3 style="margin:0;">Members</h3>
+          <table class="tk-mem"><tbody id="tkMembers"></tbody></table>
+        </div>
+        <div class="card">
+          <h3 style="margin:0;">Space</h3>
+          <div class="tk-use" id="tkUse">—</div>
+        </div>
+      </div>
+    </div>
+    <div class="tk-big" id="tkBig"><img id="tkBigImg" alt=""></div>
+  </section>
 
   <!-- ============ SUPERVISOR REQUESTS / সেবা অনুরোধ (v234, js/admin-requests.js) ============ -->
   <section id="tab-sreq" class="hidden">
@@ -1890,12 +1972,13 @@
 <script src="./js/admin-iaytrk.js?v=20261207a"></script>
 <script src="./js/admin-pipeline.js?v=20261208a"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
-<script src="./js/admin-dbver.js?v=20261207c"></script>
+<script src="./js/admin-dbver.js?v=20261209a"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>
 <script src="./js/admin-requests.js?v=20261121c"></script>
+<script src="./js/admin-talk.js?v=20261209a"></script>
 <script src="./js/admin-bankqueue.js?v=20261127a"></script>
 <script src="./js/admin-masterdata.js?v=20261129b"></script>
-<script src="./js/admin-shell.js?v=20261207a"></script>
+<script src="./js/admin-shell.js?v=20261209a"></script>
 <script src="./js/admin-search.js?v=20261118a"></script>
 </body>
 </html>

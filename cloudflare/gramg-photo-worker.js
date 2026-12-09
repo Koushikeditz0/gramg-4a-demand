@@ -11,6 +11,7 @@
      PUT  /photo?path=<gp>/<user>/<file>.jpg   body = JPEG (max 600 KB)
      GET  /photo?path=...                      → the JPEG
      POST /delete   {"paths": [...]}           → {"deleted": n}
+   Setu Talk photos (SQL v255) use the same /photo route: file name r2c….jpg.
 
    Work Register (Report page 📒 tab), stored in the same R2 bucket under register/:
      PUT  /register?prefix=WB-08-005-014   from the Raspberry Pi, header X-Register-Key
@@ -887,7 +888,7 @@ export default {
         const paths = ((await req.json().catch(() => ({}))).paths || []).filter((p) => PATH_RE.test(p)).slice(0, 100);
         let n = 0;
         for (const p of paths) {
-          const ok = await allowed(token, p, 'read');
+          const ok = await allowed(token, p, 'delete');   // SQL v255: 'delete' (chat photos: Admin only); same as 'read' for account photos
           if (ok === 'login') return json({ error: 'JWT expired' }, 401);
           if (ok) { await env.PHOTOS.delete(p); n++; }
         }

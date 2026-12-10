@@ -102,7 +102,7 @@
       b.appendChild(r);
     });
     var k = el('div', null, 'k');
-    k.innerHTML = '<span><i style="background:var(--gs-primary)"></i>Paid this FY</span><span><i style="background:#93b0d8"></i>Booked, not paid</span>';
+    k.innerHTML = '<span><i style="background:var(--gs-primary)"></i>Paid this FY</span><span><i style="background:var(--gs-primary);opacity:.4"></i>Booked, not paid</span>';
     if (single) k.appendChild(el('span', 'Tap a row for its works'));
     b.appendChild(k);
   }

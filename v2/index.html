@@ -1706,6 +1706,16 @@
       .lg-eye.on{color:#1b4f9c;}
       .lg-help{border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:#c2621a;cursor:pointer;padding:6px 10px;}
     }
+    /* 2026-12-10 compact Sansad chips: one slim row (scrolls sideways), "অন্য Sansad" beside the chips; full list wraps */
+    body.gs-in .sn-lbl{display:none;}
+    body.gs-in .sn-tiles{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:0 0 8px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+    body.gs-in .sn-tiles::-webkit-scrollbar{display:none;}
+    body.gs-in .sn-tiles.all{flex-wrap:wrap;overflow:visible;}
+    .sn-tiles .sn-cap{flex:none;font-size:12px;font-weight:700;color:#64748b;margin-right:2px;}
+    body.gs-in .sn-tiles button{flex:none;display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 11px;border-width:1.5px;border-radius:16px;font-size:13px;font-weight:800;line-height:1;box-shadow:none;}
+    body.gs-in .sn-tiles button small{display:inline;margin:0;font-size:12px;font-weight:600;max-width:110px;}
+    body.gs-in .sn-tiles button.mine:after{position:static;font-size:10px;margin-left:-1px;}
+    body.gs-in .sn-tiles .sn-more{font-size:12px;padding:0 10px;}
 </style>
 
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -2163,7 +2173,7 @@ setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
     <div class="control-box">
 
 
-      <div class="field-label">Sansad (Village)</div>
+      <div class="field-label sn-lbl">Sansad (Village)</div>
 
 
       <div class="sn-tiles" id="snTiles"></div>
@@ -5276,7 +5286,8 @@ function renderSnTiles(){
   let show=all;
   if(mine.length && !snShowAll) show=all.filter(function(v){ return mine.indexOf(v)>=0 || v===cur; });
   else if(mine.length) show=mine.concat(all.filter(function(v){ return mine.indexOf(v)<0; }));
-  box.innerHTML='';
+  box.innerHTML=''; box.classList.toggle('all', !!(mine.length && snShowAll));
+  const cap=document.createElement('span'); cap.className='sn-cap'; cap.textContent='Sansad'; box.appendChild(cap);
   show.forEach(function(v){
     const b=document.createElement('button'); b.type='button'; b.textContent=String(v).padStart(3,'0');
     if(vLocal(v)){ const sm=document.createElement('small'); sm.textContent=vLocal(v); b.appendChild(sm); }

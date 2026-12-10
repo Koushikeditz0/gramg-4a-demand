@@ -812,8 +812,15 @@
     <div class="grp" data-g="reports">
       <button class="ghead" type="button" data-short="Reports"><i>📊</i><span>Reports &amp; Registers</span><b class="gbadge hidden"></b></button>
       <div class="gsubs">
-        <a class="sact" href="./report.html"><i>📊</i><span>Reports ↗</span></a>
-        <button class="tab" data-tab="regs"><i>📚</i><span>Registers</span></button>
+        <!-- 2026-12-10: Report pages open inside the Admin (report.html in a frame, js/admin-report.js) -->
+        <button class="tab" data-tab="rep-home" data-rp="home"><i>📊</i><span>Overview</span></button>
+        <button class="tab" data-tab="rep-pay" data-rp="pay"><i>💳</i><span>Payment tracking</span></button>
+        <button class="tab" data-tab="rep-reg" data-rp="reg"><i>📒</i><span>Work Register</span></button>
+        <button class="tab" data-tab="rep-ekyc" data-rp="ekyc"><i>✅</i><span>eKYC / ABPS</span></button>
+        <button class="tab" data-tab="rep-caste" data-rp="caste"><i>⚖</i><span>WL Caste amount</span></button>
+        <button class="tab" data-tab="rep-notes" data-rp="notes"><i>📝</i><span>Notes</span></button>
+        <button class="tab" data-tab="regs"><i>📚</i><span>Registers (PDF)</span></button>
+        <a class="sact" href="./report.html" target="_blank" rel="noopener"><i>↗</i><span>Viewer page (new tab)</span></a>
       </div>
     </div>
     <div class="grp" data-g="team">
@@ -1582,6 +1589,11 @@
     <iframe id="iaytrkFrame" title="IAY Tracker" style="display:block;width:100%;height:80vh;border:0;background:transparent;"></iframe>
   </section>
 
+  <!-- ============ REPORTS (2026-12-10: report.html inside Admin, sidebar stays; js/admin-report.js) ============ -->
+  <section id="tab-report" class="hidden">
+    <iframe id="repFrame" title="Reports" style="display:block;width:100%;height:80vh;border:0;background:transparent;"></iframe>
+  </section>
+
   <!-- ============ 7 REGISTERS (K-Desk reads the public report pages on this PC) ============ -->
   <section id="tab-regs" class="hidden">
     <div class="card">
@@ -1986,6 +1998,7 @@
 <script src="./js/admin-wlcaste.js?v=20261115a"></script>
 <script src="./js/admin-registers.js?v=20261128a"></script>
 <script src="./js/admin-iaytrk.js?v=20261207a"></script>
+<script src="./js/admin-report.js?v=20261210a"></script>
 <script src="./js/admin-pipeline.js?v=20261208a"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
 <script src="./js/admin-dbver.js?v=20261209b"></script>

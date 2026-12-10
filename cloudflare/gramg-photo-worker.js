@@ -380,11 +380,18 @@ function nmmsClient() {
     for (let hop = 0; hop < 6; hop++) {
       const headers = { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36', Accept: 'text/html', 'Accept-Encoding': 'identity', ...(opts.headers || {}) };
       if (jar.size) headers.Cookie = [...jar].map(([k, v]) => k + '=' + v).join('; ');
-      const r = await fetch(url, { method, body, headers, redirect: 'manual' });
+      let r = await fetch(url, { method, body, headers, redirect: 'manual' });
+      // portal sometimes refuses Cloudflare for a while (401 seen 2026-12-04 and 2026-12-10): wait a moment and try once more
+      if ([401, 403, 429, 502, 503].includes(r.status)) { await r.text().catch(() => ''); await new Promise((ok) => setTimeout(ok, 1500));
+        r = await fetch(url, { method, body, headers, redirect: 'manual' }); }
       const sc = typeof r.headers.getSetCookie === 'function' ? r.headers.getSetCookie() : [];
       for (const c of sc) { const m = c.match(/^\s*([^=;\s]+)=([^;]*)/); if (m) jar.set(m[1], m[2]); }
       const to = r.status >= 300 && r.status < 400 && r.headers.get('location');
-      if (!to) { if (!r.ok) throw new Error('portal HTTP ' + r.status); return { html: await r.text(), url }; }
+      if (!to) {
+        if (!r.ok) { const t = hstrip(await r.text().catch(() => '')).slice(0, 80), sv = r.headers.get('server') || '';
+          throw new Error('portal HTTP ' + r.status + (sv ? ' [' + sv + ']' : '') + (t ? ' ' + t : '')); }
+        return { html: await r.text(), url };
+      }
       await r.text(); url = new URL(to, url).href;
       if (r.status !== 307 && r.status !== 308) { method = 'GET'; body = undefined; }
     }
@@ -636,6 +643,23 @@ function mrPick(pg, re, code, names) {
     || (keys.length && ls.find((x) => keys.includes(hletters(x.text))))
     || null;
 }
+// GP home page on the public report, built from codes + names (same address K-Desk builds), no walk needed
+function mrGpUrl(prefix, fy) {
+  const m = prefix.match(/^WB-(\d{2})-(\d{3})-(\d{3})$/); if (!m) return '';
+  const nm = NMMS_NAMES['WB-' + m[1] + '-' + m[2]] || {}, gp = String(MR_GPNAME.get(prefix) || '').toUpperCase();
+  if (!nm.dist || !nm.blk || !gp) return '';
+  const dCode = '32' + m[1], bCode = dCode + m[2];
+  const p = [['lflag', 'eng'], ['state_code', '32'], ['state_name', 'WEST BENGAL'], ['district_code', dCode], ['district_name', nm.dist],
+    ['block_code', bCode], ['block_name', nm.blk], ['Panchayat_Code', bCode + m[3]], ['Panchayat_name', gp], ['fin_year', fy], ['check', '1']];
+  return MR_BASE + 'IndexFrame.aspx?' + p.map(([k, v]) => k + '=' + encodeURIComponent(v).replace(/%20/g, '+')).join('&');
+}
+async function mrFromGp(c, home, fy) {
+  const l = pageLinks(home).find((x) => /^MUSTER ROLLS?$/i.test(x.text));
+  if (!l) throw new Error('"Muster Roll" link not on the GP page for ' + fy + ' (' + pageLinks(home).filter((x) => /Muster/i.test(x.url)).length + ' muster links)');
+  const mr = await c.get(l.url, { headers: { Referer: home.url } });
+  if (!hasWorkList(mr.html)) throw new Error('Muster Roll page has no work list (page: ' + hstrip(mr.html).slice(0, 120) + ')');
+  return { mr, l };
+}
 async function mrGpPage(c, prefix, fy) {
   const m = prefix.match(/^WB-(\d{2})-(\d{3})-(\d{3})$/); if (!m) throw new Error('BAD_PREFIX');
   const dCode = '32' + m[1], bCode = dCode + m[2], gCode = bCode + m[3], key = 'gp:' + gCode + ':' + fy;
@@ -645,6 +669,13 @@ async function mrGpPage(c, prefix, fy) {
     MR_MEM.delete(key);
   }
   const nm = NMMS_NAMES['WB-' + m[1] + '-' + m[2]] || {};
+  // 1st try: the GP page straight from its address (2 portal pages instead of 5); any trouble → the walk below
+  const direct = mrGpUrl(prefix, fy);
+  if (direct) {
+    try { const home = await c.get(direct, { headers: { Referer: MR_BASE } }), { mr, l } = await mrFromGp(c, home, fy);
+      memPut(key, { url: l.url, ref: home.url, gpUrl: direct }, MR_GP_TTL); return mr; }
+    catch (e) { if (/portal HTTP 40[13]/.test(String(e && e.message))) throw new Error('GP page: ' + e.message); }   // blocked: the walk would fail too
+  }
   // each step names itself in the error, so the app can show where the walk stopped
   const step = async (name, fn) => { try { return await fn(); } catch (e) { throw new Error(name + ': ' + String(e && e.message || e)); } };
   const seen = (pg, re) => { const ls = pageLinks(pg).filter((x) => re.test(x.url));
@@ -811,7 +842,8 @@ async function mrSearch(token, url) {
     return json({ error: 'BAD_ACTION' }, 400);
   } catch (e) {
     const known = memGet('gp:' + prefix.replace(/^WB-(\d{2})-(\d{3})-(\d{3})$/, '32$1$2$3') + ':' + fy);
-    return json({ error: 'PORTAL', message: String(e && e.message || e), gpUrl: known ? known.gpUrl : '' }, 502);
+    const msg = String(e && e.message || e);
+    return json({ error: 'PORTAL', blocked: /portal HTTP (401|403)/.test(msg), message: msg, gpUrl: known ? known.gpUrl : mrGpUrl(prefix, fy) }, 502);
   }
 }
 

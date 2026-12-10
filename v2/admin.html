@@ -767,7 +767,7 @@
     @media (max-width:600px){ .sm-grid{grid-template-columns:1fr;} }
   </style>
   <!-- 2026-12-10 P1 flat look (audit doc "Gram Setu Admin panel: design ও usability audit"): CSS only, no logic.
-       Flat navy Today hero (Koushik chose), line icons, one weight for emphasis (600), quiet help links,
+       Line icons, one weight for emphasis (600), quiet help links,
        one button family, PC keeps only the sidebar (no pill row), one Refresh in the page header. -->
   <style>
     :root{--gs-fw-bold:600;}   /* Admin only: 700/800 bold → 600 (tokens file is shared with the Supervisor app) */
@@ -785,10 +785,9 @@
     @media (min-width:900px){ .subnav .pills{display:none;} }        /* PC: the sidebar already lists these pages */
     /* one Refresh: the page header button clicks these (admin-shell.js REFRESH map), so they hide */
     #dashRefresh,#phRefresh,#mkRefresh,#pmRefresh,#ppRefresh,#wcRefresh,#suRefresh,#srRefresh,#tkRefresh,#idRefresh{display:none!important;}
-    /* Today hero: flat navy band + thin orange line (no gradient) */
-    .hero{background:#163a73;border-bottom:3px solid var(--gs-accent);border-radius:14px;}
+    /* Today hero: the orange→blue gradient stays (Koushik 2026-12-10: it matches the app icon) */
+    .hero{border-radius:14px;}
     .hero h1{font-weight:600;}
-    .hero-bridge{opacity:.18;}
     .td-urgent.done,.td-count.done{display:none;}     /* "Nothing is waiting" is said once, in the Waiting card */
     /* quiet depth: neutral small shadows, no brown glow */
     .card{box-shadow:var(--gs-shadow);border-radius:14px;}

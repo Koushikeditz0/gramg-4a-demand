@@ -15,7 +15,7 @@
     if (!b) {
       b = document.createElement('span');
       b.id = 'dbVer';
-      b.style.cssText = 'margin-left:6px;font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;vertical-align:middle;';
+      b.style.cssText = 'margin-left:6px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;vertical-align:middle;';
       host.appendChild(b);
     }
     b.textContent = text;

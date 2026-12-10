@@ -71,7 +71,7 @@
       if (b.classList.contains('pba-alt')) return;                // PBA's 2nd page: switched inside the page
       var lit = b.dataset.tab === tab || (b.dataset.pba && tab === 'iay');
       var p = el('button', null, 'pill2' + (lit ? ' on' : '')); p.type = 'button';
-      p.appendChild(el('span', (b.querySelector('i') || {}).textContent + ' ' + labelOf(b)));
+      p.appendChild(el('span', labelOf(b)));   // 2026-12-10 P1: sidebar icons are SVG now, pills show the name only
       var n = badgeOf(b); if (n) p.appendChild(el('b', n));
       p.addEventListener('click', function () { b.click(); });
       pills.appendChild(p);
@@ -309,8 +309,7 @@
   $('tdRefresh').addEventListener('click', loadToday);
 
   function heroTop() {
-    var who = ($('who').textContent || '').trim();
-    $('tdHello').textContent = L('নমস্কার', 'Namaskar') + (who && who !== '…' ? ', ' + who : '');
+    $('tdHello').textContent = L('আজ', 'Today');   // 2026-12-10 P1: page name, not a greeting
     var d = new Date().toLocaleDateString(lang === 'bn' ? 'bn-IN' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
     $('tdSub').textContent = d + ' · ' + gpName();
   }

@@ -658,7 +658,7 @@
     // kind fields
     var fWrap = el('div'); body.appendChild(fWrap);
     var noteIn = el('textarea'); noteIn.id = 'srMNote'; noteIn.rows = 3; noteIn.maxLength = 500; noteIn.value = (r && r.note) || '';
-    noteIn.style.cssText = 'width:100%;border:1px solid #cbd5e1;border-radius:9px;padding:8px;font:inherit;';
+    noteIn.style.cssText = 'width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:8px;font:inherit;';
     var noteLbl = field(body, 'Note', noteIn);
     body.appendChild(el('div', '⚠ Never write an Aadhaar number here. ' + (isSuper() ? 'Use the 🪪 button in the list (locked, only you).' : 'Only the Super Admin can add Aadhaar numbers.'), 'sr-note-aa'));
 

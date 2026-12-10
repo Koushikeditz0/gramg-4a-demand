@@ -32,7 +32,7 @@
   }
   function renderTabs() {
     var box = $('payTab'); box.innerHTML = '';
-    [['mr', '📋 MR → payment'], ['fto', '🏦 FTO'], ['blk', '🗺 Block']].forEach(function (x) {
+    [['mr', 'MR → payment'], ['fto', 'FTO'], ['blk', 'Block']].forEach(function (x) {
       var b = el('button', x[1]); b.type = 'button'; if (T.tab === x[0]) b.className = 'on';
       b.addEventListener('click', function () { T.tab = x[0]; T.limit = 300; renderTabs(); load(); });
       box.appendChild(b);

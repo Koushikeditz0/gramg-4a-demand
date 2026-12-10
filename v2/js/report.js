@@ -43,7 +43,20 @@
   function gpRow() { for (var i = 0; i < S.home.length; i++) if (S.home[i].id === S.gp) return S.home[i]; return null; }
   function gpName() { var g = gpRow(); return g ? g.name : ''; }
 
-  SB.onAuthLost = function () { location.replace('./index.html'); };
+  SB.onAuthLost = function () { if (EMBED) { try { window.top.location.replace('./index.html'); return; } catch (_e) { /* fall through */ } } location.replace('./index.html'); };
+
+  // 2026-12-10: shown inside the Admin panel (admin-report.js) → the Admin's sidebar + GP picker drive this page
+  var EMBED = document.documentElement.classList.contains('embed');
+  var QS = {}; location.search.replace(/^\?/, '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) QS[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || ''); });
+  var PAGES = ['home', 'pipe', 'pay', 'works', 'reg', 'caste', 'ekyc', 'notes'];
+  function tellParent(msg) { if (EMBED && window.parent !== window) try { window.parent.postMessage(msg, location.origin); } catch (_e) { /* ignore */ } }
+  window.addEventListener('message', function (e) {
+    if (!EMBED || e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== 'GS_REP') return;
+    if (!S.ctx) { S.want = e.data; return; }
+    var gp = Number(e.data.gp) || 0;
+    if (gp && gp !== S.gp && S.ctx.gps.some(function (g) { return g.id === gp; })) { S.page = PAGES.indexOf(e.data.p) >= 0 ? e.data.p : S.page; setGp(gp); syncNav(); return; }
+    if (e.data.p && PAGES.indexOf(e.data.p) >= 0 && e.data.p !== S.page) go(e.data.p, true);
+  });
 
   // ---------------- boot ----------------
   function boot() {
@@ -59,13 +72,14 @@
         S.ctx = ctx;
         if (!ctx.gps || !ctx.gps.length) { status('No GP is assigned to you. Tell the Admin.'); return; }
         $('who').textContent = (ctx.full_name || ctx.username) + (ctx.designation ? ' · ' + ctx.designation : ctx.role === 'super_admin' ? ' · Admin' : ctx.role === 'gp_admin' ? ' · GP Admin' : '');
-        if (!ctx.is_admin) { var ro = el('span', '👁 View only', 'ro'); $('who').appendChild(ro); }
+        if (!ctx.is_admin) { var ro = el('span', 'View only', 'ro'); $('who').appendChild(ro); }
         $('toAdmin').classList.toggle('hidden', !ctx.is_admin);
         $('asViewer').classList.toggle('hidden', !ctx.is_admin);
         $('asViewer').classList.toggle('on', S.viewerMode);
-        var saved = Number(read('gramg2.rgp')) || Number(read('gramg2.gp')) || 0;
+        var saved = (EMBED && Number((S.want && S.want.gp) || QS.gp)) || Number(read('gramg2.rgp')) || Number(read('gramg2.gp')) || 0;
+        var p0 = EMBED && ((S.want && S.want.p) || QS.p); if (p0 && PAGES.indexOf(p0) >= 0) S.page = p0; S.want = null;
         S.gp = ctx.gps.some(function (g) { return g.id === saved; }) ? saved : (ctx.gps.length > 1 ? 0 : ctx.gps[0].id);
-        fillGpSel(); renderKind();
+        fillGpSel(); renderKind(); syncNav();
         return loadHome(homeReq);
       })
       .catch(function (e) {
@@ -96,7 +110,7 @@
   var KIND_ON = { home: 1, pipe: 1, works: 1, reg: 1 };
   function renderKind() {
     var box = $('kindBar');
-    seg(box, [['all', 'All works'], ['pba', '🏠 PBA'], ['other', 'Other works']], S.kind, null, function (k) {
+    seg(box, [['all', 'All works'], ['pba', 'PBA'], ['other', 'Other works']], S.kind, null, function (k) {
       S.kind = k; store('gramg2.rKind', k); S.rgSel = null; S.limit = 300; renderKind(); render();
     });
     var on = !!KIND_ON[S.page];
@@ -110,14 +124,19 @@
 
   // ---------------- navigation ----------------
   [].forEach.call(document.querySelectorAll('#nav button'), function (b) { b.addEventListener('click', function () { go(b.dataset.p); }); });
-  function go(p) {
+  function syncNav() {
+    var p = S.page;
+    [].forEach.call(document.querySelectorAll('#nav button'), function (b) { b.classList.toggle('on', b.dataset.p === p); });
+    PAGES.forEach(function (x) { $('p-' + x).classList.toggle('hidden', x !== p); });
+  }
+  function go(p, fromParent) {
     if (p !== 'home' && !S.gp) {
       if (S.ctx.gps.length > 1) { status('First pick a GP from the list above.'); return; }
     }
     status('');
     S.page = p;
-    [].forEach.call(document.querySelectorAll('#nav button'), function (b) { b.classList.toggle('on', b.dataset.p === p); });
-    ['home', 'pipe', 'pay', 'works', 'reg', 'caste', 'ekyc', 'notes'].forEach(function (x) { $('p-' + x).classList.toggle('hidden', x !== p); });
+    syncNav();
+    if (!fromParent) tellParent({ type: 'GS_REP_PAGE', p: p });
     renderKind();
     window.scrollTo(0, 0);
     render();
@@ -127,10 +146,9 @@
     var g = gpRow();
     $('title').textContent = S.gp ? (gpName() + ' GP') : (S.ctx.block ? 'All GPs · Block' : 'Report');
     var ch = $('chips'); ch.innerHTML = '';
-    if (g) ch.appendChild(el('span', '🔄 MR data: ' + when(g.mr_at), 'chip'));
-    else {
-      var latest = S.home.reduce(function (m, x) { return x.mr_at && (!m || x.mr_at > m) ? x.mr_at : m; }, null);
-      ch.appendChild(el('span', '🔄 MR data: ' + when(latest), 'chip'));
+    if (S.page === 'pipe' || S.page === 'works') {   // the Overview shows its own data dots
+      var latest = g ? g.mr_at : S.home.reduce(function (m, x) { return x.mr_at && (!m || x.mr_at > m) ? x.mr_at : m; }, null);
+      ch.appendChild(el('span', 'MR data: ' + when(latest), 'chip'));
     }
     if (S.page === 'home') renderHome();
     else if (S.page === 'pipe') loadMrs();
@@ -144,84 +162,17 @@
 
   // ---------------- home ----------------
   function st(g, k, f) { var s = (g.stages || {})[k]; return s ? Number(s[f || 'all'] || 0) : 0; }
-  function sums(list) {
-    var t = { running: 0, fill: 0, today: 0, emb: 0, wl: 0, wlAmt: 0, pbaToday: 0, pbaTom: 0, works: 0, workers: 0, ekyc: 0, abps: 0, ready: 0, notes: 0 };
-    list.forEach(function (g) {
-      t.running += kst(g, 'running');
-      t.fill += kst(g, 'fill_pending') + kst(g, 'fill_today'); t.today += kst(g, 'fill_today');
-      t.emb += kst(g, 'emb') + kst(g, 'verify'); t.wl += kst(g, 'wl_pending'); t.wlAmt += S.kind === 'all' ? st(g, 'wl_pending', 'amt') : 0;
-      t.pbaToday += st(g, 'fill_today', 'pba'); t.pbaTom += Number(g.pba_tomorrow || 0); t.works += Number(g.works_waiting || 0);
-      var e = g.ekyc || {}; t.workers += Number(e.workers || 0); t.ekyc += Number(e.ekyc || 0); t.abps += Number(e.abps || 0); t.ready += Number(e.ready || 0);
-      t.notes += Number(g.notes_7d || 0);
-    });
-    return t;
-  }
   function tile(cls, icon, num, label, sub, onClick) {
     var b = el('button', null, 'tile ' + cls); b.type = 'button';
     b.appendChild(el('i', icon)); b.appendChild(el('b', num)); b.appendChild(el('span', label));
     if (sub) b.appendChild(el('em', sub));
     if (onClick) b.addEventListener('click', onClick); return b;
   }
-  function pipeTo(stage) { return function () { if (!S.gp) { status('First pick a GP from the list above.'); return; } S.mrStage = stage; go('pipe'); }; }
   function renderHome() {
-    var list = S.gp ? S.home.filter(function (g) { return g.id === S.gp; }) : S.home;
-    var t = sums(list), tl = $('tiles'); tl.innerHTML = '';
-    tl.appendChild(tile('t4', '🏃', n(t.running), 'Running MR', 'Period not ended yet', pipeTo('running')));
-    tl.appendChild(tile('t2', '📐', n(t.emb), 'e-MB / Verify pending', 'Before MR fill', pipeTo('emb')));
-    tl.appendChild(tile('t1', '⏳', n(t.fill), 'MR fill pending', t.today ? 'Ends today: ' + n(t.today) : '', pipeTo('fill_pending')));
-    tl.appendChild(tile('t5', '📄', n(t.wl), 'WL to generate', t.wlAmt ? rs(t.wlAmt) : '', pipeTo('wl_pending')));
-    if (S.kind !== 'other') tl.appendChild(tile('t6', '🏠', n(t.pbaToday), 'PBA fill today', 'Ends tomorrow: ' + n(t.pbaTom), pipeTo('fill_today')));
-    tl.appendChild(tile('t3', '✅', pct(t.ready, t.workers) + '%', 'eKYC + ABPS ready', n(t.ready) + ' / ' + n(t.workers) + ' workers', function () { if (S.gp) go('ekyc'); else status('First pick a GP.'); }));
-
-    // GP compare (several GPs, none picked)
-    var cc = $('cmpCard'), tb = $('cmp');
-    cc.classList.toggle('hidden', !!S.gp || S.home.length < 2);
-    if (!S.gp && S.home.length > 1) {
-      tb.innerHTML = '';
-      var hr = el('tr'); ['GP', 'Running', 'e-MB/Verify', 'Fill pending', 'WL pending', 'Ready %', 'MR data'].forEach(function (h) { hr.appendChild(el('th', h)); }); tb.appendChild(hr);
-      var mx = { f: 0, w: 0 }; S.home.forEach(function (g) { mx.f = Math.max(mx.f, kst(g, 'fill_pending') + kst(g, 'fill_today')); mx.w = Math.max(mx.w, kst(g, 'wl_pending')); });
-      S.home.forEach(function (g) {
-        var tr = el('tr', null, 'click'), f = kst(g, 'fill_pending') + kst(g, 'fill_today'), e = g.ekyc || {};
-        tr.appendChild(el('td', g.name));
-        tr.appendChild(el('td', n(kst(g, 'running'))));
-        tr.appendChild(el('td', n(kst(g, 'emb') + kst(g, 'verify'))));
-        tr.appendChild(el('td', n(f), f && f === mx.f ? 'bad' : ''));
-        tr.appendChild(el('td', n(kst(g, 'wl_pending')), kst(g, 'wl_pending') && kst(g, 'wl_pending') === mx.w ? 'bad' : ''));
-        var p = pct(e.ready, e.workers); tr.appendChild(el('td', e.workers ? p + '%' : '—', p >= 85 ? 'ok' : ''));
-        tr.appendChild(el('td', g.mr_at ? when(g.mr_at) : '—', 'mut'));
-        tr.addEventListener('click', function () { setGp(g.id); });
-        tb.appendChild(tr);
-      });
-    }
-
-    // data freshness
-    var ek = $('ekCard'); ek.innerHTML = '';
-    ek.appendChild(el('h3', '🕘 When data arrived'));
-    var g1 = S.gp ? gpRow() : null;
-    var rows = [['💸 MR pipeline (automatic, hourly)', g1 ? g1.mr_at : latestOf('mr_at')],
-                ['✅ eKYC / ABPS (K-Desk ABPS Sync)', g1 ? g1.abps_at : latestOf('abps_at')],
-                ['⚖ WL caste (K-Desk ⚖ WL Caste)', g1 ? g1.caste_at : latestOf('caste_at')]];
-    var tbl = el('table'); rows.forEach(function (r) { var tr = el('tr'); tr.appendChild(el('td', r[0])); tr.appendChild(el('td', when(r[1]), r[1] ? '' : 'mut')); tbl.appendChild(tr); });
-    ek.appendChild(tbl);
-
-    // admin-only numbers
-    var ad = $('admCard'); ad.innerHTML = '';
-    var admin = isAdmin() && list.some(function (g) { return g.admin; });
-    ad.classList.toggle('hidden', !admin);
-    if (admin) {
-      var a = { na: 0, ar: 0, snap: null };
-      list.forEach(function (g) { var x = g.admin || {}; a.na += Number(x.no_account || 0); a.ar += Number(x.account_requests || 0); if (x.snap_at && (!a.snap || x.snap_at > a.snap)) a.snap = x.snap_at; });
-      ad.appendChild(el('h3', '🛡 Admin only'));
-      var t2 = el('table');
-      [['No account (active workers)', n(a.na)], ['Account copy requests, open', n(a.ar)], ['K-Desk Generate WL / Send Pay snapshot', when(a.snap)]].forEach(function (r) {
-        var tr = el('tr'); tr.appendChild(el('td', r[0])); tr.appendChild(el('td', r[1])); t2.appendChild(tr); });
-      ad.appendChild(t2);
-      ad.appendChild(el('div', 'Viewers cannot see this part.', 'mut'));
-    }
-
-    // v238: the 'Recent notes' box on Home was removed (Koushik); notes stay on the 📝 Notes page and on each MR / work
+    if (!window.ReportOv) { setTimeout(function () { if (S.page === 'home') renderHome(); }, 50); return; }   // report-ov.js still loading
+    window.ReportOv.show({ gps: S.ctx.gps, gp: S.gp, kind: S.kind, home: S.home, embed: EMBED, go: go, pickGp: setGp,
+      openCat: function (c) { if (S.reg && S.reg.gp === S.gp && !S.reg.none) S.rgSel = c; else S.wantCat = c; go('reg'); } });
   }
-  function latestOf(k) { return S.home.reduce(function (m, x) { return x[k] && (!m || x[k] > m) ? x[k] : m; }, null); }
 
   // ---------------- pipeline ----------------
   function loadMrs() {
@@ -398,7 +349,7 @@
           pendingOf(w);
         });
         S.reg = { gp: S.gp, at: d.at, upd: d.upd, fy: d.fy, rows: rows, split: rows.some(function (w) { return w.booked_all_usk != null; }) };
-        S.rgGroup = 'cat'; S.rgSt = 'all'; S.rgFy = ''; S.rgSel = null; S.rgSort = 'sanction'; S.limit = 300;
+        S.rgGroup = 'cat'; S.rgSt = 'all'; S.rgFy = ''; S.rgSel = S.wantCat || null; S.wantCat = null; S.rgSort = 'sanction'; S.limit = 300;
         renderReg();
       })
       .catch(function (e) {

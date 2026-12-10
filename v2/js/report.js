@@ -70,6 +70,8 @@
       })
       .then(function (ctx) {
         S.ctx = ctx;
+        // 2026-12-10 (Koushik): an Admin always sees Reports inside the Admin panel (sidebar). ?solo=1 = the Viewer page on purpose
+        if (!EMBED && ctx.is_admin && !QS.solo) { location.replace('./admin.html#rep-home'); return new Promise(function () {}); }
         if (!ctx.gps || !ctx.gps.length) { status('No GP is assigned to you. Tell the Admin.'); return; }
         $('who').textContent = (ctx.full_name || ctx.username) + (ctx.designation ? ' · ' + ctx.designation : ctx.role === 'super_admin' ? ' · Admin' : ctx.role === 'gp_admin' ? ' · GP Admin' : '');
         if (!ctx.is_admin) { var ro = el('span', 'View only', 'ro'); $('who').appendChild(ro); }

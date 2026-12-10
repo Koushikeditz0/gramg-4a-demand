@@ -58,7 +58,7 @@
 
   function renderSubnav(g, tab) {
     var box = $('subnav'), pills = $('subPills');
-    var many = g && g.tabs.length > 1;
+    var many = g && (g.tabs.length + g.box.querySelectorAll('.sact').length) > 1;   // 2026-12-10: Reports group = 1 page + 1 link; links count too, else the phone shows only Registers
     box.classList.toggle('hidden', !g || tab === 'today');
     pills.innerHTML = '';
     if (!g) return;

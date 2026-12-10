@@ -75,7 +75,7 @@
       var inp = document.createElement('input');
       inp.type = 'text'; inp.maxLength = 60; inp.placeholder = 'Local name (empty = number only)';
       inp.value = (r.v in vn.edits) ? vn.edits[r.v] : r.name;
-      inp.style.cssText = 'width:100%;min-width:160px;border:1px solid #cbd5e1;border-radius:8px;padding:6px 8px;';
+      inp.style.cssText = 'width:100%;min-width:160px;border:1px solid #cbd5e1;border-radius:10px;padding:6px 8px;';
       inp.addEventListener('input', function () { vn.edits[r.v] = inp.value; paintSave(); });
       td(tr, null, 'Local name').appendChild(inp);
       body.appendChild(tr);

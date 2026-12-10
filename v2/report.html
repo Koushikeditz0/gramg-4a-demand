@@ -145,6 +145,20 @@
     .lnk{border:0;background:none;color:var(--gs-primary);font:500 var(--gs-fs-sm) var(--gs-font);padding:8px 0 0;cursor:pointer;}
     #ovGps table th{background:none;} #ovGps td,#ovGps th{white-space:nowrap;} #ovGps td.w{color:var(--gs-bad);font-weight:600;} #ovGps td.m{color:var(--gs-muted);} #ovGps tr.cur td{background:var(--gs-bg);}
     .where{font-size:var(--gs-fs-xs);color:var(--gs-muted);margin-top:16px;}
+    /* Viewer page on a PC (2026-12-10, Koushik): left side panel like the Admin, tabs stay on top on the phone */
+    @media (min-width:900px){
+      html:not(.embed) body{padding-left:248px;}
+      html:not(.embed) .top{position:fixed;left:0;top:0;bottom:0;width:248px;border-bottom:0;border-right:1px solid var(--hair);overflow-y:auto;}
+      html:not(.embed) .top > .wrap{max-width:none;display:flex;flex-direction:column;min-height:100%;padding:16px 12px;}
+      html:not(.embed) .topin{flex-wrap:wrap;padding:0 4px;gap:12px;}
+      html:not(.embed) .topin .tt{flex:1 1 150px;}
+      html:not(.embed) .topin .gpsel{order:5;flex:1 1 100%;max-width:none;}
+      html:not(.embed) .topin .hbtn{order:6;}
+      html:not(.embed) .nav{flex-direction:column;gap:2px;padding:0;margin-top:16px;overflow:visible;}
+      html:not(.embed) .nav button{height:36px;text-align:left;padding:0 12px;border-bottom:0;border-radius:8px;}
+      html:not(.embed) .nav button.on{background:var(--gs-accent-soft);color:var(--gs-accent);}
+      html:not(.embed) .body{padding:8px 32px 0;}
+    }
     /* inside the Admin panel: the Admin's sidebar, GP picker and page header are used */
     html.embed .top .topin,html.embed .top .nav{display:none;}
     html.embed .top{position:static;border:0;background:none;}

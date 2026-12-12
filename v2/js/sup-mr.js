@@ -67,6 +67,7 @@
       : code === 'NOT_AUTHORIZED' ? 'এই login-এ MR দেখার অনুমতি নেই।'
       : code === 'NO_GP' ? 'আপনার login-এ GP বসানো নেই। Admin-কে বলুন।'
       : code === 'MR_NOT_FOUND' ? 'এই MR এখন portal-এ পাওয়া গেল না। আবার খুঁজে দেখুন।'
+      : code === 'PORTAL' && d.blocked ? 'Portal এখন আমাদের server-কে report দিচ্ছে না (কিছুক্ষণের জন্য আটকে রেখেছে)। পরে আবার চেষ্টা করুন, অথবা নিচের link-এ phone থেকে সরাসরি portal খুলে "Muster Roll" দেখুন।'
       : code === 'PORTAL' || code === 'MR_NOT_READ' ? 'Portal-এর report এখন খুলছে না (ব্যস্ত বা বন্ধ)। কিছুক্ষণ পরে আবার চেষ্টা করুন।'
       : 'MR আনা গেল না (' + esc(code || 'error') + ')। আবার চেষ্টা করুন।';
     var link = d.gpUrl ? ' <a href="' + esc(d.gpUrl) + '" target="_blank" rel="noopener">Portal-এ নিজে খুলুন ›</a>' : '';

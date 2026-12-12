@@ -63,7 +63,7 @@
       fillGpSelect(all.gps, p);
       ov = all;
       render(); loadJobs();
-      loadSummary();
+      loadSummary(); fireRender();
     });
   }
   function readGp() {
@@ -221,12 +221,19 @@
       .then(function (r) { return r.calendar || []; }, function (e) { status(errText(e), 'err'); return []; });
   }
 
+  // 2026-12-12: Simple mode (js/iay-simple.js) uses these; nothing here changes how this page works
+  var renderHooks = [];
+  window.IayApi = { sendJob: function () { return sendJob.apply(null, arguments); }, openList: function (k, d, t) { openList(k, d, t); },
+                    selPrefix: function () { return selPrefix(); }, ov: function () { return ov; }, calendarFor: function (p) { return calendarFor(p); },
+                    onRender: function (cb) { renderHooks.push(cb); } };
+  function fireRender() { renderHooks.forEach(function (cb) { try { cb(); } catch (_e) { /* Simple mode must never break the page */ } }); }
+
   function onGp() {
     try { localStorage.setItem(GP_KEY, $('gpSel').value); } catch (e) {}
     $('listCard').classList.add('hidden');
     render();
     renderSummary();
-    loadJobs();
+    loadJobs(); fireRender();
   }
   $('gpSel').addEventListener('change', onGp);
   $('refreshBtn').onclick = function () { loading('Refresh...'); loadSync(); load(false).catch(function (e) { status(errText(e), 'err'); }).then(function () { loading(''); }); };
@@ -398,7 +405,8 @@
       if (!r.job_id) { status('Nothing to send — the list is empty' + (r.left_out ? ' (' + r.left_out + ' left out: ' + (kind === 'pay' ? 'no MB page' : 'Job Card / name / date missing') + ')' : '') + '.', 'err'); return; }
       status('✅ Job #' + r.job_id + ' sent to K-Desk: ' + nf(r.total) + ' rows' + (r.left_out ? ' · ' + nf(r.left_out) + ' left out (' + (kind === 'pay' ? 'no MB page yet' : 'Job Card / name / date missing') + ')' : '') +
              '.\nOn the PC: K-Desk → ' + JOB_NAME[kind] + ' panel → 📥 Admin job.', 'ok');
-      loadJobs(); $('jobCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      loadJobs(); if (!document.documentElement.classList.contains('simple')) $('jobCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      try { document.dispatchEvent(new CustomEvent('iay:job', { detail: r })); } catch (_e) { /* old browser */ }
     }).catch(function (e) { status(errText(e), 'err'); }).then(function () { loading(''); });
   }
   var jobTimer = null;

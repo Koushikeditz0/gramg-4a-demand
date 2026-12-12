@@ -111,6 +111,9 @@
       .then(function (ctx) {
         if (ctx.role !== 'super_admin' && ctx.role !== 'gp_admin') { location.replace('./index.html'); return; }
         me.role = ctx.role; me.gp = ctx.gp_id; me.gpName = ctx.gp_name || '';
+        // 2026-12-12: Simple/Full mode (js/admin-simple.js) reads who is logged in; UI only, the database still checks every call
+        me.username = ctx.username || ''; window.AdminMe = me;
+        try { document.dispatchEvent(new CustomEvent('admin:me', { detail: me })); } catch (_e) { /* old browser: Full mode stays */ }
         $('who').textContent = ctx.full_name || ctx.username;
         if (me.role === 'super_admin') {
           try { view.gp = Number(localStorage.getItem(VIEW_KEY)) || null; } catch (_e) { view.gp = null; }

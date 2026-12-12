@@ -10,9 +10,10 @@
   var loadedGp = null, want = null;
   function open() {
     var p = want != null ? want : gp(); want = null;
-    if (loadedGp === p && fr.src) return;          // already open with this GP: keep its state
-    loadedGp = p;
-    fr.src = './iay.html?embed=1&gp=' + encodeURIComponent(p);   // gp= empty = whole Block
+    var simple = document.body.classList.contains('ui-simple');   // 2026-12-12: Simple mode (js/iay-simple.js)
+    if (loadedGp === p + (simple ? '|s' : '') && fr.src) return;          // already open with this GP: keep its state
+    loadedGp = p + (simple ? '|s' : '');
+    fr.src = './iay.html?embed=1&gp=' + encodeURIComponent(p) + (simple ? '&simple=1' : '');   // gp= empty = whole Block
   }
 
   document.querySelectorAll('.tab').forEach(function (b) {

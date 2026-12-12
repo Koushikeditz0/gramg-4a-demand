@@ -59,7 +59,7 @@
   function renderSubnav(g, tab) {
     var box = $('subnav'), pills = $('subPills');
     var many = g && (g.tabs.length + g.box.querySelectorAll('.sact').length) > 1;   // 2026-12-10: Reports group = 1 page + 1 link; links count too, else the phone shows only Registers
-    box.classList.toggle('hidden', !g || tab === 'today');
+    box.classList.toggle('hidden', !g || tab === 'today' || tab === 'home');   // 'home' = Simple mode home (admin-simple.js)
     pills.innerHTML = '';
     if (!g) return;
     $('subCrumb').textContent = g.title;
@@ -148,7 +148,7 @@
     $('gpImportChip').textContent = '📍 ' + ($('gpSelect').selectedOptions[0] || {}).textContent;
     store('gramg2.iayDashGp', gpPrefix());
     if (current === 'iay') syncIay();
-    if (current === 'today') loadToday();
+    if (current === 'today' || current === 'home') loadToday();
   });
   // PBA page has its own picker (it can also show the whole Block); follow the one picker when it changes
   var iayFollowed = '';
@@ -431,6 +431,7 @@
     D.draft = lists.filter(function (l) { return l.submit_state === 'draft'; }).length;
 
     var flow = buildFlow(D), tasks = buildTodayTasks(D, flow);
+    emitToday(users, D, opt);
     heroTop();
 
     // network state
@@ -536,6 +537,20 @@
   onTab('today');
   fillGlobal();
   function openStart() {
+    if (!start && window.AdminSimple && window.AdminSimple.isOn()) start = 'home';   // Simple mode opens its own home
     if (start && start !== 'today' && tabBtn(start)) go(start); else loadToday();
   }
+
+  /* ------------------------------ for Simple mode (admin-simple.js) ------------------------------ */
+  // The same numbers as Today, always built in Bengali, handed to whoever listens. Today itself is unchanged.
+  var todayListeners = [];
+  function emitToday(users, D, opt) {
+    if (!todayListeners.length) return;
+    var keep = lang; lang = 'bn';
+    var f, t;
+    try { f = buildFlow(D); t = buildTodayTasks(D, f); } finally { lang = keep; }
+    todayListeners.forEach(function (cb) { try { cb({ users: users, D: D, flow: f, tasks: t, opt: opt || {} }); } catch (_e) { /* a listener must never break Today */ } });
+  }
+  window.AdminShell = { go: go, loadToday: loadToday, current: function () { return current; }, gpId: gpId, gpName: gpName,
+                        onToday: function (cb) { todayListeners.push(cb); }, setStart: function (t) { start = t; } };
 })();

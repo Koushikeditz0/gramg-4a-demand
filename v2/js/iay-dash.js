@@ -150,10 +150,21 @@
     if (x.s === 'Not Started' || (x.f && x.f > today)) return 'fut';
     return 'run';
   }
-  function phases(r) {   // phase number → MR (by seq; else by order)
-    var out = [];
-    (r.mrs || []).forEach(function (x, i) { var q = +x.q || i + 1; if (q >= 1 && q <= 6 && !out[q - 1]) out[q - 1] = x; });
-    return out;
+  // phase number → one cell (by seq; else by order). Since 2026-12-13 one phase can hold more than one MR
+  // (an MR shorter than 9 days is sent with the previous MR's phase): MR numbers are joined with +,
+  // dates run from the first start to the last end, and the status is the first unfinished MR's.
+  function phases(r) {
+    var g = [];
+    (r.mrs || []).forEach(function (x, i) { var q = +x.q || i + 1; if (q >= 1 && q <= 6) (g[q - 1] = g[q - 1] || []).push(x); });
+    return g.map(function (m) {
+      if (!m) return m;
+      if (m.length === 1) return m[0];
+      m.sort(function (a, b) { return (a.f || '') < (b.f || '') ? -1 : (a.f || '') > (b.f || '') ? 1 : 0; });
+      var open = m.filter(function (x) { return !DONE[x.s]; })[0], nz = m.filter(function (x) { return x.s !== 'Zero'; });
+      var s = open ? open.s : !nz.length ? 'Zero' : nz.every(function (x) { return x.s === 'WL Generated'; }) ? 'WL Generated' : 'Filled';
+      var t = m.reduce(function (a, x) { return (x.t || '') > a ? x.t : a; }, '');
+      return { q: m[0].q, no: m.map(function (x) { return x.no; }).join(' + '), f: m[0].f, t: open ? open.t : t, s: s };
+    });
   }
   function flags(r, today) {
     var f = { pend: 0, run: 0, wlw: 0, wl: 0 };

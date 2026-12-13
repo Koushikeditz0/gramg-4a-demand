@@ -1,12 +1,12 @@
 {
-  "version": "1.50.5",
-  "date": "08/12/2026",
-  "url": "K-Desk_Suite_v1.50.5.zip",
+  "version": "2.10.0",
+  "date": "13/12/2026",
+  "url": "K-Desk_Suite_v2.10.0.zip",
   "min_version": "",
   "notes": [
-    "📄 Filled MR (PDF / Excel): portal-এর GP পাতা না খুললে নিজে State → District → Block → GP ঘুরে Muster Roll খুঁজে নেয়",
-    "💸 Payment Diagnostic, Category Update, একজনের NPCI; Generate Wage List-এ IAY Bulk আর Non-IAY",
-    "🧾 View Wagelist: তিনটে panel এক জায়গায়, PBA চিহ্ন + PBA চিনে নাও, panel টেনে সরানো যায়",
-    "Allocation sheet PDF, Supervisor (Mate) allocation, IAY Hold; Muster Roll পাতায় আর Caste popup খোলে না"
+    "🎨 নতুন চেহারা আর নতুন logo, popup-এ \"What's new\" তালিকা (কী কী বদলেছে সব দেখা যায়)",
+    "⚡ Turbo: Demand + Allocation আর MR (Attendance + Payment only) লুকোনো পাতায় দ্রুত চলে, শেষে একটা Result Excel",
+    "📱 Telegram / Raspberry Pi দিয়ে ফোন থেকে run দেখা ও থামানো; 🧾 Treasury File (FTO Sanction Order PDF)",
+    "দুটো GP এক PC-তে হলে লাল সতর্কতা; Send Wage List-এ 🏠 PBA চিহ্ন; ভুল \"logged out\" থামা ঠিক করা হয়েছে"
   ]
 }

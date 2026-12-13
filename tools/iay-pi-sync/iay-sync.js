@@ -107,6 +107,14 @@ function phStatus(o) {
   const s0 = startOf(o); if (s0 && s0 > today0()) return 'Not Started';
   liveStage(o); return o.stage === 'Fill Today' ? 'Fill Today' : o.stage === 'MR Running' ? 'Running' : 'Not Filled';
 }
+// Phase per MR (same rule as the Tampermonkey IAY report v2.0): an MR of 9+ days starts a new phase,
+// a shorter one (2, 3, 6 days…) is added to the previous phase. Sent to the Tracker as "seq".
+const PH_MIN = 9;
+const spanOf = o => { const a = startOf(o), b = endOf(o); return a && b ? Math.round((b - a) / 864e5) + 1 : 16; };
+function phaseNos(sorted) {
+  let p = 0, cur = 0;
+  return sorted.map(o => { const d = spanOf(o); if (!p || (d >= PH_MIN && cur >= PH_MIN)) { p++; cur = 0; } cur += d; return p; });
+}
 function iayWorks(gp, rows, meta, emp) {
   const W = {};
   for (const o of rows) if (o.gp === gp && isIAY(o)) (W[o.code] ||= { code: o.code, wn: o.name, mrs: [] }).mrs.push(o);
@@ -122,7 +130,8 @@ function iayWorks(gp, rows, meta, emp) {
     w.others = ws.filter(x => x !== b).map(x => x.name).join(', ');
     w.st = m.st || '';
     w.days = Math.max(m.tm || 0, ws.reduce((s, x) => s + (x.days || 0), 0));
-    w.ph = w.mrs.slice().sort((a, b) => (startOf(a) - startOf(b)) || (+a.mr - +b.mr)).map(o => ({ mr: o.mr, dates: o.dates, s: phStatus(o), wl: o.wlNo || '', wd: o.wlDate || '' }));
+    const srt = w.mrs.slice().sort((a, b) => (startOf(a) - startOf(b)) || (+a.mr - +b.mr)), pn = phaseNos(srt);
+    w.ph = srt.map((o, i) => ({ mr: o.mr, dates: o.dates, s: phStatus(o), wl: o.wlNo || '', wd: o.wlDate || '', p: pn[i] }));
     const wlp = w.ph.filter(x => x.wl || x.wd), done = w.ph.filter(x => x.s === 'Filled' || x.s === 'WL Generated').length;
     w.wlTxt = done ? `${wlp.length} of ${done}` : '';
     w.wlNo = [...new Set(wlp.flatMap(x => String(x.wl).split(/,\s*/)).filter(Boolean))].join(', ');
@@ -141,7 +150,7 @@ function payload(list) {
     prefix,
     works: ws.map(w => ({ work_code: w.code, reg_no: w.reg || '', ben_name: (w.ben || '') + (w.others ? ' (+' + w.others + ')' : ''), jcn: w.jc || '',
       village: w.vill || '', work_status: w.st || '', mandays: String(w.days || 0), wl_info: w.wlTxt || '', wl_no: w.wlNo || '', wl_date: isoD(w.wlDate) })),
-    mrs: ws.flatMap(w => w.ph.map((p, i) => { const d = String(p.dates || '').split('--'); return { work_code: w.code, mr_no: String(p.mr), seq: String(i + 1), start_date: isoD(d[0]), end_date: isoD(d[1] || d[0]), status: p.s }; }))
+    mrs: ws.flatMap(w => w.ph.map((p, i) => { const d = String(p.dates || '').split('--'); return { work_code: w.code, mr_no: String(p.mr), seq: String(p.p || i + 1), start_date: isoD(d[0]), end_date: isoD(d[1] || d[0]), status: p.s }; }))
   };
 }
 // MR-wise report of ALL works → Gram Setu Admin 💸 Pipeline (SQL v220)

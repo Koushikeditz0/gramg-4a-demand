@@ -348,10 +348,15 @@ async function nmmsTick() {
 const status = { lastStart: null, lastEnd: null, ok: [], failed: [], error: null };
 function saveStatus() { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(path.join(CFG.dataDir, 'status.json'), JSON.stringify(status, null, 2)); } catch (e) {} }
 
+// Wagelist No. already read from muster rolls (see vbr-core run): kept across runs in data/wl-cache.json
+const WLC_FILE = () => path.join(CFG.dataDir, 'wl-cache.json');
+const wlCache = (() => { try { return JSON.parse(fs.readFileSync(WLC_FILE(), 'utf8')); } catch (e) { return {}; } })();
+const saveWlc = () => { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(WLC_FILE(), JSON.stringify(wlCache)); } catch (e) {} };
 async function runOnce() {
   status.lastStart = new Date().toISOString(); status.ok = []; status.failed = []; status.error = null;
   log('▶ Reading portal reports' + (CFG.gps.length ? ' for ' + CFG.gps.join(', ') : ' (whole block)') + '…');
-  const res = await VBR.run({ r42Url: CFG.r42, r44Url: CFG.r44, only: CFG.gps.length ? CFG.gps : null, log: m => log('  ' + m) });
+  const res = await VBR.run({ r42Url: CFG.r42, r44Url: CFG.r44, only: CFG.gps.length ? CFG.gps : null, log: m => log('  ' + m), wlCache });
+  saveWlc();
   res.rows.forEach(liveStage);
   const blk = (String(res.block).match(/Block\s*:\s*(.+)$/i) || [])[1] || '';
   const dist = (String(res.block).match(/District\s*:\s*(.+?)\s+Block/i) || [])[1] || 'COOCHBEHAR';

@@ -129,7 +129,7 @@ const VBR = (() => {
     return 'Wagelist Pending';
   }
 
-  async function run({ r42Url, r44Url, only = null, log = console.log }) {
+  async function run({ r42Url, r44Url, only = null, log = console.log, wlCache = null }) {
     log('Reading block pages…');
     const { block, gps } = await readBlock(r42Url, r44Url);
     const list = gps.filter(g => !only || only.includes(g.gp));
@@ -167,13 +167,18 @@ const VBR = (() => {
         if (c.length === 1 && !o.wlNo.includes(c[0])) o.wlNo = o.wlNo ? o.wlNo + ', ' + c[0] : c[0];
         else if (c.length !== 1 && x.link) need.push([o, x.link]);
       }
-      if (need.length) {
-        log(`${g.gp}: looking up Wagelist No. for ${need.length} MR(s) from muster rolls…`);
-        await pool(need, 3, async ([o, u]) => {
+      // Wagelist No. read from a muster roll never changes, so it is kept in wlCache (key: work|MR|WL dates)
+      // and the muster roll is opened again only for MRs not seen before or with a new wagelist date.
+      const wkey = o => o.code + '|' + o.mr + '|' + o.wlDate;
+      const todo = need.filter(([o]) => { const v = wlCache && wlCache[wkey(o)]; if (v) { o.wlNo = v; return false; } return true; });
+      if (need.length) log(`${g.gp}: Wagelist No. for ${need.length} MR(s) — ${need.length - todo.length} saved earlier, ${todo.length} to read from muster rolls…`);
+      if (todo.length) {
+        await pool(todo, 6, async ([o, u]) => {
           try {
             const d = await getDoc(u);
             const s = [...new Set((d.body.textContent.match(/\d{10}WL\d+/g) || []))];
             o.wlNo = s.join(', ') || o.wlNo;
+            if (s.length && wlCache) wlCache[wkey(o)] = o.wlNo;
           } catch (e) { o.wlNo ||= '(not found)'; }
         });
       }

@@ -9,6 +9,15 @@ bn = lambda n: str(n).translate(BN)
 UPDATED = '১৪ ডিসেম্বর ২০২৬'
 VER = 'Gram Setu v2.9x · K-Desk 2.10'
 
+def is_wide(sec, img):
+    # desktop screenshots (wider than tall) get the full column width
+    try:
+        from PIL import Image
+        w, h = Image.open(os.path.join(OUT, 'img', sec, img + '.webp')).size
+        return w > h * 0.9
+    except Exception:
+        return img.startswith('ad-') or img == 'kd-home'
+
 def strip(s): return re.sub('<[^>]+>', '', s or '')
 SEC = {s['id']: s for s in SECTIONS}
 GSEC = {}
@@ -51,7 +60,7 @@ def write(name, s):
     open(os.path.join(OUT, name), 'w', encoding='utf-8').write(s)
 
 # ---- home
-pop = ['sup-login', 'sup-new-demand', 'sup-passbook', 'sup-ekyc']
+pop = ['sup-login', 'sup-new-demand', 'sup-passbook', 'admin-send', 'kd-install', 'kd-mrturbo']
 write('index.html', head('সহায়তা', 'home') + '''<section class="hero"><div class="in">
 <div class="eyebrow">Gram Setu · K-Desk সহায়তা</div>
 <h1>কোন কাজ কীভাবে করবেন,<br>ছবি দেখে ধাপে ধাপে শিখুন</h1>
@@ -83,7 +92,7 @@ for sl, G in GUIDES.items():
         body = '<p>%s</p>' % txt if txt else ''
         if img:
             cap = '<ol class="nums">%s</ol>' % ''.join('<li><i>%d</i><span>%s</span></li>' % (j, n) for j, n in enumerate(notes, 1)) if notes else ''
-            body += '<div class="shot"><a href="img/sup/%s.webp" class="zoom"><img src="img/sup/%s.webp" alt="%s" loading="lazy"></a><div class="cap">%s</div></div>' % (img, img, html.escape(strip(t)), cap)
+            body += '<div class="shot%s">' % (' wide' if is_wide(sec['id'], img) else '') + '<a href="img/%s/%s.webp" class="zoom"><img src="img/%s/%s.webp" alt="%s" loading="lazy"></a><div class="cap">%s</div></div>' % (sec['id'], img, sec['id'], img, html.escape(strip(t)), cap)
         elif notes:
             body += '<ul>%s</ul>' % ''.join('<li>%s</li>' % n for n in notes)
         if tip: body += '<div class="tip"><b>মনে রাখুন:</b> %s</div>' % tip

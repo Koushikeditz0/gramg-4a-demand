@@ -79,6 +79,7 @@ article h1{margin:6px 0 8px}
 .shot{margin-top:12px;display:flex;gap:24px;align-items:flex-start}
 .shot img{display:block;width:280px;border-radius:14px;border:1px solid var(--line);background:#fff}
 .cap{max-width:320px}
+.shot.wide{display:block}.shot.wide img{width:100%;max-width:none;border-radius:10px;box-shadow:0 1px 3px rgba(15,23,42,.08)}.shot.wide .cap{max-width:none;margin-top:14px}
 .nums{list-style:none}
 .nums li{display:flex;gap:10px;margin-bottom:10px;font-size:16px;line-height:1.5}
 .nums i{flex:none;font-style:normal;width:24px;height:24px;border-radius:50%;background:var(--or);color:#fff;font-weight:700;font-size:13px;display:grid;place-items:center;margin-top:1px;font-family:system-ui,sans-serif}

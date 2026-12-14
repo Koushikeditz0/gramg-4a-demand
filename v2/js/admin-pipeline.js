@@ -35,6 +35,7 @@
   function money(n) { return '₹' + Math.round(Number(n || 0)).toLocaleString('en-IN'); }
   function fmtAt(s) { if (!s) return '—'; var d = new Date(s); return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }); }
   function fmtDay(s) { if (!s) return '—'; var d = new Date(s); return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }); }
+  function mrPeriod(x) { return x.from ? fmtDay(x.from) + ' – ' + fmtDay(x.to) : fmtDay(x.to); }   // v260: MR from – to
   function ageDays(s) { return s ? (Date.now() - new Date(s).getTime()) / 864e5 : Infinity; }
   function shortCode(c) { return String(c || '').replace(/^\d{10}\//, '…/'); }
   function shortWl(w) { return String(w || '').replace(/^\d+WL/i, 'WL'); }
@@ -468,8 +469,8 @@
   var STAGE_TXT = { running: 'Running', emb: 'e-MB pending', verify: 'AE verify pending', fill_pending: 'MR fill pending', fill_today: 'MR fill pending (ends today)', wl_pending: 'Filled · WL pending' };
   function num(v) { return v == null || v === '' ? '' : Number(v); }
   function mrSheet(m, keys) {
-    return [['Work code', 'Work', 'PBA', 'MR', 'MR ended', 'Stage', 'Amount (e-MB)', 'Persondays (Payment only)', 'Amount (Payment only)']].concat(m.mrRows.filter(function (x) { return keys.indexOf(x.s) >= 0; }).map(function (x) {
-      return [x.code, x.name || '', isPba(x.code) ? 'PBA' : '', x.mr, x.to || '', STAGE_TXT[x.s] || x.s, num(x.tot), Number(x.pd) > 0 ? Number(x.pd) : '', Number(x.amt) > 0 ? Number(x.amt) : ''];
+    return [['Work code', 'Work', 'PBA', 'MR', 'MR from', 'MR to', 'Stage', 'Amount (e-MB)', 'Persondays (Payment only)', 'Amount (Payment only)']].concat(m.mrRows.filter(function (x) { return keys.indexOf(x.s) >= 0; }).map(function (x) {
+      return [x.code, x.name || '', isPba(x.code) ? 'PBA' : '', x.mr, x.from || '', x.to || '', STAGE_TXT[x.s] || x.s, num(x.tot), Number(x.pd) > 0 ? Number(x.pd) : '', Number(x.amt) > 0 ? Number(x.amt) : ''];
     }));
   }
   // one step → [{ name, rows }] (plain values, all rows, full codes)
@@ -584,9 +585,9 @@
     function mrTable(keys) {
       var rows = m.mrRows.filter(function (x) { return keys.indexOf(x.s) >= 0; });
       if (!rows.length) { box.appendChild(el('div', 'Nothing here.', 'muted')); return box; }
-      box.appendChild(table(['Work code', 'Work', 'MR', 'MR ended', 'Stage', 'Amount'], rows.slice(0, 800).map(function (x) {
+      box.appendChild(table(['Work code', 'Work', 'MR', 'MR period', 'Stage', 'Amount'], rows.slice(0, 800).map(function (x) {
         var a = mrAmt(x);
-        return [el('span', shortCode(x.code), 'pp-code'), x.name || '', x.mr, fmtDay(x.to), tag(STXT[x.s][0], STXT[x.s][1]),
+        return [el('span', shortCode(x.code), 'pp-code'), x.name || '', x.mr, mrPeriod(x), tag(STXT[x.s][0], STXT[x.s][1]),
           a ? money(a) + (!(Number(x.tot) > 0) && Number(x.pd) > 0 ? ' · ' + nf(x.pd) + ' days' : '') : isPba(x.code) && x.s === 'wl_pending' ? 'Payment only not done' : '—'];
       })));
       if (rows.length > 800) box.appendChild(el('div', 'First 800 of ' + rows.length + ' MRs.', 'muted'));

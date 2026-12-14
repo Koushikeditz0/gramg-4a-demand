@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         VB-G RAM G — IAY (State Scheme House) Phase Report
 // @namespace    koushik.gp.tools.iay
-// @version      2.0
-// @description  Work-wise IAY phase report: beneficiary, mandays, every 15-day MR as Phase 1, 2, 3… (R4.2 + R6.12 + Employment Provided), with alerts and Excel. 1-day MRs are not counted as a phase. v2.0: an MR shorter than 9 days joins the previous phase.
+// @version      2.1
+// @description  Work-wise IAY phase report: beneficiary, mandays, every 15-day MR as Phase 1, 2, 3… (R4.2 + R6.12 + Employment Provided), with alerts and Excel. 1-day MRs are not counted as a phase. v2.0: an MR shorter than 9 days joins the previous phase. v2.1: Wagelist No. read from muster rolls is saved, so Update is much faster.
 // @match        https://vbgramgrep.dord.gov.in/VBGRAMG/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js
 // @grant        GM_setValue
@@ -142,7 +142,7 @@ const VBR = (() => {
     return 'Wagelist Pending';
   }
 
-  async function run({ r42Url, r44Url, only = null, log = console.log }) {
+  async function run({ r42Url, r44Url, only = null, log = console.log, wlCache = null }) {
     log('Reading block pages…');
     const { block, gps } = await readBlock(r42Url, r44Url);
     const list = gps.filter(g => !only || only.includes(g.gp));
@@ -180,13 +180,18 @@ const VBR = (() => {
         if (c.length === 1 && !o.wlNo.includes(c[0])) o.wlNo = o.wlNo ? o.wlNo + ', ' + c[0] : c[0];
         else if (c.length !== 1 && x.link) need.push([o, x.link]);
       }
-      if (need.length) {
-        log(`${g.gp}: looking up Wagelist No. for ${need.length} MR(s) from muster rolls…`);
-        await pool(need, 3, async ([o, u]) => {
+      // Wagelist No. read from a muster roll never changes, so it is kept in wlCache (key: work|MR|WL dates)
+      // and the muster roll is opened again only for MRs not seen before or with a new wagelist date.
+      const wkey = o => o.code + '|' + o.mr + '|' + o.wlDate;
+      const todo = need.filter(([o]) => { const v = wlCache && wlCache[wkey(o)]; if (v) { o.wlNo = v; return false; } return true; });
+      if (need.length) log(`${g.gp}: Wagelist No. for ${need.length} MR(s) — ${need.length - todo.length} saved earlier, ${todo.length} to read from muster rolls…`);
+      if (todo.length) {
+        await pool(todo, 6, async ([o, u]) => {
           try {
             const d = await getDoc(u);
             const s = [...new Set((d.body.textContent.match(/\d{10}WL\d+/g) || []))];
             o.wlNo = s.join(', ') || o.wlNo;
+            if (s.length && wlCache) wlCache[wkey(o)] = o.wlNo;
           } catch (e) { o.wlNo ||= '(not found)'; }
         });
       }
@@ -833,7 +838,7 @@ const VBR = (() => {
     for (const g of gps) {
       const p = trkPayload(g); if (!p.prefix || !p.works.length) continue;
       try {
-        const r = await trkPost({ p_key: key, p_jc_prefix: p.prefix, p_gp_name: g, p_works: p.works, p_mrs: p.mrs, p_source: 'Tampermonkey v2.0' });
+        const r = await trkPost({ p_key: key, p_jc_prefix: p.prefix, p_gp_name: g, p_works: p.works, p_mrs: p.mrs, p_source: 'Tampermonkey v2.1' });
         sent++; log(`📡 ${g}: IAY Tracker updated (${r.works} works, ${r.mrs} MR).`);
       } catch (e) {
         if (/BAD_KEY/.test(e.message)) { log('❌ IAY Tracker: sync key is not valid any more — make a new key in the Tracker and paste it here (📡 Tracker key).'); $('iay-log').classList.add('open'); break; }
@@ -909,7 +914,11 @@ const VBR = (() => {
     $('iay-run').disabled = true; $('iay-log').innerHTML = '';
     try {
       const one = $('iay-gp').value;
-      const NEW = await VBR.run({ r42Url: R42(), r44Url: R44(), only: one ? [one] : null, log });
+      // v2.1: Wagelist No. read from muster rolls is saved (it never changes) → later Updates open only new MRs
+      let wlCache = {}; try { wlCache = JSON.parse(gmGet('wlCache', '{}')) || {}; } catch (e) { }
+      if (Object.keys(wlCache).length > 80000) wlCache = {};   // keep the saved list from growing without end
+      const NEW = await VBR.run({ r42Url: R42(), r44Url: R44(), only: one ? [one] : null, log, wlCache });
+      gmSet('wlCache', JSON.stringify(wlCache));
       if (one && RES && RES.block === NEW.block) {
         // merge: replace only this GP's rows, keep the other GPs as they were
         const order = NEW.order;

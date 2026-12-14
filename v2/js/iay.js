@@ -455,7 +455,7 @@
       } else {
         H = ['Work Code', 'MR No', 'MR End'].concat(k === 'pay' ? ['MB No', 'Page No'] : []).concat(['Result', 'Note']);
         rows = d.items.map(function (x) { var z = res[x.work_code + '|' + x.mr] || {};
-          return [x.work_code, x.mr, dmy(x.end)].concat(k === 'pay' ? [x.mb, x.page] : []).concat([RES[z.s] || '', z.sm || '']); });
+          return [x.work_code, x.mr, dmy(x.end)].concat(k === 'pay' ? [x.mb != null ? x.mb : x.pre ? 'on page' : '', x.page != null ? x.page : ''] : []).concat([RES[z.s] || '', z.sm || '']); });
       }
       var ws = XLSX.utils.aoa_to_sheet([H].concat(rows));
       ws['!cols'] = H.map(function (h) { return { wch: /Work Code|note|Note/.test(h) ? 30 : /Applicant|Reg/.test(h) ? 24 : 11 }; });

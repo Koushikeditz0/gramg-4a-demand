@@ -587,8 +587,8 @@
       if (!rows.length) { box.appendChild(el('div', 'Nothing here.', 'muted')); return box; }
       box.appendChild(table(['Work code', 'Work', 'MR', 'MR period', 'Stage', 'Amount'], rows.slice(0, 800).map(function (x) {
         var a = mrAmt(x);
-        return [el('span', shortCode(x.code), 'pp-code'), x.name || '', x.mr, mrPeriod(x), tag(STXT[x.s][0], STXT[x.s][1]),
-          a ? money(a) + (!(Number(x.tot) > 0) && Number(x.pd) > 0 ? ' · ' + nf(x.pd) + ' days' : '') : isPba(x.code) && x.s === 'wl_pending' ? 'Payment only not done' : '—'];
+        return [el('span', shortCode(x.code), 'pp-code'), x.name || '', x.mr, mrPeriod(x), (x.kd ? tag("Saved by K-Desk", "t3") : tag(STXT[x.s][0], STXT[x.s][1])),
+          a ? money(a) + (!(Number(x.tot) > 0) && Number(x.pd) > 0 ? ' · ' + nf(x.pd) + ' days' : '') : isPba(x.code) && x.s === 'wl_pending' && !x.kd ? 'Payment only not done' : '—'];
       })));
       if (rows.length > 800) box.appendChild(el('div', 'First 800 of ' + rows.length + ' MRs.', 'muted'));
       return box;

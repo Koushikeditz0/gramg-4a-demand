@@ -1,12 +1,12 @@
 {
-  "version": "2.10.0",
-  "date": "13/12/2026",
-  "url": "K-Desk_Suite_v2.10.0.zip",
+  "version": "2.13.1",
+  "date": "14/12/2026",
+  "url": "K-Desk_Suite_v2.13.1.zip",
   "min_version": "",
   "notes": [
-    "🎨 নতুন চেহারা আর নতুন logo, popup-এ \"What's new\" তালিকা (কী কী বদলেছে সব দেখা যায়)",
-    "⚡ Turbo: Demand + Allocation আর MR (Attendance + Payment only) লুকোনো পাতায় দ্রুত চলে, শেষে একটা Result Excel",
-    "📱 Telegram / Raspberry Pi দিয়ে ফোন থেকে run দেখা ও থামানো; 🧾 Treasury File (FTO Sanction Order PDF)",
-    "দুটো GP এক PC-তে হলে লাল সতর্কতা; Send Wage List-এ 🏠 PBA চিহ্ন; ভুল \"logged out\" থামা ঠিক করা হয়েছে"
+    "💸 Payment only: Gram Setu Admin থেকে non-PBA MR job (e-MB করা MR) — K-Desk কিছু না লিখে page-এর মান মিলিয়ে Save করে",
+    "নামে দুটো space থাকা work (যেমন \"Pry.  school\") এখন Attendance / Payment only-তে খোলে",
+    "Generate Wage List-এ লাল \"No ABPS\" চিহ্ন; Send Wage List-এ \"ABPS ✗\" / \"⏸ Hold\" চিহ্ন",
+    "Chrome console-এর \"unload is not allowed\" লাল লাইন বন্ধ"
   ]
 }

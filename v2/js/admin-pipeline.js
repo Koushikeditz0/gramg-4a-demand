@@ -528,6 +528,53 @@
     saveSheets(sheets, 'All');
   }
 
+  // v259 (2026-12-14, Koushik): non-PBA MRs come to the portal's "MR Filling – Payment only" page already
+  // filled from the NS's e-MB (MB No, Page No, attendance, amount). Send them as one K-Desk Payment only job:
+  // K-Desk opens each MR, checks the page's own values and presses Save; a page that is not filled is skipped.
+  function kdeskFillBox(box, m) {
+    var rows = ((m.rep && m.rep.rows) || []).filter(function (x) { return !isPba(x.code) && (x.s === 'fill_pending' || x.s === 'fill_today'); });
+    if (!rows.length) return;
+    var today = rows.filter(function (x) { return x.s === 'fill_today'; }).length, works = {}, oldest = null;
+    rows.forEach(function (x) { works[String(x.code).toUpperCase()] = 1; if (x.to && (!oldest || x.to < oldest)) oldest = x.to; });
+    var bar = el('div', null, 'pp-kd'); bar.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 10px';
+    bar.appendChild(el('div', 'Non-PBA: ' + nf(rows.length) + ' MR · ' + nf(Object.keys(works).length) + ' works. The portal page is already filled from the e-MB; K-Desk only checks and presses Save.', 'muted'));
+    var go = el('button', 'Send to K-Desk (Payment only)', 'btn-primary btn-small'); go.type = 'button';
+    bar.appendChild(go); box.appendChild(bar);
+    var card = el('div', null, 'pp-kd-card hidden');
+    card.style.cssText = 'border:1px solid var(--gs-line);border-radius:10px;padding:12px 14px;margin:0 0 12px';
+    box.appendChild(card);
+    go.addEventListener('click', function () {
+      card.textContent = ''; card.classList.remove('hidden'); go.disabled = true;
+      card.appendChild(el('b', 'Send ' + nf(rows.length) + ' MRs to K-Desk?'));
+      [['GP', gpNameFor(pp.gp) || String(pp.gp)], ['Muster rolls', nf(rows.length) + ' MR · ' + nf(Object.keys(works).length) + ' works'],
+       ['Oldest ended', oldest ? fmtDay(oldest) : '—'], ['K-Desk will', 'Open each MR, check the page, press Save']].forEach(function (a) {
+        var r = el('div'); r.style.cssText = 'display:flex;gap:10px;margin-top:4px'; var k = el('span', a[0], 'muted'); k.style.minWidth = '110px';
+        r.appendChild(k); r.appendChild(el('span', a[1])); card.appendChild(r);
+      });
+      var lab = el('label'); lab.style.cssText = 'display:flex;gap:6px;align-items:center;margin-top:8px';
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.disabled = !today;
+      lab.appendChild(cb); lab.appendChild(el('span', 'Leave out MRs ending today' + (today ? ' (' + today + ')' : ''))); card.appendChild(lab);
+      var note = el('div', 'Only MRs whose e-MB is done. MRs already in an open K-Desk job, or already saved by K-Desk, are left out. K-Desk types nothing; if a page is not filled it skips that MR.', 'muted');
+      note.style.marginTop = '8px'; card.appendChild(note);
+      var act = el('div'); act.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:10px';
+      var no = el('button', 'Cancel', 'btn-light btn-small'), yes = el('button', 'Send job', 'btn-primary btn-small'); no.type = yes.type = 'button';
+      act.appendChild(no); act.appendChild(yes); card.appendChild(act);
+      no.addEventListener('click', function () { card.classList.add('hidden'); go.disabled = false; });
+      yes.addEventListener('click', function () {
+        yes.disabled = no.disabled = true; loading('Sending job to K-Desk...');
+        SB.rpc('admin_mr_fill_job', { p_gp_id: pp.gp, p_skip_today: !!cb.checked }).then(function (r) {
+          loading(''); card.classList.add('hidden'); go.disabled = false; r = r || {};
+          var left = [r.busy ? nf(r.busy) + ' already in an open K-Desk job' : '', r.saved ? nf(r.saved) + ' already saved by K-Desk' : ''].filter(Boolean).join(', ');
+          if (!r.job_id) status('No job made: nothing new to send' + (left ? ' (' + left + ').' : '.'), 'info');
+          else status('Job #' + r.job_id + ' sent: ' + nf(r.total) + ' MRs. In K-Desk open Payment only → Admin job.' + (left ? ' Left out: ' + left + '.' : ''), 'ok');
+        }, function (e) {
+          loading(''); yes.disabled = no.disabled = false;
+          status(/admin_mr_fill_job|PGRST202/.test(((e && e.code) || '') + ' ' + ((e && e.message) || '')) ? 'Run SQL v259 first (supabase/2026-12-14_nonpba_mr_pay_job_v259.sql).' : errText(e), 'err');
+        });
+      });
+    });
+  }
+
   function detail(key, m) {
     var sm = subModel(key, m);
     if (sm) { var bx = detail(sm.key, sm.m); if (key === 'sign1' || key === 'sign2') signTable(bx, m, key === 'sign1' ? 's1' : 's2'); return bx; }
@@ -545,7 +592,7 @@
       if (rows.length > 800) box.appendChild(el('div', 'First 800 of ' + rows.length + ' MRs.', 'muted'));
       return box;
     }
-    if (key === 'fill' && m.rep) return mrTable(['fill_today', 'fill_pending']);   // MR fill only; filled MRs (WL pending) are under Wage List
+    if (key === 'fill' && m.rep) { if (pp.mode !== 'pba') kdeskFillBox(box, m); return mrTable(['fill_today', 'fill_pending']); }   // MR fill only; filled MRs (WL pending) are under Wage List
     if (key === 'emb') return mrTable(['emb', 'verify']);
     if (key === 'fill') {
       box.appendChild(el('div', 'The IAY tab has the MR-wise list (which MR, which beneficiary, fill date).', 'muted'));

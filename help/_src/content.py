@@ -1,0 +1,88 @@
+# -*- coding: utf-8 -*-
+# Help site content. Each guide: slug, title, mins, who, intro, need[], steps[]
+# step: (title, text_html, image or None, [numbered notes matching orange numbers], tip or None)
+SECTIONS = [
+ {"id": "sup", "name": "Supervisor app", "sub": "Gram Setu · মোবাইল", "logo": "gs",
+  "desc": "Demand list বানানো, Passbook ছবি পাঠানো, eKYC / ABPS খবর।",
+  "groups": [["শুরু", ["sup-login", "sup-home"]], ["Demand", ["sup-new-demand", "sup-my-list"]], ["Worker-এর তথ্য", ["sup-passbook", "sup-ekyc"]]]},
+ {"id": "admin", "name": "GP Admin panel", "sub": "Gram Setu · কম্পিউটার", "logo": "gs",
+  "desc": "Supervisor-দের list দেখা, Account copy মেলানো, PBA (IAY), রিপোর্ট।", "groups": []},
+ {"id": "kdesk", "name": "K-Desk", "sub": "Chrome extension · portal", "logo": "kd",
+  "desc": "Portal-এ Demand, Allocation, Muster Roll, Wage List একসাথে দ্রুত।", "groups": []},
+]
+
+U = lambda t: '<span class="ui">%s</span>' % t
+
+GUIDES = {
+"sup-login": {"title": "প্রথমবার লগইন করে Sansad বাছুন", "short": "প্রথমবার লগইন", "mins": 3, "who": "Supervisor",
+ "intro": "Admin আপনার account চালু করার পর একবার লগইন করুন আর নিজের Sansad বেছে নিন। এরপর থেকে app মনে রাখবে।",
+ "need": ["Admin-এর দেওয়া Username আর PIN (join link দিয়ে নাম লেখালে Username = আপনার মোবাইল নম্বর)", "ফোনে Chrome, লিঙ্ক: gramsetu.koushiktech.co.in"],
+ "steps": [
+  ("Username আর PIN দিয়ে ঢুকুন", "লিঙ্ক খুললে লগইন পাতা আসবে। উপরে ডানদিকে EN / বাং দিয়ে ভাষা বদলানো যায়।", "login",
+   ["Username লিখুন", "PIN লিখুন (চোখের চিহ্নে চাপলে দেখা যাবে)", U("Login") + " চাপুন"], "PIN কাউকে বলবেন না। ভুলে গেলে Admin নতুন PIN দিতে পারবেন।"),
+  ("নিজের Sansad বেছে Save করুন", "প্রথমবার লগইনে app জিজ্ঞেস করবে আপনি কোন Sansad (village)-এ কাজ করেন। একাধিক বাছা যায়।", "sansad-first",
+   ["যে Sansad-এ কাজ করেন সেটা ছুঁয়ে বাছুন", U("Save") + " চাপুন"], "পরে বদলাতে চাইলে Home-এর উপরে Sansad-এর নামে চাপুন, বা ☰ মেনু থেকে " + U("আমার Sansad বাছুন") + "।"),
+  ("Home-এ ফোনে app যোগ করে রাখুন", "Chrome-এর ⋮ মেনু থেকে " + U("Add to Home screen") + " বা " + U("Install app") + " চাপুন। তাহলে পরের বার আইকনে চাপলেই app খুলবে।", None, [], None),
+ ]},
+"sup-home": {"title": "Home পাতা চিনে নিন", "short": "Home চেনা", "mins": 3, "who": "Supervisor",
+ "intro": "Home থেকেই সব কাজ শুরু হয়। কোন কাজ বাকি, এক নজরে এখানে দেখা যায়।",
+ "need": ["লগইন করা থাকতে হবে"],
+ "steps": [
+  ("উপরের অংশ: আপনার Sansad আর বাকি কাজের হিসাব", "সংখ্যাগুলো আপনার বেছে নেওয়া Sansad-এর। সংখ্যায় চাপলে সেই কাজের পাতা খুলবে।", "home",
+   ["আপনার Sansad। চাপলে বদলানো যায়", "অনুরোধ, eKYC বাকি, ABPS বাকি, পাসবুক বাকি", "Sansad-এর খবর এক লাইনে", U("নতুন ডিমান্ড") + ": নতুন Demand list শুরু"], None),
+  ("নিচে: আজকের কাজ আর সব বোতাম", "একটু নিচে স্ক্রল করলে আজকের কাজের তালিকা আর সব কাজের বোতাম পাবেন।", "home-tiles",
+   ["আজকের কাজ: অসম্পূর্ণ list " + U("চালিয়ে যান") + ", যাদের passbook ছবি বাকি " + U("ছবি তুলুন"), "My List, Bank Account, eKYC / ABPS, অনুরোধ ও নোট, MR দেখো, আর " + U("অফলাইন ডেটা সিঙ্ক")], "লাল সংখ্যা মানে কতগুলো কাজ বাকি।"),
+  ("☰ মেনু: Sansad, গাইড, ভাষা, Update, Logout", "উপরে ডানদিকে নিজের নামের গোল চিহ্নে (বা ☰) চাপলে এই পাতা খুলবে।", "menu",
+   [U("আমার Sansad বাছুন"), U("User Guide & Help")], "App ঠিকমতো না চললে এখান থেকে " + U("App update করুন") + " চাপুন।"),
+ ]},
+"sup-new-demand": {"title": "নতুন Demand list বানিয়ে Admin-কে পাঠান", "short": "নতুন Demand list", "mins": 6, "who": "Supervisor",
+ "intro": "৪টি ধাপে list তৈরি হয়: Worker বাছা, Work আর তারিখ, Supervisor, তারপর Preview দেখে Submit।",
+ "need": ["যাদের কাজ দেবেন তাদের Job Card নম্বর", "কোন কাজ (Work), কবে থেকে, কত দিন"],
+ "steps": [
+  ("Home থেকে নতুন ডিমান্ড চাপুন", "Home-এর নীল " + U("নতুন ডিমান্ড") + " কার্ডে চাপলে ধাপ ২ (Worker বাছুন) খুলবে।", None, [], None),
+  ("Sansad বেছে Job Card নম্বর লিখুন", "Job Card-এর শেষ অংশ লিখলেই হবে, পুরো নম্বর লাগবে না।", "new-worker",
+   ["Sansad বাছুন (অন্য Sansad দরকার হলে " + U("অন্য Sansad") + ")", "Job Card নম্বর লিখুন, যেমন " + U("12 16") + " বা " + U("001/012"), U("+ Add") + " চাপুন"], None),
+  ("পরিবারের লোক দেখা যাবে", "প্রতিটা Job Card-এর লোক আলাদা বাক্সে আসে। পাশে eKYC আর ABPS ঠিক আছে কিনা দেখা যায়।", "new-search",
+   ["খোঁজার ঘর", "লাল লেখা " + U("PBA MR চলছে") + " মানে ওই তারিখে এর আবাসের (IAY) কাজ চলছে"], None),
+  ("PBA সতর্কতা এলে সাধারণত না চাপুন", "যার আবাসের MR চলছে, তাকে বাছলে সতর্কতা আসে। ওই তারিখে portal তার Demand নেবে না।", "new-pba",
+   [U("হ্যাঁ, নিন"), U("না") + ": ওই worker বাদ থাকবে"], "অন্য তারিখ বা অন্য worker নিন।"),
+  ("যাদের কাজ দেবেন তাদের টিক দিন", "নিচে কতজন বাছা হল দেখা যায়।", "new-ticked",
+   ["নামের পাশের ঘরে টিক", "মোট বাছাই"], "সব বাছা হলে নিচের " + U("Next: ③ Work/Supervisor") + " চাপুন।"),
+  ("Work খুঁজে বাছুন", "কাজের নাম বা Work Code-এর অংশ লিখে খুঁজুন, তালিকা থেকে বাছুন।", "new-work",
+   ["নাম বা Code লিখুন", "তালিকা থেকে কাজে চাপুন"], "তালিকায় কাজ না পেলে Admin-কে জানান, উনি Work যোগ করবেন।"),
+  ("কাজের তারিখ আর Working day", "কবে থেকে আর কত দিন কাজ হবে বেছে নিন। App নিজেই শেষ তারিখ আর ছুটির দিন হিসাব করে দেখায়।", "new-date",
+   ["কবে থেকে: আজ, কাল, সোম বা " + U("অন্য"), "Working day: 6, 12, 14 বা ✎ দিয়ে নিজে লিখুন", "শেষ তারিখ আর মোট দিন"], None),
+  ("Supervisor বাছুন", "কমপক্ষে ১ জন Supervisor দিতে হবে।", "new-sup",
+   ["সবুজ লেখা মানে Supervisor দেওয়া হয়েছে", "নামে চাপলে বাছা হয়"], "সব ঠিক হলে " + U("Next: ④ Preview") + " চাপুন।"),
+  ("Preview দেখে Submit", "শেষবার সব মিলিয়ে নিন। দরকার হলে " + U("Download PDF") + " করে রাখতে পারেন।", "new-preview",
+   ["Work, Work Code, Supervisor, তারিখ", "মোট worker আর কারা account ছাড়া", U("Submit")], None),
+  ("জমা দিন চাপলে list Admin-এর কাছে যাবে", "", "new-confirm", [U("হ্যাঁ, জমা দিন")], "জমা দেওয়ার পরে কিছু বদলাতে হলে My List থেকে list খুলে " + U("↩ Edit") + " চাপুন।"),
+ ]},
+"sup-my-list": {"title": "আমার list: কোনটা কোথায় আছে দেখুন", "short": "আমার list", "mins": 2, "who": "Supervisor",
+ "intro": "আপনার বানানো সব Demand list এক জায়গায়। কোনটা অসম্পূর্ণ, কোনটা Admin-এর কাছে, এখানে দেখা যায়।",
+ "need": [],
+ "steps": [
+  ("My List খুলুন", "Home-এর নিচে " + U("My List") + " বোতাম, বা আজকের কাজে " + U("চালিয়ে যান") + "।", "mylist",
+   ["উপরের ফিল্টার: সব, অসম্পূর্ণ, জমা, Portal-এ"], "হলুদ " + U("অসম্পূর্ণ") + " list-এ " + U("চালিয়ে যান") + " চাপুন। দরকার না হলে 🗑 দিয়ে মুছে দিন।"),
+ ]},
+"sup-passbook": {"title": "Passbook-এর ছবি তুলে Admin-কে পাঠান", "short": "Passbook ছবি", "mins": 3, "who": "Supervisor",
+ "intro": "যাদের Bank account নম্বর নেই বা ভুল, তাদের passbook-এর প্রথম পাতার ছবি তুলে পাঠান। Admin মিলিয়ে নেবেন।",
+ "need": ["Worker-এর passbook (নাম আর Account নম্বর লেখা পাতা)", "ভালো আলো"],
+ "steps": [
+  ("Bank Account খুলুন", "Home-এর " + U("Bank Account") + " বা " + U("পাসবুক বাকি") + "-তে চাপুন। Village অনুযায়ী তালিকা আসবে।", "bank",
+   ["নামে বা 📷-এ চাপুন"], "সবুজ " + U("Photo পাঠানো হয়েছে") + " মানে কাজ শেষ। লাল " + U("ফেরত") + " মানে Admin ফেরত পাঠিয়েছেন, কারণ লেখা থাকবে, আবার তুলুন।"),
+  ("Camera দিয়ে ছবি তুলুন", "Passbook-এর নাম আর Account নম্বর লেখা পাতা পুরোটা ফ্রেমে রাখুন।", "bank-form",
+   [U("Camera") + " (ফোনে আগে তোলা ছবি থাকলে " + U("Gallery") + ")"], None),
+  ("নম্বর পড়া গেলে লিখে পাঠান", "", "bank-filled",
+   ["Account নম্বর", "আবার একই নম্বর (মিলিয়ে দেখার জন্য)", "IFSC Code", U("Admin-কে পাঠান")], "ছবি ঝাপসা হলে Admin ফেরত পাঠাবেন। পরিষ্কার ছবি পাঠালে কাজ তাড়াতাড়ি হয়।"),
+ ]},
+"sup-ekyc": {"title": "eKYC / ABPS বাকি দেখুন, মৃত বা Migrant চিহ্ন দিন", "short": "eKYC / ABPS আর মৃত / Migrant", "mins": 3, "who": "Supervisor",
+ "intro": "কার eKYC বা ABPS বাকি, village ধরে দেখা যায়। কেউ মারা গেলে বা স্থায়ীভাবে চলে গেলে Admin-কে জানানো যায়।",
+ "need": [],
+ "steps": [
+  ("Village বেছে বাকি তালিকা খুলুন", "Home-এর " + U("eKYC / ABPS") + " খুলে village-এ চাপুন।", "abps-village",
+   ["ফিল্টার: সব বাকি, Aadhaar ×, ABPS নেই, eKYC নেই"], "সবুজ ✓ মানে ঠিক আছে, লাল × মানে বাকি।"),
+  ("মৃত / Migrant চিহ্ন দিন", "নামের নিচে " + U("… মৃত / Migrant") + " চাপলে এই পাতা খুলবে।", "mark",
+   ["কী হয়েছে: মৃত, স্থায়ী Migrant বা Duplicate", U("Admin-কে পাঠান")], "চিহ্ন দিলে ওই worker-কে নতুন Demand list-এ আর বাছা যাবে না। Admin দেখে Portal-এ delete-এর জন্য পাঠাবেন। ভুল হলে একই পাতার নিচের বোতামে চিহ্ন তুলে নিন।"),
+ ]},
+}

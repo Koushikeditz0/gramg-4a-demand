@@ -1862,33 +1862,10 @@ setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
       </div>
 
       <div class="login-branding" style="text-align:center;margin-top:12px;">
-        <button type="button" class="lg-help" onclick="openUserGuide()">User Guide &amp; Help ›</button>
-        <a class="lg-help" href="../help/sup.html" target="_blank" rel="noopener" style="text-decoration:none;">ছবিসহ গাইড ›</a>
+        <a class="lg-help" href="../help/sup.html" target="_blank" rel="noopener" style="text-decoration:none;">User Guide &amp; Help ›</a>
         <div style="font-size:11.5px;color:#94a3b8;margin-top:10px;">Developed by <b style="color:#475569;">Koushik Sarkar (VLE)</b><span id="lgVer"></span></div>
       </div>
 
-      <div id="userGuideModal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.65);z-index:9999;padding:12px;overflow:auto;">
-        <div style="max-width:720px;margin:10px auto;background:white;border-radius:14px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.25);">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;position:sticky;top:0;background:white;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">
-            <div><div style="font-size:18px;font-weight:800;">📖 User Guide</div><div style="font-size:11px;color:#64748b;margin-top:2px;">Gram Setu · গ্রাম সেতু</div></div>
-            <button class="btn-light btn-small" onclick="closeUserGuide()">✕</button>
-          </div>
-          <div style="font-size:13px;line-height:1.55;color:#334155;padding-top:10px;">
-            <h3>১. Login</h3><p>Username ও PIN (কমপক্ষে ৬ সংখ্যা) লিখে Login করুন। Login করলে আপনার নির্ধারিত GP স্বয়ংক্রিয়ভাবে লোড হবে। একবার Login করলে Logout না করা পর্যন্ত এই device-এ Login থাকবে।</p><h3>১ক. সর্বোচ্চ ২টি device</h3><p>একটি account একসঙ্গে সর্বোচ্চ ২টি device-এ চালু থাকতে পারে। তৃতীয় device-এ Login করলে সবচেয়ে পুরনো device থেকে স্বয়ংক্রিয়ভাবে Logout হয়ে যাবে এবং সেখানে বার্তা দেখাবে।</p>
-            <h3>২. Village নির্বাচন</h3><p>Village নির্বাচন করলে সংশ্লিষ্ট Job Card ও worker list দেখা যাবে।</p>
-            <h3>৩. Worker Search</h3><p>Job Card নম্বর, Village/Household নম্বর বা একাধিক নম্বর একসঙ্গে Search করা যাবে। Space, comma, semicolon বা নতুন লাইনে একাধিক নম্বর দিতে পারবেন। Range (যেমন <b>11-20</b>, সর্বোচ্চ ৫০০টি) ও "-A" যুক্ত Job Card (যেমন <b>483-A</b>) দেওয়া যায়। নাম লিখে Search করলে নাম দিয়ে খোঁজা হবে।</p>
-            <h3>৪. Worker নির্বাচন</h3><p>eKYC এবং ABPS দুটোই YES থাকা worker নির্বাচন করুন। ☑️ করে Selected List-এ যোগ করুন এবং ❌ দিয়ে ভুল selection বাদ দিন।</p>
-            <h3>৫. Auto Save</h3><p>Worker select/remove করলে তালিকা automatically save হয়। উপরে ডানদিকে অবস্থা দেখাবে: <b>Pending</b> (পাঠানোর অপেক্ষায়), <b>Saving…</b>, <b>Saved ✓</b> অথবা <b>Save Failed</b> (Internet দেখে আবার চেষ্টা হবে)। Logout করলেও saved list মুছে যাবে না; আবার Login করলে ফিরে পাবেন।</p>
-            <h3>৬. Final Preview</h3><p>Final Preview-তে Job Card No, Applicant Name, eKYC, ABPS, Account No এবং IFSC যাচাই করুন। Account না থাকলে Missing Account সতর্কতা দেখাবে।</p>
-            <h3>৭. Excel Download</h3><p>Final list থেকে প্রয়োজনীয় worker information-সহ Excel download করুন।</p>
-            <h3>৮. PDF Download</h3><p>Download PDF চাপলে সরাসরি A4 PDF তৈরি হবে। একাধিক page হলে table header প্রতিটি page-এ থাকবে।</p>
-            <h3>৯. Edit List</h3><p>Final Preview থেকে Edit List ব্যবহার করে আবার worker যোগ বা বাদ দিতে পারবেন।</p>
-            <h3>১০. Clear Selected</h3><p>পুরো Selected List মুছতে Clear Selected ব্যবহার করুন। এতে saved selection-ও মুছে যাবে।</p>
-            <h3>১০ক. প্রতি কাজে আলাদা list</h3><p>উপরে <b>➕ New Demand</b> চেপে কাজের নাম (Work Name) দিন। একই গ্রামে ২–৩টা কাজ চললে প্রতি কাজের জন্য আলাদা list খুলুন (একসঙ্গে সর্বোচ্চ ৫টা), উপরের তালিকা থেকে list বদলান। একজন worker একসময়ে একটাই list-এ থাকতে পারেন — অন্য list-এ থাকলে পাশে 🔒 দেখাবে, বাছা যাবে না। Family card-এ ডানদিকে <b>eKYC</b> আর <b>ABPS</b> heading-এর নিচে সবুজ ✓ মানে YES, লাল ✗ মানে NO।</p><h3>১০খ. Supervisor-এর নাম ও Submit</h3><p><b>✏️ নাম/Supervisor</b> চেপে Supervisor-এর নাম দিন (ইংরেজিতে)। কমপক্ষে ১ জন Supervisor লাগবে, যত খুশি যোগ করা যায় (worker-সংখ্যার কোনো নিয়ম নেই)। Work Name আর অন্তত ১ জন Supervisor না থাকলে <b>📤 Submit</b> হবে না। জমা দেওয়ার পর বদলাতে <b>↩ Edit</b> চাপুন, তারপর আবার Submit করুন। Admin list <b>Lock</b> করলে আর বদলানো যাবে না; কাজ শেষ হলে Admin list বন্ধ করবেন, তখন worker-রা আবার নতুন কাজে বাছাইযোগ্য হবেন।</p><h3>১০গ. Phone-এ app হিসেবে</h3><p>উপরে <b>📲 Install</b> দেখালে চাপুন, home screen-এ icon আসবে। iPhone-এ Safari-র Share → Add to Home Screen।</p><h3>১১. গুরুত্বপূর্ণ সতর্কতা</h3><p>Demand তৈরি করার আগে eKYC, ABPS এবং Bank Account/IFSC তথ্য যাচাই করুন। ভুল worker নির্বাচন করে Demand List তৈরি করবেন না।</p>
-            <h3>১২. Help &amp; Support</h3><p>সমস্যা হলে প্রথমে এই User Guide দেখুন। প্রয়োজন হলে administrator/VLE-এর সঙ্গে যোগাযোগ করুন।</p>
-          </div>
-        </div>
-      </div>
 
 
     </div>
@@ -2045,9 +2022,8 @@ setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
       <div class="sp-h">⋯ Others</div>
       <div class="oth-who" id="othWho"></div>
       <button type="button" class="oth-row" onclick="openSansadPick()"><i>📍</i><span><b>আমার Sansad বাছুন</b><small id="othSansad">যে Sansad-এ কাজ করেন, তার খবর Home-এ আসবে</small></span></button>
-      <button type="button" class="oth-row" onclick="openUserGuide()"><i>📖</i><span><b>User Guide &amp; Help</b><small>App কীভাবে চালাবেন</small></span></button>
-      <!-- 2026-12-14 (Koushik): picture tutorials on the help site (opens in a new tab) -->
-      <a class="oth-row" href="../help/sup.html" target="_blank" rel="noopener" style="text-decoration:none;"><i>🎓</i><span><b>সাহায্য: ছবিসহ গাইড</b><small>ধাপে ধাপে ছবি দেখে শিখুন</small></span></a>
+      <!-- 2026-12-14 (Koushik): old in-app User Guide removed; the help site has the picture tutorials (new tab) -->
+      <a class="oth-row" href="../help/sup.html" target="_blank" rel="noopener" style="text-decoration:none;"><i>📖</i><span><b>User Guide &amp; Help</b><small>ছবি দেখে ধাপে ধাপে শিখুন</small></span></a>
       <button type="button" class="oth-row" id="othInstall" onclick="installApp()" style="display:none;"><i>📲</i><span><b>Phone-এ app হিসেবে রাখুন</b><small>Home screen-এ icon বসবে</small></span></button>
       <button type="button" class="oth-row" onclick="toggleOthLang()"><i>🌐</i><span><b>ভাষা / Language</b><small id="othLang"></small></span></button>
       <button type="button" class="oth-row" onclick="appUpdate()"><i>🔄</i><span><b>App update করুন</b><small>নতুন version এলে এটা চাপুন</small></span></button>
@@ -4161,9 +4137,8 @@ setTimeout(gsSplashOff,6000);   // safety: never stay longer than 6 s
 
 
 <script>
-function openUserGuide(){document.getElementById('userGuideModal').style.display='block';document.body.style.overflow='hidden';}
-function closeUserGuide(){document.getElementById('userGuideModal').style.display='none';document.body.style.overflow='';}
-document.addEventListener('keydown',function(e){if(e.key==='Escape')closeUserGuide();});
+/* 2026-12-14: the old in-app guide is gone; this opens the help site (kept in case anything still calls it) */
+function openUserGuide(){window.open('../help/sup.html','_blank','noopener');}
 </script>
 
 

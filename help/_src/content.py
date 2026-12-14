@@ -35,7 +35,7 @@ GUIDES = {
   ("নিচে: আজকের কাজ আর সব বোতাম", "একটু নিচে স্ক্রল করলে আজকের কাজের তালিকা আর সব কাজের বোতাম পাবেন।", "home-tiles",
    ["আজকের কাজ: অসম্পূর্ণ list " + U("চালিয়ে যান") + ", যাদের passbook ছবি বাকি " + U("ছবি তুলুন"), "My List, Bank Account, eKYC / ABPS, অনুরোধ ও নোট, MR দেখো, আর " + U("অফলাইন ডেটা সিঙ্ক")], "লাল সংখ্যা মানে কতগুলো কাজ বাকি।"),
   ("☰ মেনু: Sansad, গাইড, ভাষা, Update, Logout", "উপরে ডানদিকে নিজের নামের গোল চিহ্নে (বা ☰) চাপলে এই পাতা খুলবে।", "menu",
-   [U("আমার Sansad বাছুন"), U("User Guide & Help")], "App ঠিকমতো না চললে এখান থেকে " + U("App update করুন") + " চাপুন।"),
+   [U("আমার Sansad বাছুন"), U("User Guide & Help") + ": এই ছবিসহ গাইড খোলে"], "App ঠিকমতো না চললে এখান থেকে " + U("App update করুন") + " চাপুন।"),
  ]},
 "sup-new-demand": {"title": "নতুন Demand list বানিয়ে Admin-কে পাঠান", "short": "নতুন Demand list", "mins": 6, "who": "Supervisor",
  "intro": "৪টি ধাপে list তৈরি হয়: Worker বাছা, Work আর তারিখ, Supervisor, তারপর Preview দেখে Submit।",

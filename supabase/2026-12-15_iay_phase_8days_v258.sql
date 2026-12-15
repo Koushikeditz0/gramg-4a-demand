@@ -1,9 +1,9 @@
--- v258 (2026-12-13): IAY Tracker counts a 9+ day MR as a phase (was 14+).
--- Koushik's rule for PBA (State Scheme House) phases: every MR of 9 days or more is one phase; a shorter MR
--- (2, 3, 6 days…) is added to the previous phase (e.g. 9 + 3 days = one phase, 15 + 2 + 16 + 16 days = 3 phases).
+-- v258 (2026-12-13, rule changed to 8+ days on 2026-12-15 before it was run): IAY Tracker counts an MR of more than 7 days as a phase (was 14+).
+-- Koushik's rule for PBA (State Scheme House) phases: every MR of more than 7 days is one phase; a shorter MR
+-- (2, 3, 6, 7 days…) is added to the previous phase (e.g. 9 + 3 days = one phase, 15 + 2 + 16 + 16 days = 3 phases).
 -- The Tampermonkey IAY report v2.0 and the Raspberry Pi sync now send that phase number as iay_mrs.seq.
 -- Here only private.iay_state changes: n_eff (phases done or issued, used by Dashboard "MRs/6", done6,
--- next MR date and K-Desk demand days) now counts MRs of 9+ days instead of 14+. Zero-attendance MRs stay out.
+-- next MR date and K-Desk demand days) now counts MRs of 8+ days instead of 14+. Zero-attendance MRs stay out.
 -- Safe to run again.
 
 create or replace function private.iay_state(p_prefix text)
@@ -16,7 +16,7 @@ as $function$
   with m as (
     select r.work_code,
            count(*)::int as n_all,
-           (count(*) filter (where r.end_date - r.start_date + 1 >= 9 and coalesce(r.status, '') <> 'Zero'))::int as n_eff,
+           (count(*) filter (where r.end_date - r.start_date + 1 >= 8 and coalesce(r.status, '') <> 'Zero'))::int as n_eff,
            max(r.end_date) as last_end
       from public.iay_mrs r
       join public.iay_works w2 on w2.work_code = r.work_code
@@ -32,4 +32,4 @@ as $function$
      and coalesce(w.work_status, '') <> 'Completed'
 $function$;
 
-select private.schema_mark(258, 'IAY: a 9+ day MR counts as a phase (was 14+)');
+select private.schema_mark(258, 'IAY: an MR of 8+ days counts as a phase (was 14+)');

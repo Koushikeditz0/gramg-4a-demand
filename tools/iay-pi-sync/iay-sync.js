@@ -107,9 +107,9 @@ function phStatus(o) {
   const s0 = startOf(o); if (s0 && s0 > today0()) return 'Not Started';
   liveStage(o); return o.stage === 'Fill Today' ? 'Fill Today' : o.stage === 'MR Running' ? 'Running' : 'Not Filled';
 }
-// Phase per MR (same rule as the Tampermonkey IAY report v2.0): an MR of 9+ days starts a new phase,
-// a shorter one (2, 3, 6 days…) is added to the previous phase. Sent to the Tracker as "seq".
-const PH_MIN = 9;
+// Phase per MR (same rule as the Tampermonkey IAY report v2.0): an MR of more than 7 days (8+) starts a new phase,
+// a shorter one (2, 3, 6, 7 days…) is added to the previous phase. Sent to the Tracker as "seq".
+const PH_MIN = 8;   // more than 7 days (was 9 until 2026-12-15)
 const spanOf = o => { const a = startOf(o), b = endOf(o); return a && b ? Math.round((b - a) / 864e5) + 1 : 16; };
 function phaseNos(sorted) {
   let p = 0, cur = 0;

@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         VB-G RAM G — IAY (State Scheme House) Phase Report
 // @namespace    koushik.gp.tools.iay
-// @version      2.1
-// @description  Work-wise IAY phase report: beneficiary, mandays, every 15-day MR as Phase 1, 2, 3… (R4.2 + R6.12 + Employment Provided), with alerts and Excel. 1-day MRs are not counted as a phase. v2.0: an MR shorter than 9 days joins the previous phase. v2.1: Wagelist No. read from muster rolls is saved, so Update is much faster.
+// @version      2.2
+// @description  Work-wise IAY phase report: beneficiary, mandays, every 15-day MR as Phase 1, 2, 3… (R4.2 + R6.12 + Employment Provided), with alerts and Excel. 1-day MRs are not counted as a phase. v2.0: a short MR joins the previous phase. v2.1: Wagelist No. read from muster rolls is saved, so Update is much faster. v2.2: an MR of more than 7 days is a phase (was 9+).
 // @match        https://vbgramgrep.dord.gov.in/VBGRAMG/*
 // @require      https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js
 // @grant        GM_setValue
@@ -585,9 +585,9 @@ const VBR = (() => {
   const regNo = s => (String(s || '').match(/REG\.?\s*NO\.?\s*([A-Z0-9]+)/i) || [])[1] || '';
   // v1.9: an MR whose From and To date are the same day is not a phase (not shown, not counted, not sent to the Tracker)
   const oneDay = o => { const a = startOf(o), b = endOf(o); return !!(a && b && +a === +b); };
-  // v2.0: phase number per MR. An MR of 9+ days starts a new phase; a shorter one (2, 3, 6 days…) is added to
+  // v2.0: phase number per MR. An MR of more than 7 days starts a new phase; a shorter one (2, 3, 6, 7 days…) is added to
   // the previous phase, so e.g. 9 + 3 days = one phase and 15 + 2 + 16 + 16 days = 3 phases.
-  const PH_MIN = 9;
+  const PH_MIN = 8;   // more than 7 days (was 9 in v2.0–2.1)
   const spanOf = o => { const a = startOf(o), b = endOf(o); return a && b ? Math.round((b - a) / 864e5) + 1 : 16; };
   function phaseNos(sorted) {
     let p = 0, cur = 0;
@@ -838,7 +838,7 @@ const VBR = (() => {
     for (const g of gps) {
       const p = trkPayload(g); if (!p.prefix || !p.works.length) continue;
       try {
-        const r = await trkPost({ p_key: key, p_jc_prefix: p.prefix, p_gp_name: g, p_works: p.works, p_mrs: p.mrs, p_source: 'Tampermonkey v2.1' });
+        const r = await trkPost({ p_key: key, p_jc_prefix: p.prefix, p_gp_name: g, p_works: p.works, p_mrs: p.mrs, p_source: 'Tampermonkey v2.2' });
         sent++; log(`📡 ${g}: IAY Tracker updated (${r.works} works, ${r.mrs} MR).`);
       } catch (e) {
         if (/BAD_KEY/.test(e.message)) { log('❌ IAY Tracker: sync key is not valid any more — make a new key in the Tracker and paste it here (📡 Tracker key).'); $('iay-log').classList.add('open'); break; }

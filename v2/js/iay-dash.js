@@ -151,7 +151,7 @@
     return 'run';
   }
   // phase number → one cell (by seq; else by order). Since 2026-12-13 one phase can hold more than one MR
-  // (an MR shorter than 9 days is sent with the previous MR's phase): MR numbers are joined with +,
+  // (an MR of 7 days or less is sent with the previous MR's phase): MR numbers are joined with +,
   // dates run from the first start to the last end, and the status is the first unfinished MR's.
   function phases(r) {
     var g = [];

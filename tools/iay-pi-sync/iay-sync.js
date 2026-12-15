@@ -17,6 +17,7 @@ const DEF_R612 = 'https://vbgramgrep.dord.gov.in/VBGRAMG/dynamic_work_details.as
 const CFG = {
   key: env('SYNC_KEY'),
   every: Math.max(15, +env('INTERVAL_MIN', '60') || 60),          // minutes between runs (min 15)
+  retry: Math.max(5, +env('RETRY_MIN', '10') || 10),              // minutes before GPs that failed to read are tried again
   hours: env('ACTIVE_HOURS', '6-23'),                              // run only between these hours (IST)
   gps: env('GPS').split(',').map(s => s.trim().toUpperCase()).filter(Boolean),   // empty = whole block
   r42: env('R42_URL') || DEF_R42,
@@ -352,16 +353,23 @@ function saveStatus() { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs
 const WLC_FILE = () => path.join(CFG.dataDir, 'wl-cache.json');
 const wlCache = (() => { try { return JSON.parse(fs.readFileSync(WLC_FILE(), 'utf8')); } catch (e) { return {}; } })();
 const saveWlc = () => { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(WLC_FILE(), JSON.stringify(wlCache)); } catch (e) {} };
-async function runOnce() {
+// GPs whose portal pages failed in the last run (portal 502/503): tried again after RETRY_MIN, not after a full hour
+let retryGps = [];
+async function runOnce(onlyGps) {
   status.lastStart = new Date().toISOString(); status.ok = []; status.failed = []; status.error = null;
-  log('▶ Reading portal reports' + (CFG.gps.length ? ' for ' + CFG.gps.join(', ') : ' (whole block)') + '…');
-  const res = await VBR.run({ r42Url: CFG.r42, r44Url: CFG.r44, only: CFG.gps.length ? CFG.gps : null, log: m => log('  ' + m), wlCache });
+  const only = onlyGps && onlyGps.length ? onlyGps : CFG.gps.length ? CFG.gps : null;
+  log('▶ Reading portal reports' + (only ? ' for ' + only.join(', ') : ' (whole block)') + (onlyGps && onlyGps.length ? ' (retry)' : '') + '…');
+  const res = await VBR.run({ r42Url: CFG.r42, r44Url: CFG.r44, only, log: m => log('  ' + m), wlCache });
   saveWlc();
   res.rows.forEach(liveStage);
   const blk = (String(res.block).match(/Block\s*:\s*(.+)$/i) || [])[1] || '';
   const dist = (String(res.block).match(/District\s*:\s*(.+?)\s+Block/i) || [])[1] || 'COOCHBEHAR';
   if (blk.trim() && (reg.dist !== dist.trim() || reg.blk !== blk.trim())) { reg.dist = dist.trim(); reg.blk = blk.trim(); saveReg(); }
-  const gps = CFG.gps.length ? CFG.gps : res.order;
+  // a GP that could not be read is NOT sent (an empty send would wipe its MRs in the Tracker); its old data stays
+  const skip = new Set((res.failed || []).map(f => f.gp));
+  for (const f of res.failed || []) status.failed.push({ gp: f.gp, error: 'portal: ' + f.error });
+  retryGps = [...skip];
+  const gps = (only || res.order).filter(gp => !skip.has(gp));
   for (const gp of gps) {
     // all works, MR-wise → Gram Setu Pipeline (does not stop the IAY step if it fails)
     try {
@@ -387,7 +395,7 @@ async function runOnce() {
     }
   }
   status.lastEnd = new Date().toISOString();
-  log(`✔ Done — ${status.ok.length} GP sent, ${status.failed.length} failed.`);
+  log(`✔ Done — ${status.ok.length} GP sent, ${status.failed.length} failed.` + (retryGps.length ? ` Trying ${retryGps.join(', ')} again in ${CFG.retry} min.` : ''));
 }
 
 function inHours() {
@@ -419,16 +427,27 @@ async function loop() {
   if (CFG.nmmsOn && CFG.payUrl && CFG.payKey) log(`📱 NMMS today (block) every ${CFG.nmmsEvery} min in hours ${CFG.nmmsHours} IST`);
   if (CFG.payOn && CFG.payUrl && CFG.payKey) log(`💳 Payment reports every ${CFG.payEvery} min in hours ${CFG.payHours} IST + night run at ${CFG.payNightAt}`);
   log(`IAY Pi Sync started — every ${CFG.every} min, hours ${CFG.hours} IST, ${CFG.gps.length ? CFG.gps.join(', ') : 'whole block'}${CFG.dry ? ' (dry run)' : ''}`);
+  let lastFull = 0, wholeFailed = false;
   for (;;) {
     if (CFG.once || inHours()) {
-      try { await runOnce(); } catch (e) { status.error = e.message; log('❌ Run failed: ' + e.message); if (/Sync key/.test(e.message)) { saveStatus(); process.exit(1); } }
+      try { await runOnce(); wholeFailed = false; } catch (e) { status.error = e.message; wholeFailed = true; log('❌ Run failed: ' + e.message + ` — trying again in ${CFG.retry} min`); if (/Sync key/.test(e.message)) { saveStatus(); process.exit(1); } }
+      lastFull = Date.now();
       saveStatus();
       if (!CFG.once) await registerTick();
     } else log('… outside active hours, waiting');
     if (!CFG.once) await payTick();
     if (!CFG.once) await nmmsTick();
     if (CFG.once) break;
-    await new Promise(r => setTimeout(r, CFG.every * 60000));
+    // until the next full run: retry failed GPs (or a whole run that failed) every RETRY_MIN
+    for (;;) {
+      const left = lastFull + CFG.every * 60000 - Date.now();
+      const again = (retryGps.length || wholeFailed) && inHours();
+      if (!again || left <= CFG.retry * 60000) { if (left > 0) await new Promise(r => setTimeout(r, left)); break; }
+      await new Promise(r => setTimeout(r, CFG.retry * 60000));
+      if (wholeFailed) break;   // a whole run failed (block page): start a new full run now
+      try { await runOnce(retryGps); } catch (e) { log('❌ Retry failed: ' + e.message); }
+      saveStatus();
+    }
   }
 }
 if (require.main === module) loop();

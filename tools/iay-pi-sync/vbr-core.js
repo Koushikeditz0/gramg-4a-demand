@@ -10,7 +10,9 @@ const VBR = (() => {
   const codeOf = p => { const m = clean(p).match(/\(([^()]*\/[^()]*)\)\s*$/); return m ? m[1].trim() : ''; };
   const nameOf = p => clean(p).replace(/\(([^()]*\/[^()]*)\)\s*$/, '').trim();
 
-  async function getHtml(url, tries = 4) {
+  // The portal often answers 502 / 503 for a while around midday: wait longer between tries
+  // (3, 6, 12, 24, 30, 30 s ≈ 1.75 min in all) before giving up on a page.
+  async function getHtml(url, tries = 6) {
     let err;
     for (let i = 0; i < tries; i++) {
       try {
@@ -18,7 +20,7 @@ const VBR = (() => {
         if (r.ok) return await r.text();
         err = 'HTTP ' + r.status;
       } catch (e) { err = e.message; }
-      await sleep(2000 * (i + 1));
+      if (i < tries - 1) await sleep(Math.min(30000, 3000 * 2 ** i));
     }
     throw new Error('Page failed to load (' + err + '): ' + url.slice(0, 90));
   }
@@ -135,10 +137,12 @@ const VBR = (() => {
     const list = gps.filter(g => !only || only.includes(g.gp));
     if (only && !list.length) throw new Error('Selected GP not found in the R4.2 page: ' + only.join(', '));
     const today = new Date(); today.setHours(0, 0, 0, 0);
-    const rows = [], check = [];
+    const rows = [], check = [], failed = [];
     let n = 0;
     for (const g of list) {
       n++; log(`(${n}/${list.length}) ${g.gp}: fetching reports…`);
+      // one GP whose pages fail is skipped (listed in "failed"); the other GPs still go through
+      try {
       const lists = {};
       await pool(Object.entries(g.links), 4, async ([k, u]) => { lists[k] = readList(await getDoc(u), u); });
       const emb = g.emb ? readEmb(await getDoc(g.emb)) : new Map();
@@ -192,11 +196,12 @@ const VBR = (() => {
           sskIssued: (lists.sskIssued || []).length, wl: (lists.wl || []).length, wlMr: (lists.wlMr || []).length
         }
       });
+      } catch (e) { failed.push({ gp: g.gp, error: e.message }); log(`❌ ${g.gp}: skipped — ${e.message}`); }
     }
-    log(`Done — ${rows.length} MRs.`);
+    log(`Done — ${rows.length} MRs.` + (failed.length ? ` ${failed.length} GP skipped: ${failed.map(f => f.gp).join(', ')}` : ''));
     const at = new Date().toLocaleString('en-IN');
-    const gpAt = {}; for (const g of list) gpAt[g.gp] = at;
-    return { block, at, rows, check, order: gps.map(g => g.gp), gpAt, partial: !!only };
+    const gpAt = {}; for (const g of list) if (!failed.some(f => f.gp === g.gp)) gpAt[g.gp] = at;
+    return { block, at, rows, check, order: gps.map(g => g.gp), gpAt, partial: !!only, failed };
   }
 
   // ================= IAY: R6.12 Dynamic Report (work-wise mandays + beneficiary JCN) =================

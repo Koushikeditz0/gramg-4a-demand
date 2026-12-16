@@ -118,13 +118,18 @@
     var w = d.worker || {};
     dr.innerHTML = '';
     head(w.name || 'Worker', w.job_card_no + ' · App ' + w.applicant_no + ' · ' + String(w.village_no).padStart(3, '0') + (w.village ? ' · ' + w.village : ''));
-    // v262: Name as per Aadhaar beside the Job Card name (spellings often differ); ⚠ when the letters differ
+    // v262: both names — Applicant Name (Job Card) and Name as per Aadhaar; "(Same)" or ⚠ when they differ
+    var nm = el('div', null, 'waname');
+    nm.appendChild(el('span', 'Applicant Name (Job Card)')); nm.appendChild(el('b', w.name || '—'));
+    dr.appendChild(nm);
+    var an = el('div', null, 'waname');
+    an.appendChild(el('span', 'Name as per Aadhaar'));
     if (w.aadhaar_name) {
-      var an = el('div', null, 'waname'), same = letters(w.aadhaar_name) === letters(w.name);
-      an.appendChild(el('span', 'Name as per Aadhaar')); an.appendChild(el('b', w.aadhaar_name));
-      if (!same) an.appendChild(el('em', '⚠ differs from Job Card name'));
-      dr.appendChild(an);
-    }
+      var same = letters(w.aadhaar_name) === letters(w.name);
+      an.appendChild(el('b', w.aadhaar_name, same ? 'same' : 'diff'));   // green = same, yellow = spelling differs
+      an.appendChild(same ? el('em', '(Same)', 'same') : el('em', '⚠ differs'));
+    } else an.appendChild(el('b', '— not imported yet'));
+    dr.appendChild(an);
     var tags = el('div', null, 'wtags');
     tags.appendChild(w.active ? tag('Active', 'good') : tag('Inactive' + (w.inactive_reason === 'portal_missing' ? ' · not on portal' : ''), 'bad'));
     tags.appendChild(tag('eKYC ' + (w.ekyc ? '✓' : '✗'), w.ekyc ? 'good' : 'warn'));

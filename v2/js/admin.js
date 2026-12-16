@@ -854,8 +854,11 @@
       tb.appendChild(tr);
     });
     $('problemsBox').classList.toggle('hidden', !problems.length);
-    $('commitBtn').disabled = !(c.new + c.updated + (c.deactivate_missing ? c.missing_from_file : 0));
-    $('commitBtn').textContent = $('commitBtn').disabled ? 'No changes' : '✅ Confirm Import';
+    // v2.93.1: a file with "Name as per Aadhaar" can be imported even when nothing else changed (names are saved on Confirm)
+    var hasAname = (parsed.mapping.found || []).indexOf('aadhaar_name') >= 0;
+    var other = c.new + c.updated + (c.deactivate_missing ? c.missing_from_file : 0);
+    $('commitBtn').disabled = !(other || hasAname);
+    $('commitBtn').textContent = $('commitBtn').disabled ? 'No changes' : (other ? '✅ Confirm Import' : '✅ Confirm Import (save Aadhaar names)');
     $('previewCard').classList.remove('hidden');
     $('previewCard').scrollIntoView({ behavior: 'smooth' });
   }

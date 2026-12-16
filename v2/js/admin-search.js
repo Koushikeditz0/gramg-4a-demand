@@ -113,10 +113,18 @@
     var x = el('button', '✕', 'btn-light btn-small'); x.addEventListener('click', closeDrawer);
     h.appendChild(l); h.appendChild(x); dr.appendChild(h);
   }
+  function letters(t) { return String(t || '').toUpperCase().replace(/[^A-Z]/g, ''); }
   function draw(d) {
     var w = d.worker || {};
     dr.innerHTML = '';
     head(w.name || 'Worker', w.job_card_no + ' · App ' + w.applicant_no + ' · ' + String(w.village_no).padStart(3, '0') + (w.village ? ' · ' + w.village : ''));
+    // v262: Name as per Aadhaar beside the Job Card name (spellings often differ); ⚠ when the letters differ
+    if (w.aadhaar_name) {
+      var an = el('div', null, 'waname'), same = letters(w.aadhaar_name) === letters(w.name);
+      an.appendChild(el('span', 'Name as per Aadhaar')); an.appendChild(el('b', w.aadhaar_name));
+      if (!same) an.appendChild(el('em', '⚠ differs from Job Card name'));
+      dr.appendChild(an);
+    }
     var tags = el('div', null, 'wtags');
     tags.appendChild(w.active ? tag('Active', 'good') : tag('Inactive' + (w.inactive_reason === 'portal_missing' ? ' · not on portal' : ''), 'bad'));
     tags.appendChild(tag('eKYC ' + (w.ekyc ? '✓' : '✗'), w.ekyc ? 'good' : 'warn'));

@@ -1,8 +1,9 @@
 /* =====================================================================
    Import column mapping: turns any of the known header spellings into the
-   canonical keys the database expects. Only these 9 columns are sent to the
-   server — every other column in the file (caste, gender, age, Aadhaar name,
-   …) is ignored on purpose.
+   canonical keys the database expects. Only these 10 columns are sent to the
+   server — every other column in the file (caste, gender, age, …) is ignored
+   on purpose. Name as per Aadhaar (v262) is the NAME only: the server drops
+   any value that has a digit, so an Aadhaar number is never stored.
    ===================================================================== */
 (function (root) {
   'use strict';
@@ -15,12 +16,15 @@
     abps:                ['abps', 'enabled for abps', 'abps enabled'],
     ekyc:                ['ekyc', 'ekyc done', 'e kyc', 'e-kyc'],
     account_no:          ['account no', 'account number', 'a/c no', 'ac no', 'bank account no'],
-    ifsc:                ['ifsc', 'ifsc code']
+    ifsc:                ['ifsc', 'ifsc code'],
+    aadhaar_name:        ['name as per aadhaar', 'name as per aadhar', 'name as per aadhaar card', 'name as per aadhar card',
+                          'name as in aadhaar', 'name as in aadhar', 'name in aadhaar', 'name in aadhar', 'name on aadhaar',
+                          'name on aadhar', 'aadhaar name', 'aadhar name', 'name as per uid', 'uid name', 'name as per uidai']
   };
   var LABELS = {
     job_card_no: 'Job Card No', applicant_no: 'Applicant No', applicant_name: 'Applicant Name',
     aadhaar_seeded: 'Aadhaar Seeded', authentication_done: 'Authentication Done', abps: 'ABPS',
-    ekyc: 'eKYC', account_no: 'Account No', ifsc: 'IFSC'
+    ekyc: 'eKYC', account_no: 'Account No', ifsc: 'IFSC', aadhaar_name: 'Name as per Aadhaar'
   };
   var REQUIRED = ['job_card_no', 'applicant_no'];
 

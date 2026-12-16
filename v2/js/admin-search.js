@@ -126,7 +126,7 @@
     an.appendChild(el('span', 'Name as per Aadhaar'));
     if (w.aadhaar_name) {
       var same = letters(w.aadhaar_name) === letters(w.name);
-      an.appendChild(el('b', w.aadhaar_name));
+      an.appendChild(el('b', w.aadhaar_name, same ? 'same' : 'diff'));   // green = same, yellow = spelling differs
       an.appendChild(same ? el('em', '(Same)', 'same') : el('em', '⚠ differs'));
     } else an.appendChild(el('b', '— not imported yet'));
     dr.appendChild(an);

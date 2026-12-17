@@ -83,7 +83,11 @@
     return map[e.code] || (e.hint ? e.hint : 'Error: ' + (e.message || e));
   }
 
-  SB.onAuthLost = function () { location.replace('./index.html'); };
+  SB.onAuthLost = function () {
+    if (window.AdminShell && window.AdminShell.clearCache) window.AdminShell.clearCache();
+    try { localStorage.removeItem('gramg2.regSid'); } catch (_e) { /* fine */ }
+    location.replace('./index.html');
+  };
   // read-only functions that several parts of the panel ask at the same moment (Today page,
   // Dashboard, badges, DB version check): one request is shared while it is running (sb-client.js)
   if (SB.shareReads) SB.shareReads(['get_my_context', 'admin_list_gps', 'admin_dashboard', 'admin_list_duplicates', 'admin_list_extras',
@@ -103,7 +107,14 @@
     // Speed (2026-11-20): after register_session, the login context and the GP list are asked
     // together, then Dashboard, History and Users load side by side (before: 7 requests one after another).
     var gpsReq = null;
-    SB.rpc('register_session', { p_user_agent: String(navigator.userAgent).slice(0, 300) })
+    // Speed (2026-12-17): this login's device row is already saved (same session id, remembered after the
+    // first open) → register_session runs alongside, not before (one round trip less). New login: it goes first.
+    var sid = SB.sessionId ? SB.sessionId() : '', known = false;
+    try { known = !!sid && localStorage.getItem(REG_KEY) === sid; } catch (_e) { known = false; }
+    var reg = SB.rpc('register_session', { p_user_agent: String(navigator.userAgent).slice(0, 300) })
+      .then(function (x) { try { if (sid) localStorage.setItem(REG_KEY, sid); } catch (_e) { /* next open waits again */ } return x; });
+    if (known) reg.catch(function () {});   // an auth problem still logs out (sb-client.js); a network blip is ignored
+    (known ? Promise.resolve() : reg)
       .then(function () {
         gpsReq = SB.rpc('admin_list_gps'); gpsReq.catch(function () {});   // a supervisor gets NOT_AUTHORIZED here: ignored
         return SB.rpc('get_my_context');
@@ -122,13 +133,25 @@
         // Demand lists, History and Users keep loading in the background (they were holding the overlay).
         return loadGps(gpsReq).then(function () {
           applyView(false); loading('');
-          Promise.all([loadDashboard(), loadHistory(), loadUsers()])
-            .then(function () { photoCleanupAll(); photoBadge(); })
-            .catch(function (e) { if (!e.authLost) status(errText(e), 'err'); });
+          // 2026-12-17: these start after Today has its first numbers (or after 4 s), so Today's requests go first
+          afterHome(function () {
+            Promise.all([loadDashboard(), loadHistory(), loadUsers()])
+              .then(function () { photoCleanupAll(); photoBadge(); })
+              .catch(function (e) { if (!e.authLost) status(errText(e), 'err'); });
+          });
         });
       })
       .catch(function (e) { if (!e.authLost) status(errText(e), 'err'); })
       .then(function () { loading(''); });
+  }
+
+  var REG_KEY = 'gramg2.regSid';
+  function afterHome(fn) {
+    var done = false;
+    function run() { if (done) return; done = true; document.removeEventListener('admin:home-ready', run); fn(); }
+    if (window.AdminShell && window.AdminShell.homeShown && window.AdminShell.homeShown()) { run(); return; }
+    document.addEventListener('admin:home-ready', run);
+    setTimeout(run, 4000);
   }
 
   function loadGps(req) {
@@ -2299,6 +2322,8 @@
   });
 
   $('logoutBtn').addEventListener('click', function () {
+    if (window.AdminShell && window.AdminShell.clearCache) window.AdminShell.clearCache();   // Today's saved numbers
+    try { localStorage.removeItem(REG_KEY); } catch (_e) { /* fine */ }
     SB.signOut().then(function () { location.replace('./index.html'); });
   });
 

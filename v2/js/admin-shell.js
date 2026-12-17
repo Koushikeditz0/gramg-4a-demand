@@ -277,16 +277,41 @@
     return s.pv || null;
   }
 
+  // Speed (2026-12-17): the last numbers of this GP are kept in this browser (per login user, max 3 days)
+  // and shown at once with "updating…"; the fresh numbers replace them. Only the small parts Today uses are kept.
+  var CACHE_PRE = 'gramg2.todayCache.';
+  function cacheKey(g) { return CACHE_PRE + ((SB.userId && SB.userId()) || '') + '.' + g; }
+  function cacheSave(g, r) {
+    var s = r.slice();
+    if (s[4]) s[4] = { counts: s[4].counts || {} };                                       // only the counts are used
+    if (s[5]) s[5] = { held: ((s[5].held) || []).map(function () { return 0; }) };          // only how many are held
+    store(cacheKey(g), JSON.stringify({ at: Date.now(), r: s }));
+  }
+  function cacheRead(g) {
+    var c = null; try { c = JSON.parse(read(cacheKey(g)) || 'null'); } catch (_e) { c = null; }
+    return c && Array.isArray(c.r) && c.r[0] && Date.now() - c.at < 3 * 864e5 ? { r: c.r, at: new Date(c.at) } : null;
+  }
+  // tells admin.js that Today has its first fresh numbers: the other pages start loading after this
+  var homeShown = false;
+  function homeReady() {
+    if (homeShown) return; homeShown = true;
+    try { document.dispatchEvent(new CustomEvent('admin:home-ready')); } catch (_e) { /* old browser: admin.js has a time limit */ }
+  }
+
   var tdSeq = 0, tdLast = null, lastGood = {};
   function loadToday() {
     var g = gpId(); if (!g) return;
     var seq = ++tdSeq;
     document.documentElement.lang = lang;
     tdLast = null;
-    renderLoading();   // a new GP never shows the old GP's numbers, not even for a moment
-    Promise.all([
+    // a new GP never shows the old GP's numbers, not even for a moment: only this GP's own last numbers, or Loading
+    var old = lastGood[g] || cacheRead(g);
+    if (old) renderToday(old.r, { cached: old.at, g: g }); else renderLoading();
+    // the 9 small counts come first; the Pipeline numbers (big download) fill steps 2–6 when they arrive
+    var pipe = window.AdminPipeline ? q(window.AdminPipeline.summary(g)) : Promise.resolve(null), pipeDone = false;
+    pipe.then(function () { pipeDone = true; });
+    var fast = Promise.all([
       q(SB.rpc('admin_dashboard', { p_gp_id: g }, { retry: true })),
-      window.AdminPipeline ? q(window.AdminPipeline.summary(g)) : Promise.resolve(null),
       q(SB.rpc('admin_count_account_requests', { p_gp_id: g })),
       q(SB.rpc('admin_account_photos', { p_gp_id: g, p_status: 'new' })),
       q(SB.rpc('admin_marks_list', { p_gp_id: g, p_filter: 'new' })),
@@ -295,14 +320,25 @@
       q(SB.rpc('db_version')),
       q(SB.rpc('admin_portal_new_count', { p_gp_id: g })),
       q(SB.rpc('admin_sr_count', { p_gp_id: g }))
-    ]).then(function (r) {
+    ]).then(function (a) { return [a[0], null].concat(a.slice(1)); });   // same order as before: r[1] = Pipeline
+    fast.then(function (r) {
+      if (seq !== tdSeq || pipeDone || r[0] == null) return;
+      homeReady();
+      var oldPp = old && old.r[1];
+      r = r.slice(); r[1] = oldPp || null;
+      renderToday(r, { at: new Date(), g: g, partial: true, ppWait: !oldPp });
+    });
+    Promise.all([fast, pipe]).then(function (a) {
       if (seq !== tdSeq) return;
+      homeReady();
+      var r = a[0].slice(); r[1] = a[1];
       if (r[0] == null) {   // network / server failed: keep the last good numbers of this GP, say when, offer Retry
-        var lg = lastGood[g];
+        var lg = lastGood[g] || cacheRead(g);
         if (lg) renderToday(lg.r, { stale: lg.at, g: g }); else renderFailed();
         return;
       }
       lastGood[g] = { r: r, at: new Date() };
+      cacheSave(g, r);
       renderToday(r, { at: lastGood[g].at, g: g });
     });
   }
@@ -365,6 +401,9 @@
     f.push({ key: 'sent', n: 6, val: has ? p.sent : null, unit: has ? L('টা WL', p.sent === 1 ? 'WL' : 'WLs') : '', label: L('পাঠানো হয়েছে · 7 দিন', 'Sent · 7 days'),
              note: p.sent ? { money: money(p.sentAmt) } : p.send > 0 ? L('7 দিনে কিছু পাঠানো হয়নি', 'nothing sent in 7 days') : L('K-Desk Send run-এর পরে দেখাবে', 'shows after a K-Desk Send run'),
              state: sentState, tab: 'pipeline' });
+    if (D.ppWait && !has) f.forEach(function (s) {
+      if (s.tab === 'pipeline') { s.val = null; s.unit = ''; s.note = L('লোড হচ্ছে…', 'Loading…'); s.state = 'idle'; }
+    });
     return f;
   }
 
@@ -419,7 +458,8 @@
     opt = opt || {}; tdLast = { r: r, opt: opt };
     var users = r[0] || [], pp = r[1], ds = r[6] || {}, db = r[7] || {};
     var D = { pp: pp, ds: ds, db: db, login: Number(r[2]) || 0, photos: (r[3] && r[3].new_count) || 0,
-              marks: ((r[4] && r[4].counts) || {}).new || 0, held: ((r[5] && r[5].held) || []).length, pnew: Number(r[8]) || 0, sreq: Number(r[9]) || 0 };
+              marks: ((r[4] && r[4].counts) || {}).new || 0, held: ((r[5] && r[5].held) || []).length, pnew: Number(r[8]) || 0, sreq: Number(r[9]) || 0,
+              ppWait: !!opt.ppWait };   // 2026-12-17: Pipeline numbers still coming (steps 2–6 show Loading)
     var lists = [], noList = 0;
     // empty drafts (0 workers) are not counted, the same as on the Demand lists page
     users.forEach(function (u) {
@@ -437,10 +477,12 @@
     // network state
     if (opt.stale) netBar(L('⚠ Network সমস্যা — দেখাচ্ছে শেষ sync: ', '⚠ Network problem — showing last sync: ') + hm(opt.stale));
     else $('tdNet').classList.add('hidden');
-    $('tdWhen').textContent = L('শেষ আপডেট ', 'Last update ') + hm(opt.stale || opt.at || new Date());
+    var whenAt = opt.stale || opt.cached || opt.at || new Date();
+    $('tdWhen').textContent = L('শেষ আপডেট ', 'Last update ') + (new Date(whenAt).toDateString() === new Date().toDateString() ? hm(whenAt) : fmtDay(whenAt))
+      + (opt.cached || opt.partial ? L(' · আপডেট হচ্ছে…', ' · updating…') : '');
 
     // ① … ⑥
-    var prev = opt.stale ? null : deltas(opt.g || gpId(), flow.reduce(function (o, s) { o[s.key] = s.val; return o; }, {}));
+    var prev = opt.stale || opt.cached || opt.partial ? null : deltas(opt.g || gpId(), flow.reduce(function (o, s) { o[s.key] = s.val; return o; }, {}));
     var Fx = $('tdFlow'); Fx.innerHTML = '';
     flow.forEach(function (s) {
       var c = el('button', null, 'tdf ' + s.state); c.type = 'button'; c.dataset.state = s.state;
@@ -538,7 +580,7 @@
   fillGlobal();
   function openStart() {
     if (!start && window.AdminSimple && window.AdminSimple.isOn()) start = 'home';   // Simple mode opens its own home
-    if (start && start !== 'today' && tabBtn(start)) go(start); else loadToday();
+    if (start && start !== 'today' && tabBtn(start)) { go(start); if (start !== 'home') homeReady(); } else loadToday();   // another page first: nothing to wait for
   }
 
   /* ------------------------------ for Simple mode (admin-simple.js) ------------------------------ */
@@ -552,5 +594,8 @@
     todayListeners.forEach(function (cb) { try { cb({ users: users, D: D, flow: f, tasks: t, opt: opt || {} }); } catch (_e) { /* a listener must never break Today */ } });
   }
   window.AdminShell = { go: go, loadToday: loadToday, current: function () { return current; }, gpId: gpId, gpName: gpName,
-                        onToday: function (cb) { todayListeners.push(cb); }, setStart: function (t) { start = t; } };
+                        onToday: function (cb) { todayListeners.push(cb); }, setStart: function (t) { start = t; },
+                        homeShown: function () { return homeShown; }, clearCache: function () {
+                          try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf(CACHE_PRE) === 0) localStorage.removeItem(k); }); } catch (_e) { /* nothing kept */ }
+                        } };
 })();

@@ -236,7 +236,9 @@
       var gn = nm[x.g] || (names[x.g] && names[x.g].n) || (x.g === '?' ? 'GP not known' : 'GP ' + pad(x.g));
       var c = td(tr, null, 'gn'); c.appendChild(el('b', gn)); c.appendChild(el('small', x.g === '?' ? '' : 'WB-' + pad(x.g)));
       td(tr, x.dev);
-      td(tr, (x.name ? x.name + ' · ' : '') + (x.type === 'trial' ? 'Trial' : x.type || '—') + (x.lgps ? ' · for ' + x.lgps : ''));
+      // whose licence: the licensed GP(s) by name (Koushik: that is enough to know whose key it is)
+      var lg = td(tr, null, 'gn'); lg.appendChild(el('b', licGps(x.lgps, nm, names) || 'GP not known'));
+      lg.appendChild(el('small', (x.name ? x.name + ' · ' : '') + (x.type === 'trial' ? 'Trial' : x.type || '—')));
       td(tr, n(x.n));
       // locked now = a lock reported in the last 6 hours and no unlock after it
       var lockedNow = x.lockAt && Date.now() - new Date(x.lockAt) < 6 * 36e5 && !(x.unlocked && x.unlocked > x.lockAt);
@@ -252,6 +254,12 @@
       }
       body.appendChild(tr);
     });
+  }
+  function licGps(lgps, nm, names) {
+    return String(lgps || '').split(',').map(function (c) {
+      var g = norm(c); if (!g) return '';
+      return nm[g] || (names[g] && names[g].n) || 'WB-' + pad(g);
+    }).filter(Boolean).join(', ');
   }
   function unlock(x, gn) {
     if (!confirm('Unlock K-Desk on PC ' + x.dev + ' now? It was locked for trying ' + gn + '. It opens the next time a portal page is loaded there.')) return;

@@ -1,12 +1,11 @@
 {
-  "version": "2.13.1",
-  "date": "14/12/2026",
-  "url": "K-Desk_Suite_v2.13.1.zip",
+  "version": "2.15.0",
+  "date": "17/12/2026",
+  "url": "K-Desk_Suite_v2.15.0.zip",
   "min_version": "",
   "notes": [
-    "💸 Payment only: Gram Setu Admin থেকে non-PBA MR job (e-MB করা MR) — K-Desk কিছু না লিখে page-এর মান মিলিয়ে Save করে",
-    "নামে দুটো space থাকা work (যেমন \"Pry.  school\") এখন Attendance / Payment only-তে খোলে",
-    "Generate Wage List-এ লাল \"No ABPS\" চিহ্ন; Send Wage List-এ \"ABPS ✗\" / \"⏸ Hold\" চিহ্ন",
-    "Chrome console-এর \"unload is not allowed\" লাল লাইন বন্ধ"
+    "🔒 K-Desk এখন শুধু licence-এর GP-তে চলে; অন্য GP খুললে লাল \"K-Desk is only for …\" লেখা আসে",
+    "Trial আর পুরনো key প্রথম যে GP-তে চলে, সেটাতেই আটকে থাকে",
+    "ABPS Sync CSV-তে নতুন column \"Name as per Aadhaar\" (Gram Setu worker popup-এর জন্য)"
   ]
 }

@@ -56,8 +56,8 @@
     .ku-tries{border-left:3px solid var(--gs-bad);} .ku-tries.hidden{display:none;}
     .ku-st{font-size:var(--gs-fs-xs);font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap;}
     .ku-st.lock{background:var(--gs-bad-soft);color:var(--gs-bad);} .ku-st.warn{background:var(--gs-warn-soft);color:var(--gs-warn);} .ku-st.ok{background:var(--gs-ok-soft);color:var(--gs-ok);}
-    .ku-two{display:grid;grid-template-columns:1.4fr 1fr;gap:12px;} .ku-two.hidden{display:none;}
-    @media (max-width:900px){.ku-two{grid-template-columns:1fr;}}
+    .ku-two{display:grid;grid-template-columns:1fr;gap:12px;} .ku-two.hidden{display:none;}
+    .ku-pc td.num,.ku-pc th.num{text-align:right !important;}
     .ku-chart{display:flex;align-items:flex-end;gap:4px;height:170px;overflow-x:auto;padding-top:8px;}
     .ku-col{flex:1 0 18px;display:flex;flex-direction:column-reverse;gap:1px;min-width:18px;} .ku-col i{display:block;border-radius:2px;}
     .ku-col span{font-size:10px;color:var(--gs-muted);text-align:center;margin-top:4px;white-space:nowrap;}
@@ -1765,7 +1765,7 @@
     </div>
     <div class="ku-two hidden" id="kuDetail">
       <div class="card"><h3 class="ku-h" id="kuDayH">Day by day</h3><div class="ku-chart" id="kuChart"></div><div class="ku-lg" id="kuLg"></div></div>
-      <div class="card"><h3 class="ku-h" id="kuPcH">PCs</h3><div class="table-wrap"><table class="ku-t ku-pc"><thead><tr><th>PC (Device ID)</th><th>Licence</th><th>Version</th><th>Last sent</th></tr></thead><tbody id="kuPcs"></tbody></table></div>
+      <div class="card"><h3 class="ku-h" id="kuPcH">PCs</h3><div class="table-wrap"><table class="ku-t ku-pc"><thead><tr><th>PC (Device ID)</th><th>Licence</th><th class="num">Demand</th><th class="num">Allocation</th><th class="num">MR (Att. + Pay)</th><th class="num">Wage list / other</th><th class="num">Total</th><th>Version</th><th>Last sent</th></tr></thead><tbody id="kuPcs"></tbody></table></div>
         <div class="muted" style="margin-top:8px;">Only counts are sent. No worker name, Job Card or account number leaves the PC.</div></div>
     </div>
   </section>
@@ -2188,13 +2188,13 @@
 <script src="./js/admin-report.js?v=20261210a"></script>
 <script src="./js/admin-pipeline.js?v=20261214q"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
-<script src="./js/admin-dbver.js?v=20261217b"></script>
+<script src="./js/admin-dbver.js?v=20261217c"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>
 <script src="./js/admin-requests.js?v=20261210p1"></script>
 <script src="./js/admin-talk.js?v=20261209b"></script>
 <script src="./js/admin-bankqueue.js?v=20261127a"></script>
 <script src="./js/admin-masterdata.js?v=20261129b"></script>
-<script src="./js/admin-kdusage.js?v=20261217c"></script>
+<script src="./js/admin-kdusage.js?v=20261217d"></script>
 <script src="./js/admin-shell.js?v=20261212a"></script>
 <script src="./js/admin-search.js?v=20261215a"></script>
 <script src="./js/admin-simple.js?v=20261212a"></script>

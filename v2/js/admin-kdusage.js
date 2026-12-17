@@ -112,7 +112,7 @@
       if (by[c]) return by[c];
       var nm = (d.names || {})[c], g = gsBy[c];
       by[c] = { code: c, name: g ? g.n : nm && nm.n ? nm.n : (c === '?' ? 'GP not known' : 'GP ' + pad(c)), inGs: !!g,
-        c: {}, bad: {}, total: 0, days: {}, devs: [], last: (d.last || {})[c] || null };
+        c: {}, bad: {}, total: 0, days: {}, devs: [], pcs: {}, last: (d.last || {})[c] || null };
       return by[c];
     }
     Object.keys(gsBy).forEach(gp);
@@ -127,7 +127,16 @@
       var grp = k === 'dem' ? 'dem' : k === 'alc' || k === 'sup' ? 'alc' : k === 'att' || k === 'pay' ? 'mr' : 'oth';
       x[grp] = (x[grp] || 0) + (+r.o || 0);
     });
-    (d.devices || []).forEach(function (v) { (v.gps || []).forEach(function (c) { gp(c).devs.push(v); }); });
+    var devInfo = {}; (d.devices || []).forEach(function (v) { devInfo[v.id] = v; });
+    if (d.bydev) {   // SQL v265: entries per GP split by PC / key
+      (d.bydev || []).forEach(function (r) {
+        if (SKIP.test(r.f)) return;
+        var g = gp(r.g), x = g.pcs[r.dev];
+        if (!x) { x = g.pcs[r.dev] = { id: r.dev, v: devInfo[r.dev] || { id: r.dev }, c: {}, total: 0, at: null }; g.devs.push(x.v); }
+        var k = col(r.f), grp = k === 'dem' ? 'dem' : k === 'alc' || k === 'sup' ? 'alc' : k === 'att' || k === 'pay' ? 'mr' : 'oth';
+        x.c[grp] = (x.c[grp] || 0) + (+r.o || 0); x.total += +r.o || 0; if (!x.at || r.at > x.at) x.at = r.at;
+      });
+    } else (d.devices || []).forEach(function (v) { (v.gps || []).forEach(function (c) { gp(c).devs.push(v); }); });
     ku.gps = Object.keys(by).map(function (c) { return by[c]; })
       .sort(function (a, b) { return b.total - a.total || (b.last ? 1 : 0) - (a.last ? 1 : 0) || a.name.localeCompare(b.name); });
   }
@@ -209,10 +218,17 @@
     var lg = $('kuLg'); lg.innerHTML = '';
     GRP.forEach(function (k) { var s = el('span'); var i = el('i'); i.style.background = k[2]; s.appendChild(i); s.appendChild(document.createTextNode(k[1])); lg.appendChild(s); });
     var pb = $('kuPcs'); pb.innerHTML = '';
-    if (!g.devs.length) { var tr0 = el('tr'), c0 = el('td', 'No PC has sent data for this GP yet.', 'muted'); c0.colSpan = 4; tr0.appendChild(c0); pb.appendChild(tr0); }
-    g.devs.forEach(function (v) {
-      var tr = el('tr');
-      td(tr, v.id); td(tr, (v.name ? v.name + ' · ' : '') + (v.type === 'trial' ? 'Trial' : v.type || '—')); td(tr, v.ver || '—'); td(tr, ago(v.seen));
+    $('kuPcH').textContent = g.name + ' · entries by PC / key (' + rangeLabel() + ')';
+    var pcs = Object.keys(g.pcs).map(function (k) { return g.pcs[k]; }).sort(function (a, b) { return b.total - a.total; });
+    if (!pcs.length) pcs = g.devs.map(function (v) { return { id: v.id, v: v, c: {}, total: 0, at: null }; });
+    if (!pcs.length) { var tr0 = el('tr'), c0 = el('td', 'No PC has sent data for this GP yet.', 'muted'); c0.colSpan = 9; tr0.appendChild(c0); pb.appendChild(tr0); }
+    pcs.forEach(function (x) {
+      var v = x.v || {}, tr = el('tr');
+      td(tr, x.id);
+      var lc = td(tr, null, 'gn'); lc.appendChild(el('b', v.name || (v.type === 'trial' ? 'Trial' : '—'))); lc.appendChild(el('small', v.type === 'trial' ? 'Trial' : v.type || ''));
+      ['dem', 'alc', 'mr', 'oth'].forEach(function (k) { td(tr, n(x.c[k]), 'num' + (x.c[k] ? '' : ' z')); });
+      var tc = td(tr, n(x.total), 'num'); tc.style.fontWeight = '700';
+      td(tr, v.ver || '—'); td(tr, ago(x.at || v.seen));
       pb.appendChild(tr);
     });
   }
@@ -291,11 +307,15 @@
       (ku.data.days || []).slice().sort(function (x, y) { return x.d < y.d ? -1 : x.d > y.d ? 1 : 0; }).forEach(function (x) {
         b.push([x.d, nm[x.g] || x.g, x.g === '?' ? '?' : 'WB-' + pad(x.g), x.f, +x.o || 0, +x.r || 0]);
       });
+      var gp2 = [['GP', 'GP code', 'Device ID', 'Licence name', 'Licence', 'Demand', 'Allocation', 'MR (Att. + Pay)', 'Wage list / other', 'Total']];
+      ku.gps.forEach(function (g) { Object.keys(g.pcs).forEach(function (k) { var x = g.pcs[k], v = x.v || {};
+        gp2.push([g.name, g.code === '?' ? '?' : 'WB-' + pad(g.code), x.id, v.name || '', v.type || '', x.c.dem || 0, x.c.alc || 0, x.c.mr || 0, x.c.oth || 0, x.total]); }); });
       var c = [['Device ID', 'Licence name', 'Licence', 'Version', 'Last sent', 'GPs']];
       (ku.data.devices || []).forEach(function (v) { c.push([v.id, v.name || '', v.type || '', v.ver || '', v.seen ? new Date(v.seen).toLocaleString('en-GB') : '', (v.gps || []).map(function (x) { return nm[x] || x; }).join(', ')]); });
       var wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(a), 'By GP');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(b), 'By day');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(gp2), 'By GP and PC');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(c), 'PCs');
       XLSX.writeFile(wb, 'K-Desk-usage_' + r[0] + '_to_' + r[1] + '.xlsx');
     }, function (e) { loading(''); status(errText(e), 'err'); });

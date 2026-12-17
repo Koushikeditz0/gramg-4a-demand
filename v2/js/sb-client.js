@@ -317,7 +317,17 @@
     return worker('POST', '/push', JSON.stringify({ ids: ids }), 'application/json').then(function (r) { return r.json(); });
   }
 
+  // Supabase session id of this login (from the access token), '' when unknown. Read only, used to skip waits.
+  function sessionId() {
+    try {
+      var p = session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      while (p.length % 4) p += '=';
+      return JSON.parse(atob(p)).session_id || '';
+    } catch (e) { return ''; }
+  }
+
   var api = {
+    sessionId: sessionId,
     mr: mr, push: push,
     signIn: signIn, signOut: signOut, rpc: rpc, shareReads: shareReads, quickRetry: quickRetry, callFunction: callFunction, storage: storage, photos: photos, register: register, payReport: payReport,
     hasSession: function () { return !!session; },

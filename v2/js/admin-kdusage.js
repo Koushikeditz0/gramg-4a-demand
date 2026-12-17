@@ -23,7 +23,7 @@
     { k: 'npc', t: 'NPCI', m: /^NPCI/ },
     { k: 'oth', t: 'Other', m: /./ }
   ];
-  var SKIP = /· Test$/;   // Send for Payment test runs: nothing was sent
+  var SKIP = /· Test$|^Other GP try$|^Locked 6 h$/;   // Send for Payment test runs (nothing sent); wrong-GP tries have their own box (SQL v264)
   var ku = { range: '7', from: null, to: null, data: null, gps: [], sel: null, me: null };
 
   function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
@@ -59,7 +59,16 @@
   function rangeLabel() { return { today: 'today', '7': '7 days', month: 'this month', fy: 'this FY' }[ku.range] || 'range'; }
 
   // only the Super Admin sees the tab (the database checks it again)
-  function showTab(me) { ku.me = me; $('kuTab').classList.toggle('hidden', !me || me.role !== 'super_admin'); }
+  function showTab(me) {
+    ku.me = me; var sa = !!me && me.role === 'super_admin';
+    $('kuTab').classList.toggle('hidden', !sa);
+    if (sa && !ku.badgeAsked) {   // red count on the menu: tries on a GP outside the licence in the last 7 days
+      ku.badgeAsked = true;
+      var t = iso(new Date());
+      SB.rpc('admin_kdesk_usage', { p_from: t, p_to: t }).then(function (d) { badge(d && d.tries7); }, function () {});
+    }
+  }
+  function badge(n) { var b = $('kuBadge'); n = Number(n) || 0; b.textContent = n ? String(n) : ''; b.classList.toggle('hidden', !n); }
   if (window.AdminMe) showTab(window.AdminMe);
   document.addEventListener('admin:me', function (e) { showTab(e.detail); });
 
@@ -87,9 +96,9 @@
     loading('Loading K-Desk usage...');
     SB.rpc('admin_kdesk_usage', { p_from: r[0], p_to: r[1] }).then(function (d) {
       loading(''); $('kuSetup').textContent = '';
-      ku.data = d || {}; build(); render();
+      ku.data = d || {}; badge(ku.data.tries7); build(); render(); tries();
     }, function (e) {
-      loading(''); ku.data = null; ku.gps = []; render();
+      loading(''); ku.data = null; ku.gps = []; render(); tries();
       if (missing(e)) { $('kuSetup').textContent = '⚠ ' + errText(e); return; }
       if (!e || !e.authLost) status(errText(e), 'err');
     });
@@ -206,6 +215,50 @@
       td(tr, v.id); td(tr, (v.name ? v.name + ' · ' : '') + (v.type === 'trial' ? 'Trial' : v.type || '—')); td(tr, v.ver || '—'); td(tr, ago(v.seen));
       pb.appendChild(tr);
     });
+  }
+
+  // "Tried on other GP" (SQL v264): one row per PC × GP tried, newest first; Unlock while a 6-hour lock runs
+  function tries() {
+    var box = $('kuTries'), body = $('kuTriesBody'); body.innerHTML = '';
+    var list = (ku.data && ku.data.tries) || [];
+    box.classList.toggle('hidden', !list.length);
+    if (!list.length) return;
+    var nm = {}; ku.gps.forEach(function (g) { nm[g.code] = g.name; });
+    var names = (ku.data && ku.data.names) || {}, by = {};
+    list.forEach(function (t) {
+      var k = t.dev + '|' + t.g, x = by[k] || (by[k] = { dev: t.dev, g: t.g, n: 0, locks: 0, lockAt: null, at: null, name: t.name, type: t.type, lgps: t.lgps, unlocked: t.unlocked });
+      if (t.lock) { x.locks += +t.n || 0; if (!x.lockAt || t.at > x.lockAt) x.lockAt = t.at; } else x.n += +t.n || 0;
+      if (!x.at || t.at > x.at) x.at = t.at;
+    });
+    Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; }).forEach(function (x) {
+      var tr = el('tr');
+      td(tr, ago(x.at));
+      var gn = nm[x.g] || (names[x.g] && names[x.g].n) || (x.g === '?' ? 'GP not known' : 'GP ' + pad(x.g));
+      var c = td(tr, null, 'gn'); c.appendChild(el('b', gn)); c.appendChild(el('small', x.g === '?' ? '' : 'WB-' + pad(x.g)));
+      td(tr, x.dev);
+      td(tr, (x.name ? x.name + ' · ' : '') + (x.type === 'trial' ? 'Trial' : x.type || '—') + (x.lgps ? ' · for ' + x.lgps : ''));
+      td(tr, n(x.n));
+      // locked now = a lock reported in the last 6 hours and no unlock after it
+      var lockedNow = x.lockAt && Date.now() - new Date(x.lockAt) < 6 * 36e5 && !(x.unlocked && x.unlocked > x.lockAt);
+      var st = td(tr, null);
+      if (lockedNow) st.appendChild(el('span', 'Locked till ' + new Date(new Date(x.lockAt).getTime() + 6 * 36e5).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), 'ku-st lock'));
+      else if (x.lockAt && x.unlocked && x.unlocked > x.lockAt) st.appendChild(el('span', 'Unlocked by you', 'ku-st ok'));
+      else if (x.locks) st.appendChild(el('span', 'Was locked ' + x.locks + '×', 'ku-st warn'));
+      else st.appendChild(el('span', 'Warned', 'ku-st warn'));
+      var act = td(tr, null);
+      if (lockedNow) {
+        var b = el('button', 'Unlock', 'btn-primary btn-small');
+        b.onclick = function () { unlock(x, gn); }; act.appendChild(b);
+      }
+      body.appendChild(tr);
+    });
+  }
+  function unlock(x, gn) {
+    if (!confirm('Unlock K-Desk on PC ' + x.dev + ' now? It was locked for trying ' + gn + '. It opens the next time a portal page is loaded there.')) return;
+    loading('Unlocking...');
+    SB.rpc('admin_kdesk_unlock', { p_device: x.dev }).then(function () {
+      loading(''); status('Unlocked. K-Desk on ' + x.dev + ' works again after the next portal page load.', 'ok'); load();
+    }, function (e) { loading(''); status(missing(e) || /admin_kdesk_unlock/.test((e && e.message) || '') ? 'Run supabase/2026-12-17_kdesk_usage_tries_v264.sql in Supabase → SQL Editor first.' : errText(e), 'err'); });
   }
 
   function loadXlsx() {

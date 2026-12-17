@@ -53,6 +53,9 @@
     .ku-t .gn b{display:block;color:var(--gs-ink);} .ku-t .gn small{color:var(--gs-muted);font-size:var(--gs-fs-xs);}
     .ku-t tr.tot td{font-weight:700;} .ku-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--gs-ok);margin-right:6px;} .ku-dot.off{background:var(--gs-line);}
     .ku-pc td,.ku-pc th{text-align:left !important;}
+    .ku-tries{border-left:3px solid var(--gs-bad);} .ku-tries.hidden{display:none;}
+    .ku-st{font-size:var(--gs-fs-xs);font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap;}
+    .ku-st.lock{background:var(--gs-bad-soft);color:var(--gs-bad);} .ku-st.warn{background:var(--gs-warn-soft);color:var(--gs-warn);} .ku-st.ok{background:var(--gs-ok-soft);color:var(--gs-ok);}
     .ku-two{display:grid;grid-template-columns:1.4fr 1fr;gap:12px;} .ku-two.hidden{display:none;}
     @media (max-width:900px){.ku-two{grid-template-columns:1fr;}}
     .ku-chart{display:flex;align-items:flex-end;gap:4px;height:170px;overflow-x:auto;padding-top:8px;}
@@ -976,7 +979,7 @@
         <button class="tab" data-tab="import"><i><svg class="ic"><use href="#ic-upload"/></svg></i><span>Data import &amp; Backup</span></button>
         <button class="tab" data-tab="history"><i><svg class="ic"><use href="#ic-clock"/></svg></i><span>Import history</span></button>
         <button class="sact" type="button" data-click="kdActBtn"><i><svg class="ic"><use href="#ic-monitor"/></svg></i><span>K-Desk activity</span></button>
-        <button class="tab hidden" data-tab="kdusage" id="kuTab"><i><svg class="ic"><use href="#ic-chart"/></svg></i><span>K-Desk usage</span></button>
+        <button class="tab hidden" data-tab="kdusage" id="kuTab"><i><svg class="ic"><use href="#ic-chart"/></svg></i><span>K-Desk usage <b class="badge badge-admin hidden" id="kuBadge" title="Tries on a GP outside the licence (7 days)"></b></span></button>
       </div>
     </div>
   </nav>
@@ -1752,6 +1755,10 @@
       <div class="muted" id="kuSetup"></div>
       <div class="stats" id="kuStats"></div>
     </div>
+    <div class="card ku-tries hidden" id="kuTries">
+      <h3 class="ku-h">Tried on other GP <span class="muted">· K-Desk opened on a GP outside the PC's licence. 1st and 2nd try = warning, 3rd try within 24 hours = K-Desk locked 6 hours on that PC. Only you can unlock earlier.</span></h3>
+      <div class="table-wrap"><table class="ku-t ku-pc"><thead><tr><th>Last try</th><th>GP tried</th><th>PC (Device ID)</th><th>Licence</th><th>Page opens</th><th>Status</th><th></th></tr></thead><tbody id="kuTriesBody"></tbody></table></div>
+    </div>
     <div class="card">
       <h3 class="ku-h">By GP <span class="muted">· click a GP for day by day</span></h3>
       <div class="table-wrap"><table class="ku-t"><thead id="kuHead"></thead><tbody id="kuBody"></tbody></table></div>
@@ -2181,13 +2188,13 @@
 <script src="./js/admin-report.js?v=20261210a"></script>
 <script src="./js/admin-pipeline.js?v=20261214q"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
-<script src="./js/admin-dbver.js?v=20261217a"></script>
+<script src="./js/admin-dbver.js?v=20261217b"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>
 <script src="./js/admin-requests.js?v=20261210p1"></script>
 <script src="./js/admin-talk.js?v=20261209b"></script>
 <script src="./js/admin-bankqueue.js?v=20261127a"></script>
 <script src="./js/admin-masterdata.js?v=20261129b"></script>
-<script src="./js/admin-kdusage.js?v=20261217a"></script>
+<script src="./js/admin-kdusage.js?v=20261217b"></script>
 <script src="./js/admin-shell.js?v=20261212a"></script>
 <script src="./js/admin-search.js?v=20261215a"></script>
 <script src="./js/admin-simple.js?v=20261212a"></script>

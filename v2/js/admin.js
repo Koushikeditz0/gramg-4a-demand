@@ -928,6 +928,19 @@
   // ---------- users ----------
   var ROLE_LABEL = { super_admin: 'Super Admin', gp_admin: '🛡 GP Admin', gp_user: 'Supervisor', kdesk: '🖥 K-Desk login', viewer: '📊 Report viewer' };
   var viewers = {};   // user_id → { designation, block } (v228)
+  // 2026-12-18: logins grouped by GP (Koushik): one fold per GP with its GP Admin + K-Desk login on top,
+  // then supervisors and report viewers. Search + type chips + GP jump row. Row = status, PIN, ⋯ (all other actions).
+  var ul = { all: [], q: '', role: 'all', open: null };
+  try { ul.open = new Set(JSON.parse(localStorage.getItem('gramg2.ulOpen') || '[]')); } catch (_e) { ul.open = new Set(); }
+  function ulSaveOpen() { try { localStorage.setItem('gramg2.ulOpen', JSON.stringify(Array.from(ul.open))); } catch (_e) {} }
+  var UL_CHIPS = [['all', 'All'], ['gp_admin', 'GP Admin'], ['kdesk', 'K-Desk'], ['gp_user', 'Supervisors'], ['viewer', 'Report viewers'], ['off', 'Disabled']];
+  function ulAgo(s) {
+    if (!s) return 'never';
+    var m = Math.max(0, Math.round((Date.now() - new Date(s).getTime()) / 60000));
+    if (m < 1) return 'just now'; if (m < 60) return m + ' min ago';
+    var h = Math.floor(m / 60); if (h < 24) return h + ' h ago';
+    var d = Math.floor(h / 24); return d + (d === 1 ? ' day ago' : ' days ago');
+  }
   function loadUsers() {
     var usersReq = SB.rpc('admin_list_users');   // asked together with the viewer list
     usersReq.catch(function () {});              // (its error is handled below)
@@ -936,82 +949,207 @@
       return usersReq;
     }).then(function (users) {
       state.users = users || []; gaPrefill();
-      var tb = $('users'); tb.innerHTML = '';
       var lim = gpView();
-      if (lim) users = users.filter(function (u) { return u.gp_id === lim; });
-      users.forEach(function (u) {
-        var tr = document.createElement('tr');
-        tr.appendChild(el('td', u.username)); tr.appendChild(el('td', u.full_name));
-        var vw = u.role === 'viewer' ? (viewers[u.user_id] || {}) : null;
-        tr.appendChild(el('td', u.role === 'super_admin' ? 'Super Admin'
-          : vw ? (vw.block ? 'All GPs (block)' : (u.gp_name || '')) + ' · ' + ROLE_LABEL.viewer + (vw.designation ? ' (' + vw.designation + ')' : '')
-          : (u.gp_name || '') + (u.role === 'kdesk' || u.role === 'gp_admin' ? ' · ' + ROLE_LABEL[u.role] : '')));
-        var st = el('td'); st.appendChild(el('span', u.active ? 'Active' : 'Disabled', 'pill ' + (u.active ? 'on' : 'off'))); tr.appendChild(st);
-        tr.appendChild(el('td', String(u.active_devices)));
-        tr.appendChild(el('td', fmtDate(u.last_seen)));
-        var act = el('td');
-        // a GP Admin manages only their GP's supervisors and K-Desk login (the database checks this too)
-        var canManage = u.role === 'gp_user' || u.role === 'kdesk' || u.role === 'viewer' || (u.role === 'gp_admin' && !lim);
-        if (u.role === 'gp_user' || u.role === 'kdesk' || u.role === 'viewer' || !lim) {   // ✏ Rename (full name); Super Admin can rename anyone incl. themself
-          var rn = el('button', '✏ Rename', 'btn-light btn-small');
-          rn.addEventListener('click', function () { renameUser(u); });
-          act.appendChild(rn);
-        }
-        if (canManage) {
-          var t = el('button', u.active ? 'Disable' : 'Enable', (u.active ? 'btn-danger' : 'btn-success') + ' btn-small');
-          t.addEventListener('click', async function () {
-            if (u.active && !await ask('Disable the account of ' + u.username + '? They are logged out of every device at once.')) return;
-            SB.rpc('admin_set_user_active', { p_user_id: u.user_id, p_active: !u.active })
-              .then(function () { status(u.username + ' ' + (u.active ? 'disabled' : 'enabled') + '.', 'ok'); return loadUsers(); })
-              .catch(function (e) { if (!e.authLost) status(errText(e), 'err'); });
-          });
-          act.appendChild(t);
-          var pb = el('button', '🔑 PIN', 'btn-light btn-small'); pb.style.marginLeft = '4px';
-          pb.addEventListener('click', function () { openPinModal(u); });
-          act.appendChild(pb);
-          // K-Desk Suite login: may only read this GP's submitted lists and lock them (database: kdesk_*).
-          var kb = u.role === 'gp_admin' || u.role === 'viewer' ? null : el('button', u.role === 'kdesk' ? '↩ Make Supervisor' : '🖥 Make K-Desk login', 'btn-light btn-small'); if (kb) kb.style.marginLeft = '4px';
-          if (kb) kb.addEventListener('click', async function () {
-            var to = u.role === 'kdesk' ? 'gp_user' : 'kdesk';
-            var q = to === 'kdesk'
-              ? 'Make ' + u.username + ' a K-Desk login? It can no longer build lists in the phone app; the K-Desk extension can only fetch and lock submitted lists with it. It is logged out of every device.'
-              : 'Make ' + u.username + ' a Supervisor again? K-Desk can no longer fetch lists with it.';
-            if (!await ask(q)) return;
-            SB.rpc('admin_set_user_role', { p_user_id: u.user_id, p_role: to })
-              .then(function () { status(u.username + (to === 'kdesk' ? ' is now a K-Desk login.' : ' is now a Supervisor.'), 'ok'); return loadUsers(); })
-              .catch(function (e) { if (!e.authLost) status(errText(e), 'err'); });
-          });
-          if (kb) act.appendChild(kb);
-          // 📊 Report viewer: designation + this GP / whole block (block = Super Admin only)
-          if (u.role === 'viewer') {
-            var vb = el('button', '📊 Access', 'btn-light btn-small'); vb.style.marginLeft = '4px';
-            vb.addEventListener('click', function () { editViewer(u); });
-            act.appendChild(vb);
-          }
-          // Super Admin only: Supervisor <-> GP Admin
-          if (!lim && (u.role === 'gp_user' || u.role === 'gp_admin')) {
-            var gb = el('button', u.role === 'gp_admin' ? '↩ Make Supervisor' : '🛡 Make GP Admin', 'btn-light btn-small'); gb.style.marginLeft = '4px';
-            gb.addEventListener('click', function () { toggleGpAdmin(u); });
-            act.appendChild(gb);
-          }
-          if (u.active_devices > 0) {
-            var lo = el('button', 'Log out all devices', 'btn-light btn-small'); lo.style.marginLeft = '4px';
-            lo.addEventListener('click', function () {
-              SB.rpc('admin_logout_user_everywhere', { p_user_id: u.user_id })
-                .then(function (r) { status(u.username + ': ' + r.sessions_revoked + ' device(s) logged out.', 'ok'); return loadUsers(); })
-                .catch(function (e) { if (!e.authLost) status(errText(e), 'err'); });
-            });
-            act.appendChild(lo);
-          }
-          var db = el('button', '🗑 Delete', 'btn-danger btn-small'); db.style.marginLeft = '4px';
-          db.addEventListener('click', function () { openDelModal(u); });
-          act.appendChild(db);
-        }
-        tr.appendChild(act);
-        tb.appendChild(tr);
-      });
+      ul.all = state.users.filter(function (u) { return !lim || u.gp_id === lim; });
+      renderUsers();
     }).catch(function (e) { if (!e.authLost) status(errText(e), 'err'); });
   }
+  // every action of one login (same rules as before: the database checks them too)
+  function userItems(u) {
+    var lim = gpView(), items = [];
+    var canManage = u.role === 'gp_user' || u.role === 'kdesk' || u.role === 'viewer' || (u.role === 'gp_admin' && !lim);
+    if (u.role === 'gp_user' || u.role === 'kdesk' || u.role === 'viewer' || !lim) items.push(['Rename', function () { renameUser(u); }]);
+    if (!canManage) return { canManage: false, items: items };
+    if (u.role === 'viewer') items.push(['Report access…', function () { editViewer(u); }]);
+    if (u.role !== 'gp_admin' && u.role !== 'viewer') items.push([u.role === 'kdesk' ? 'Make Supervisor' : 'Make K-Desk login', async function () {
+      var to = u.role === 'kdesk' ? 'gp_user' : 'kdesk';
+      var q = to === 'kdesk'
+        ? 'Make ' + u.username + ' a K-Desk login? It can no longer build lists in the phone app; the K-Desk extension can only fetch and lock submitted lists with it. It is logged out of every device.'
+        : 'Make ' + u.username + ' a Supervisor again? K-Desk can no longer fetch lists with it.';
+      if (!await ask(q)) return;
+      SB.rpc('admin_set_user_role', { p_user_id: u.user_id, p_role: to })
+        .then(function () { status(u.username + (to === 'kdesk' ? ' is now a K-Desk login.' : ' is now a Supervisor.'), 'ok'); return loadUsers(); })
+        .catch(function (e) { if (!e.authLost) status(errText(e), 'err'); });
+    }]);
+    if (!lim && (u.role === 'gp_user' || u.role === 'gp_admin')) items.push([u.role === 'gp_admin' ? 'Make Supervisor' : 'Make GP Admin', function () { toggleGpAdmin(u); }]);
+    if (u.active_devices > 0) items.push(['Log out all devices (' + u.active_devices + ')', function () {
+      SB.rpc('admin_logout_user_everywhere', { p_user_id: u.user_id })
+        .then(function (r) { status(u.username + ': ' + r.sessions_revoked + ' device(s) logged out.', 'ok'); return loadUsers(); })
+        .catch(function (e) { if (!e.authLost) status(errText(e), 'err'); });
+    }]);
+    items.push([u.active ? 'Disable login' : 'Enable login', async function () {
+      if (u.active && !await ask('Disable the account of ' + u.username + '? They are logged out of every device at once.')) return;
+      SB.rpc('admin_set_user_active', { p_user_id: u.user_id, p_active: !u.active })
+        .then(function () { status(u.username + ' ' + (u.active ? 'disabled' : 'enabled') + '.', 'ok'); return loadUsers(); })
+        .catch(function (e) { if (!e.authLost) status(errText(e), 'err'); });
+    }, u.active ? 'danger' : '']);
+    items.push(['Delete login…', function () { openDelModal(u); }, 'danger']);
+    return { canManage: true, items: items };
+  }
+  function openUserMenu(u, items, anchor) {
+    var was = supMenu && supMenu.dataset.ulogin === String(u.user_id); closeSupMenu(); if (was) return;
+    var m = el('div', null, 'supmenu'); m.setAttribute('role', 'menu'); m.dataset.ulogin = u.user_id;
+    m.appendChild(el('div', u.full_name || u.username, 'smh'));
+    m.appendChild(el('div', '@' + u.username + ' · ' + ({ super_admin: 'Super Admin', gp_admin: 'GP Admin', gp_user: 'Supervisor', kdesk: 'K-Desk login', viewer: 'Report viewer' }[u.role] || u.role), 'sms'));
+    items.forEach(function (it) {
+      var b = el('button', it[0], 'smi' + (it[2] ? ' ' + it[2] : '')); b.type = 'button'; b.setAttribute('role', 'menuitem');
+      b.addEventListener('click', function () { closeSupMenu(); it[1](); }); m.appendChild(b);
+    });
+    document.body.appendChild(m); supMenu = m;
+    var rc = anchor.getBoundingClientRect(), w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, rc.right - w)) + 'px';
+    m.style.top = (rc.bottom + h + 8 > window.innerHeight ? Math.max(8, rc.top - h - 4) : rc.bottom + 4) + 'px';
+    m.querySelector('.smi').focus();
+  }
+  function userActs(u) {
+    var x = userItems(u), d = el('div', null, 'ul-acts');
+    if (x.canManage) { var pb = el('button', 'PIN', 'btn-light btn-small'); pb.type = 'button'; pb.title = 'Set a new PIN'; pb.addEventListener('click', function () { openPinModal(u); }); d.appendChild(pb); }
+    if (x.items.length) {
+      var dots = el('button', '⋯', 'dots'); dots.type = 'button'; dots.title = 'More: rename, role, devices, disable, delete'; dots.setAttribute('aria-label', dots.title);
+      dots.addEventListener('click', function (e) { e.stopPropagation(); openUserMenu(u, x.items, dots); }); d.appendChild(dots);
+    }
+    return d;
+  }
+  function statusPill(u) { return el('span', u.active ? 'Active' : 'Disabled', 'pill ' + (u.active ? 'on' : 'off')); }
+  function ulHit(u) {
+    if (ul.role === 'off' ? u.active : ul.role !== 'all' && u.role !== ul.role) return false;
+    if (!ul.q) return true;
+    var vw = viewers[u.user_id] || {};
+    return [u.username, u.full_name, u.gp_name, vw.designation, ROLE_LABEL[u.role]].join(' ').toLowerCase().indexOf(ul.q) >= 0;
+  }
+  // GP Admin / K-Desk / Super Admin: one card each
+  function keyCard(u, roleTxt, kd) {
+    var c = el('div', null, 'ulk' + (u.active ? '' : ' off'));
+    var top = el('div', null, 'ulk-top'); top.appendChild(el('span', roleTxt, 'ulk-role' + (kd ? ' kd' : ''))); top.appendChild(statusPill(u)); c.appendChild(top);
+    c.appendChild(el('div', u.full_name || u.username, 'ulk-name'));
+    var sub = el('div', null, 'ulk-sub'); sub.appendChild(el('span', '@' + u.username, 'un'));
+    var lu = el('span', ' · ' + u.active_devices + ' device' + (u.active_devices === 1 ? '' : 's') + ' · used ' + ulAgo(u.last_seen)); lu.title = 'Last used: ' + fmtDate(u.last_seen); sub.appendChild(lu);
+    c.appendChild(sub); c.appendChild(userActs(u));
+    return c;
+  }
+  function emptyCard(txt, btnTxt, fn) {
+    var c = el('div', null, 'ulk empty'); c.appendChild(el('div', txt));
+    if (fn) { var b = el('button', btnTxt, 'btn-light btn-small'); b.type = 'button'; b.style.alignSelf = 'flex-start'; b.addEventListener('click', fn); c.appendChild(b); }
+    return c;
+  }
+  function userTable(list, isViewer) {
+    var w = el('div', null, 'table-wrap stack'), t = el('table', null, 'ult'), th = el('thead'), hr = el('tr');
+    var heads = ['Name', 'Username', isViewer ? 'Sees' : 'Status', isViewer ? 'Status' : 'Devices', 'Last used', ''];
+    heads.forEach(function (h) { hr.appendChild(el('th', h)); }); th.appendChild(hr); t.appendChild(th);
+    var tb = el('tbody');
+    list.forEach(function (u) {
+      var tr = el('tr', null, u.active ? '' : 'off'), vw = viewers[u.user_id] || {};
+      function td(x, i) { var c = el('td'); if (x instanceof Node) c.appendChild(x); else c.textContent = x == null ? '' : x; c.setAttribute('data-label', heads[i]); tr.appendChild(c); return c; }
+      td(u.full_name || '', 0); td(el('span', '@' + u.username, 'un'), 1);
+      if (isViewer) { td((vw.designation ? vw.designation + ' · ' : '') + (vw.block ? 'All GPs (block)' : 'This GP'), 2); td(statusPill(u), 3); }
+      else { td(statusPill(u), 2); td(String(u.active_devices), 3); }
+      td(ulAgo(u.last_seen), 4).title = fmtDate(u.last_seen);
+      td(userActs(u), 5);
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); w.appendChild(t); return w;
+  }
+  function gotoNewLogin(gp, kind) {
+    if (kind === 'gp_admin') { $('gaGp').value = String(gp); gaPrefill(); $('gaCard').scrollIntoView({ behavior: 'smooth' }); $('gaName').focus(); return; }
+    $('nuRole').value = kind; $('nuGp').value = String(gp); nuRoleView();
+    $('nuName').closest('.card').scrollIntoView({ behavior: 'smooth' }); $('nuName').focus();
+  }
+  function renderUsers() {
+    var box = $('usersBox'); if (!box) return;
+    var lim = gpView(), all = ul.all, filtering = !!ul.q || ul.role !== 'all';
+    // groups: Super Admin (+ block viewers) first, then each GP by name (GPs with no login too, so a missing GP Admin shows)
+    var groups = {}, order = [];
+    function grp(key, name, code, off) { if (!groups[key]) { groups[key] = { key: key, name: name, code: code, off: off, users: [] }; order.push(key); } return groups[key]; }
+    if (!lim) grp('super', 'Super Admin & block level', '', false);
+    state.gps.filter(function (g) { return !lim || g.id === lim; }).slice().sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); })
+      .forEach(function (g) { grp('gp' + g.id, g.name, g.jc_prefix || '', false); });
+    all.forEach(function (u) {
+      var vw = u.role === 'viewer' ? (viewers[u.user_id] || {}) : null;
+      if (u.role === 'super_admin' || (vw && vw.block && !lim)) { grp('super', 'Super Admin & block level', '', false).users.push(u); return; }
+      grp('gp' + (u.gp_id || 0), u.gp_name || 'No GP', '', true).users.push(u);   // GP not in the list = switched off
+    });
+    // chips with counts
+    var chips = $('ulChips'); chips.innerHTML = '';
+    UL_CHIPS.forEach(function (c) {
+      if (lim && c[0] === 'gp_admin') return;
+      var n = all.filter(function (u) { return c[0] === 'all' ? true : c[0] === 'off' ? !u.active : u.role === c[0]; }).length;
+      if (c[0] === 'off' && !n) return;
+      var b = el('button', c[1], ul.role === c[0] ? 'on' : ''); b.type = 'button'; b.appendChild(el('b', String(n)));
+      b.addEventListener('click', function () { ul.role = c[0]; renderUsers(); }); chips.appendChild(b);
+    });
+    var nGp = order.filter(function (k) { return k !== 'super'; }).length;
+    $('ulSum').textContent = all.length + ' logins' + (lim ? '' : ' in ' + nGp + ' GPs') + '. Open a GP to see its GP Admin, K-Desk login and supervisors.';
+    var jump = $('ulJump'); jump.innerHTML = ''; jump.classList.toggle('hidden', !!lim || nGp < 2);
+    box.innerHTML = ''; var shown = 0;
+    order.forEach(function (k) {
+      var g = groups[k], list = g.users.filter(ulHit);
+      if (filtering && !list.length && !(ul.q && String(g.name).toLowerCase().indexOf(ul.q) >= 0)) return;
+      if (ul.q && String(g.name).toLowerCase().indexOf(ul.q) >= 0 && !g.users.filter(ulHit).length) list = g.users.filter(function (u) { return ul.role === 'all' || (ul.role === 'off' ? !u.active : u.role === ul.role); });
+      shown++;
+      var by = function (r) { return list.filter(function (u) { return u.role === r; }); };
+      var admins = by('gp_admin'), kds = by('kdesk'), sups = by('gp_user'), vws = by('viewer'), supers = by('super_admin');
+      var allBy = function (r) { return g.users.filter(function (u) { return u.role === r; }); };
+      var nOff = g.users.filter(function (u) { return !u.active; }).length;
+      var open = filtering || !!lim || ul.open.has(k);
+      var sec = el('section', null, 'ulg' + (open ? ' open' : '')); sec.dataset.key = k;
+      var h = el('button', null, 'ulg-h'); h.type = 'button'; h.setAttribute('aria-expanded', open ? 'true' : 'false');
+      h.innerHTML = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>';
+      h.appendChild(el('span', g.name, 'ulg-name'));
+      if (g.code) h.appendChild(el('span', g.code, 'ulg-code'));
+      if (g.off) h.appendChild(el('span', 'GP switched off', 'pill off'));
+      var meta = el('span', null, 'ulg-meta');
+      function tag(t, cls) { meta.appendChild(el('span', t, cls || '')); }
+      if (k === 'super') { tag(allBy('super_admin').length + ' Super Admin'); if (allBy('viewer').length) tag(allBy('viewer').length + ' block viewer' + (allBy('viewer').length === 1 ? '' : 's')); }
+      else {
+        tag(allBy('gp_admin').length ? 'GP Admin ✓' : 'No GP Admin', allBy('gp_admin').length ? 'ok' : 'miss');
+        tag(allBy('kdesk').length ? 'K-Desk ✓' : 'No K-Desk', allBy('kdesk').length ? 'ok' : 'miss');
+        tag(allBy('gp_user').length + ' supervisor' + (allBy('gp_user').length === 1 ? '' : 's'));
+        if (allBy('viewer').length) tag(allBy('viewer').length + ' viewer' + (allBy('viewer').length === 1 ? '' : 's'));
+      }
+      if (nOff) tag(nOff + ' disabled', 'bad');
+      h.appendChild(meta);
+      h.addEventListener('click', function () {
+        var o = !sec.classList.contains('open'); sec.classList.toggle('open', o); h.setAttribute('aria-expanded', o ? 'true' : 'false');
+        if (o) ul.open.add(k); else ul.open.delete(k); ulSaveOpen();
+      });
+      sec.appendChild(h);
+      var body = el('div', null, 'ulg-b');
+      if (k === 'super') {
+        if (supers.length) { body.appendChild(el('div', 'Super Admin', 'ul-sec')); var sg = el('div', null, 'ulk-grid'); supers.forEach(function (u) { sg.appendChild(keyCard(u, 'Super Admin', false)); }); body.appendChild(sg); }
+        if (vws.length) { body.appendChild(el('div', 'Report viewers (every GP) · ' + vws.length, 'ul-sec')); body.appendChild(userTable(vws, true)); }
+      } else {
+        var gpId = Number(k.slice(2));
+        if (!filtering || admins.length || kds.length) {
+          body.appendChild(el('div', 'Office logins', 'ul-sec'));
+          var kg = el('div', null, 'ulk-grid');
+          admins.forEach(function (u) { kg.appendChild(keyCard(u, 'GP Admin', false)); });
+          if (!filtering && !admins.length && !lim) kg.appendChild(emptyCard('No GP Admin for this GP yet.', 'Create GP Admin', g.off ? null : function () { gotoNewLogin(gpId, 'gp_admin'); }));
+          kds.forEach(function (u) { kg.appendChild(keyCard(u, 'K-Desk login', true)); });
+          if (!filtering && !kds.length) kg.appendChild(emptyCard('No K-Desk login for this GP yet.', 'Create K-Desk login', g.off ? null : function () { gotoNewLogin(gpId, 'kdesk'); }));
+          body.appendChild(kg);
+        }
+        if (sups.length || !filtering) {
+          body.appendChild(el('div', 'Supervisors · ' + sups.length, 'ul-sec'));
+          body.appendChild(sups.length ? userTable(sups, false) : el('div', 'No supervisor login yet.', 'ul-none'));
+        }
+        if (vws.length) { body.appendChild(el('div', 'Report viewers · ' + vws.length, 'ul-sec')); body.appendChild(userTable(vws, true)); }
+      }
+      sec.appendChild(body); box.appendChild(sec);
+      if (k !== 'super' && !lim) {
+        var j = el('button', g.name, allBy('gp_admin').length && allBy('kdesk').length ? '' : 'warn'); j.type = 'button';
+        j.title = allBy('gp_admin').length && allBy('kdesk').length ? g.users.length + ' logins' : 'GP Admin or K-Desk login missing';
+        j.addEventListener('click', function () {
+          ul.open.add(k); ulSaveOpen(); sec.classList.add('open', 'flash'); h.setAttribute('aria-expanded', 'true');
+          sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(function () { sec.classList.remove('flash'); }, 1400);
+        });
+        jump.appendChild(j);
+      }
+    });
+    if (!shown) box.appendChild(el('div', 'No login matches "' + (ul.q || '') + '".', 'ul-none'));
+  }
+  $('ulSearch').addEventListener('input', function () { ul.q = this.value.trim().toLowerCase(); renderUsers(); });
+  $('ulOpenAll').addEventListener('click', function () { document.querySelectorAll('#usersBox .ulg').forEach(function (s) { ul.open.add(s.dataset.key); }); ulSaveOpen(); renderUsers(); });
+  $('ulCloseAll').addEventListener('click', function () { ul.open.clear(); ulSaveOpen(); renderUsers(); });
 
   // ---------- delete user (database: admin_delete_user) ----------
   var delTarget = null;
@@ -1664,7 +1802,7 @@
     var tbl = tbody.closest('table'), heads = tbl ? Array.prototype.map.call(tbl.querySelectorAll('thead th'), function (h) { return h.textContent.trim(); }) : [];
     Array.prototype.forEach.call(tbody.rows, function (tr) { Array.prototype.forEach.call(tr.cells, function (td, i) { if (td.colSpan > 1) return; td.setAttribute('data-label', heads[i] || ''); }); });
   }
-  if (window.MutationObserver) ['users', 'history'].forEach(function (id) {
+  if (window.MutationObserver) ['history'].forEach(function (id) {
     new MutationObserver(function () { labelTable($(id)); }).observe($(id), { childList: true });
   });
 

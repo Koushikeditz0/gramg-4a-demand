@@ -135,7 +135,7 @@
     return (req || SB.rpc('admin_list_gps')).then(function (gps) {
       state.gps = gps || [];
       if (view.gp && !state.gps.some(function (g) { return g.id === view.gp; })) view.gp = null;
-      fillGpSelects(); fillRenameGp();
+      fillGpSelects(); fillRenameGp(); fillOffGp();
       if (me.role === 'super_admin') {
         var vs = $('viewSel'), keep = view.gp ? String(view.gp) : '';
         vs.innerHTML = '';
@@ -2240,6 +2240,40 @@
       status('✅ GP renamed: ' + g.name + ' → ' + r.name, 'ok');
       return loadGps().then(function () { $('gpRenSel').value = String(id); $('gpRenName').value = r.name; });
     }).catch(function (e) { if (!e.authLost) status(/Could not find the function/i.test(e.message || '') ? 'Database update (SQL v230) has not been run yet.' : errText(e), 'err'); })
+      .then(function () { loading(''); });
+  });
+
+  // ---------- deactivate / reactivate a GP (Super Admin, SQL v268) ----------
+  function v268Err(e) { return /Could not find the function/i.test((e && e.message) || '') ? 'Database update (SQL v268) has not been run yet.' : errText(e); }
+  function fillOffGp() {
+    var sel = $('gpOffSel'); if (!sel || me.role !== 'super_admin') return; var cur = sel.value; sel.innerHTML = '';
+    state.gps.forEach(function (g) { var o = document.createElement('option'); o.value = String(g.id); o.textContent = g.name + ' (' + g.jc_prefix + ')'; sel.appendChild(o); });
+    if (cur) sel.value = cur;
+    SB.rpc('admin_list_off_gps', {}).then(function (rows) {
+      rows = rows || []; var s2 = $('gpOnSel'); s2.innerHTML = '';
+      rows.forEach(function (g) { var o = document.createElement('option'); o.value = String(g.id); o.textContent = g.name + ' (' + g.jc_prefix + ') · ' + g.users + ' logins'; o.dataset.name = g.name; s2.appendChild(o); });
+      $('gpOnNone').classList.toggle('hidden', rows.length > 0); $('gpOnRow').classList.toggle('hidden', !rows.length);
+    }).catch(function () { $('gpOnNone').textContent = 'Deactivated GP list needs SQL v268.'; $('gpOnRow').classList.add('hidden'); });
+  }
+  $('gpOffBtn').addEventListener('click', async function () {
+    var id = Number($('gpOffSel').value), g = state.gps.filter(function (x) { return x.id === id; })[0]; if (!g) return;
+    if ($('gpOffName').value.trim().toLowerCase() !== g.name.trim().toLowerCase()) { status('Type the GP name exactly (' + g.name + ') to confirm.', 'err'); return; }
+    if (!await ask('Deactivate ' + g.name + ' (' + g.jc_prefix + ')?\nAll its logins (GP Admin, supervisors, K-Desk) stop working. No data is deleted; you can Reactivate later.')) return;
+    loading('Deactivating the GP...');
+    SB.rpc('admin_set_gp_active', { p_gp_id: id, p_active: false, p_confirm: $('gpOffName').value.trim() }).then(function (r) {
+      status('✅ ' + g.name + ' deactivated. ' + r.users + ' logins switched off. Data kept.', 'ok'); $('gpOffName').value = '';
+      return loadGps();
+    }).catch(function (e) { if (!e.authLost) status(v268Err(e), 'err'); })
+      .then(function () { loading(''); });
+  });
+  $('gpOnBtn').addEventListener('click', async function () {
+    var o = $('gpOnSel').selectedOptions[0]; if (!o) return; var id = Number(o.value);
+    if (!await ask('Reactivate ' + o.dataset.name + '?\nThe GP and the logins that were switched off with it come back.')) return;
+    loading('Reactivating the GP...');
+    SB.rpc('admin_set_gp_active', { p_gp_id: id, p_active: true }).then(function (r) {
+      status('✅ ' + o.dataset.name + ' is active again. ' + r.users + ' logins switched on.', 'ok');
+      return loadGps();
+    }).catch(function (e) { if (!e.authLost) status(v268Err(e), 'err'); })
       .then(function () { loading(''); });
   });
 

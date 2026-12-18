@@ -3,7 +3,7 @@
 // (and end the SQL with: select private.schema_mark(<number>, '<title>');).
 (function () {
   'use strict';
-  var NEEDED_DB = 265;
+  var NEEDED_DB = 266;
   window.AdminDbVer = { need: NEEDED_DB };   // Today page → System health uses the same number
   var SB = window.GramgSB;
   if (!SB) return;
@@ -24,14 +24,16 @@
     b.style.color = bad ? '#991b1b' : 'inherit';
   }
 
-  function warn(have) {
+  function warn(have, missing) {
     var line = document.getElementById('dataLine');
     if (!line || !line.parentNode || document.getElementById('dbWarn')) return;
     var w = document.createElement('div');
     w.id = 'dbWarn';
     w.className = 'dataline old';
-    w.textContent = '⚠ Database is at ' + (have ? 'v' + have : 'an unknown version') + ' but this app needs v' + NEEDED_DB +
-      '. Run the missing SQL file(s) from the repo folder supabase/ in the Supabase SQL Editor (oldest first).';
+    var gap = (missing && missing.length) ? ' Skipped: v' + missing.join(', v') + '.' : '';
+    var old = (!have || have < NEEDED_DB) ? ' Database is at ' + (have ? 'v' + have : 'an unknown version') + ' but this app needs v' + NEEDED_DB + '.' : '';
+    w.textContent = '⚠' + old + gap +
+      ' Run the missing SQL file(s) from the repo folder supabase/ in the Supabase SQL Editor (oldest first).';
     line.parentNode.insertBefore(w, line);
   }
 
@@ -39,13 +41,15 @@
     if (!SB.hasSession()) { if (tries < 20) setTimeout(function () { check(tries + 1); }, 500); return; }
     SB.rpc('db_version').then(function (d) {
       var have = d && d.version;
+      var missing = (d && d.missing) || [];   // numbers skipped between v224 and the highest one (v266+)
       var tip = (d && d.recent || []).map(function (r) { return 'v' + r.v + ' · ' + r.t; }).join('\n');
-      badge('DB v' + (have || '?'), !have || have < NEEDED_DB, tip);
-      if (!have || have < NEEDED_DB) warn(have);
+      var bad = !have || have < NEEDED_DB || missing.length > 0;
+      badge('DB v' + (have || '?') + (missing.length ? ' ⚠' : ''), bad, (missing.length ? 'Skipped: v' + missing.join(', v') + '\n' : '') + tip);
+      if (bad) warn(have, missing);
     }).catch(function () {
       // db_version() missing = SQL v224 not run yet
       badge('DB < v224', true, 'Run supabase/2026-11-16_schema_versions_v224.sql');
-      warn(0);
+      warn(0, []);
     });
   }
   setTimeout(function () { check(0); }, 1500);

@@ -395,8 +395,9 @@
     var p = D.pp || {}, db = D.db || {}, ds = D.ds || {}, need = (window.AdminDbVer && window.AdminDbVer.need) || 236, out = [];
     function fresh(at, okDays, warnDays) { var a = age(at); return a <= okDays ? 'ok' : a <= warnDays ? 'warn' : 'late'; }
     out.push({ label: L('Database version', 'Database version'),
-               v: db.version ? 'v' + db.version + (db.version >= need ? '' : ' · ' + L('দরকার v' + need, 'needs v' + need)) : L('জানা নেই', 'unknown'),
-               st: db.version && db.version >= need ? 'ok' : 'late',
+               v: db.version ? 'v' + db.version + (db.version >= need ? '' : ' · ' + L('দরকার v' + need, 'needs v' + need))
+                    + ((db.missing || []).length ? ' · ' + L('বাদ পড়েছে v' + db.missing.join(', v'), 'skipped v' + db.missing.join(', v')) : '') : L('জানা নেই', 'unknown'),
+               st: db.version && db.version >= need && !(db.missing || []).length ? 'ok' : 'late',
                help: L('Supabase → SQL Editor-এ repo-র supabase/ folder থেকে v' + need + ' পর্যন্ত বাকি SQL file-গুলো চালান (পুরোনোটা আগে)।', 'In Supabase → SQL Editor run the missing SQL files from the repo folder supabase/ up to v' + need + ' (oldest first).') });
     var sy = ds.last_sync && ds.last_sync.at;
     out.push({ label: L('ABPS Sync (K-Desk)', 'ABPS Sync (K-Desk)'), at: sy, st: fresh(sy, 7, 14),

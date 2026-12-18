@@ -905,6 +905,49 @@
       .sh-go{flex-direction:column;align-items:stretch;} .sh-go .btn-primary{width:100%;}
       .sh-head{flex-wrap:wrap;}
     }
+    /* Logins by GP (2026-12-18) */
+    .ul-tools{display:flex;flex-wrap:wrap;gap:var(--gs-sp-2);align-items:center;margin:var(--gs-sp-3) 0 var(--gs-sp-2);}
+    .ul-tools input[type=search]{flex:1 1 240px;max-width:360px;margin:0;border:1px solid var(--gs-line);background:var(--gs-surface);color:var(--gs-ink);border-radius:var(--gs-r-md);padding:8px 10px;font-size:var(--gs-fs-md);}
+    .ul-chips{display:flex;flex-wrap:wrap;gap:var(--gs-sp-1);}
+    .ul-chips button{background:var(--gs-surface);color:var(--gs-text);border:1px solid var(--gs-line);border-radius:var(--gs-r-pill);padding:4px 12px;font-size:var(--gs-fs-sm);font-weight:var(--gs-fw-semi);}
+    .ul-chips button b{color:var(--gs-muted);font-weight:var(--gs-fw-semi);margin-left:4px;}
+    .ul-chips button.on{background:var(--gs-primary);border-color:var(--gs-primary);color:var(--gs-on);} .ul-chips button.on b{color:var(--gs-on);}
+    .ul-tg{display:flex;gap:var(--gs-sp-1);margin-left:auto;}
+    .ul-jump{display:flex;flex-wrap:wrap;gap:var(--gs-sp-1);margin-bottom:var(--gs-sp-3);}
+    .ul-jump button{background:var(--gs-primary-soft);color:var(--gs-primary-strong);border:0;border-radius:var(--gs-r-sm);padding:4px 10px;font-size:var(--gs-fs-xs);font-weight:var(--gs-fw-semi);}
+    .ul-jump button:hover{background:var(--gs-primary);color:var(--gs-on);}
+    .ul-jump button.warn{background:var(--gs-warn-soft);color:var(--gs-warn);}
+    .ulg{border:1px solid var(--gs-line);border-radius:var(--gs-r-lg);margin-bottom:var(--gs-sp-2);background:var(--gs-surface);overflow:hidden;}
+    .ulg.flash{box-shadow:0 0 0 2px var(--gs-accent);}
+    .ulg-h{display:flex;align-items:center;gap:var(--gs-sp-3);width:100%;text-align:left;background:transparent;color:var(--gs-ink);border:0;padding:10px 14px;cursor:pointer;flex-wrap:wrap;}
+    .ulg-h:hover{background:var(--gs-bg);}
+    .ulg-h .chev{width:16px;flex:0 0 16px;color:var(--gs-muted);transition:transform .15s;}
+    .ulg.open .ulg-h .chev{transform:rotate(90deg);}
+    .ulg-name{font-size:var(--gs-fs-lg);font-weight:var(--gs-fw-semi);}
+    .ulg-code{font-family:var(--gs-mono);font-size:var(--gs-fs-xs);color:var(--gs-muted);}
+    .ulg-meta{display:flex;gap:var(--gs-sp-1);flex-wrap:wrap;margin-left:auto;}
+    .ulg-meta span{font-size:var(--gs-fs-xs);font-weight:var(--gs-fw-semi);border-radius:var(--gs-r-pill);padding:2px 8px;background:var(--gs-bg);color:var(--gs-text);}
+    .ulg-meta span.ok{background:var(--gs-ok-soft);color:var(--gs-ok);} .ulg-meta span.miss{background:var(--gs-warn-soft);color:var(--gs-warn);} .ulg-meta span.bad{background:var(--gs-bad-soft);color:var(--gs-bad);}
+    .ulg-b{display:none;padding:0 14px 14px;border-top:1px solid var(--gs-line);}
+    .ulg.open .ulg-b{display:block;}
+    .ul-sec{font-size:var(--gs-fs-xs);font-weight:var(--gs-fw-semi);color:var(--gs-muted);text-transform:uppercase;letter-spacing:.04em;margin:var(--gs-sp-3) 0 var(--gs-sp-2);}
+    .ulk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--gs-sp-2);}
+    .ulk{border:1px solid var(--gs-line);border-radius:var(--gs-r-md);padding:10px 12px;display:flex;flex-direction:column;gap:4px;}
+    .ulk.off{background:var(--gs-bg);} .ulk.empty{border-style:dashed;color:var(--gs-muted);justify-content:center;}
+    .ulk-top{display:flex;align-items:center;gap:var(--gs-sp-2);}
+    .ulk-role{font-size:var(--gs-fs-xs);font-weight:var(--gs-fw-semi);color:var(--gs-primary);background:var(--gs-primary-soft);border-radius:var(--gs-r-sm);padding:1px 6px;}
+    .ulk-role.kd{color:var(--gs-accent);background:var(--gs-accent-soft);}
+    .ulk-top .pill{margin-left:auto;}
+    .ulk-name{font-weight:var(--gs-fw-semi);color:var(--gs-ink);}
+    .ulk-sub{font-size:var(--gs-fs-xs);color:var(--gs-muted);}
+    .ulk-sub .un,.ult .un{font-family:var(--gs-mono);}
+    .ul-acts{display:flex;gap:var(--gs-sp-1);align-items:center;justify-content:flex-end;}
+    .ulk .ul-acts{justify-content:flex-start;margin-top:4px;}
+    .ul-acts .dots{margin:0;padding:4px 10px;line-height:1.2;}
+    .ult{width:100%;} .ult td,.ult th{font-size:var(--gs-fs-sm);} .ult tr.off td{color:var(--gs-muted);}
+    .ult th:last-child,.ult td:last-child{text-align:right;}
+    .ul-none{color:var(--gs-muted);font-size:var(--gs-fs-sm);padding:var(--gs-sp-3) 0;}
+    @media (max-width:899px){ .ul-tg{margin-left:0;} .ulg-meta{margin-left:0;width:100%;} .ulk-grid{grid-template-columns:1fr;} }
   </style>
 </head>
 <body>
@@ -1934,12 +1977,16 @@
   <section id="tab-users" class="hidden">
     <div class="card">
       <div class="row" style="justify-content:space-between;">
-        <h2 style="margin:0;">Users</h2>
+        <div><h2 style="margin:0;">Logins by GP</h2><div class="muted" id="ulSum"></div></div>
         <button class="btn-primary btn-small super-only" id="gaJump">New GP Admin</button>
       </div>
-      <div class="table-wrap stack"><table>
-        <thead><tr><th>Username</th><th>Name</th><th>GP</th><th>Status</th><th>Devices</th><th>Last used</th><th></th></tr></thead>
-        <tbody id="users"></tbody></table></div>
+      <div class="ul-tools">
+        <input type="search" id="ulSearch" placeholder="Search GP, name or username" autocomplete="off" spellcheck="false">
+        <div class="ul-chips" id="ulChips" role="tablist"></div>
+        <div class="ul-tg"><button class="btn-light btn-small" id="ulOpenAll" type="button">Open all</button><button class="btn-light btn-small" id="ulCloseAll" type="button">Close all</button></div>
+      </div>
+      <div class="ul-jump" id="ulJump"></div>
+      <div id="usersBox"></div>
     </div>
     <div class="card">
       <h2>New user</h2>
@@ -2192,7 +2239,7 @@
 <script src="./js/sb-client.js?v=20261209a"></script>
 <script src="./js/import-map.js?v=20261215a"></script>
 <script src="./js/iay-dash.js?v=20261213a"></script>
-<script src="./js/admin.js?v=20261212a"></script>
+<script src="./js/admin.js?v=20261218u"></script>
 <script src="./js/admin-masters.js?v=20261107e"></script>
 <script src="./js/admin-villages.js?v=20261210p1"></script>
 <script src="./js/vendor/qrcode-1.4.4.js"></script>

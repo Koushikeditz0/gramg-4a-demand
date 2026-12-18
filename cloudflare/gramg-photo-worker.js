@@ -13,6 +13,7 @@
      POST /delete   {"paths": [...]}           → {"deleted": n}
    Setu Talk photos (SQL v255) use the same /photo route: file name r2c….jpg.
    Setu Talk phone notifications (SQL v256): POST /push — see pushSend() below.
+   Morning MR fill push (SQL v267): Cron Trigger "30,35 2 * * *" — see morningPush() below.
 
    Work Register (Report page 📒 tab), stored in the same R2 bucket under register/:
      PUT  /register?prefix=WB-08-005-014   from the Raspberry Pi, header X-Register-Key
@@ -948,7 +949,64 @@ async function pushSend(token, req, env) {
   return json({ sent, gone: gone.length, left });
 }
 
+/* ---------------------------------------------------------------------
+   Morning MR fill push (SQL v267), 08:00 IST
+   Cron Trigger (Worker settings → Triggers → Cron Triggers): "30,35 2 * * *"
+   (02:30 UTC = 08:00 IST; the 02:35 run only picks up phones the first
+   run did not reach). No user token: Supabase push_morning_targets()
+   checks PUSH_KEY and marks each phone done for the day, so a second run
+   never sends twice. Only counts go out, never names or other details:
+     "Gram Setu · PETLA · MR fill 5টা বাকি"
+     "PBA 3 · Non-PBA 2 · সবচেয়ে পুরোনোটা 4 দিন দেরি"
+   --------------------------------------------------------------------- */
+async function sbKeyRpc(fn, args) {
+  const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + fn, {
+    method: 'POST', headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(args)
+  });
+  if (!r.ok) return { error: r.status + ' ' + (await r.text()).slice(0, 200) };
+  return { data: await r.json() };
+}
+function morningText(gp) {
+  const f = gp.fill || {}, n = Number(f.fill) || 0;
+  const parts = ['PBA ' + (Number(f.pba) || 0) + ' · Non-PBA ' + (Number(f.other) || 0)];
+  if (Number(f.late_days) >= 1) parts.push('সবচেয়ে পুরোনোটা ' + Number(f.late_days) + ' দিন দেরি');
+  else if (Number(f.fill_today) > 0) parts.push(Number(f.fill_today) + 'টার period আজ শেষ');
+  return { title: 'Gram Setu · ' + String(gp.name || '').slice(0, 40) + ' · MR fill ' + n + 'টা বাকি',
+           body: parts.join(' · '), url: './admin.html#today', tag: 'morning-fill' };
+}
+async function morningPush(env) {
+  if (!env.VAPID_PRIVATE_JWK || !env.PUSH_KEY) return { error: 'PUSH_NOT_SET' };
+  let budget = 46, sent = 0, more = true; const gone = [], ok = [], cache = {};
+  while (more && budget > 6) {
+    budget--;
+    const r = await sbKeyRpc('push_morning_targets', { p_key: env.PUSH_KEY, p_limit: budget - 3 });
+    if (r.error || !r.data) return { error: r.error || 'NO_DATA', sent };
+    more = !!r.data.more;
+    for (const gp of r.data.gps || []) {
+      const payload = JSON.stringify(morningText(gp));
+      for (const t of gp.targets || []) {
+        budget--;
+        try {
+          const res = await fetch(t.endpoint, {
+            method: 'POST', body: await pushEncrypt(payload, t.p256dh, t.auth),
+            headers: { Authorization: await vapidAuth(env.VAPID_PRIVATE_JWK, t.endpoint, cache), 'Content-Encoding': 'aes128gcm',
+                       'Content-Type': 'application/octet-stream', TTL: '14400', Urgency: 'normal', Topic: 'morning-fill' }
+          });
+          if (res.status === 404 || res.status === 410) gone.push(t.endpoint);
+          else if (res.ok) { ok.push(t.endpoint); sent++; }
+        } catch (e) { /* one phone failing must not stop the others */ }
+      }
+    }
+  }
+  if (gone.length || ok.length) await sbKeyRpc('push_report', { p_key: env.PUSH_KEY, p_gone: gone, p_ok: ok.slice(0, 200) });
+  return { sent, gone: gone.length, more };
+}
+
 export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(morningPush(env).then((r) => console.log('morning push', JSON.stringify(r)), (e) => console.log('morning push failed', String(e && e.message || e))));
+  },
+
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
     const url = new URL(req.url);

@@ -1,11 +1,12 @@
 {
-  "version": "2.17.3",
-  "date": "17/12/2026",
-  "url": "K-Desk_Suite_v2.17.3.zip",
+  "version": "2.19.1",
+  "date": "18/12/2026",
+  "url": "K-Desk_Suite_v2.19.1.zip",
   "min_version": "",
   "notes": [
-    "⚠ Licence-এর বাইরের GP-তে ২ বার সতর্ক, ২৪ ঘণ্টায় ৩য় বার চেষ্টা করলে এই PC-তে K-Desk ৬ ঘণ্টা বন্ধ",
-    "Popup-এ \"Change key\" (Cancel সহ): নতুন key Activate না করা পর্যন্ত পুরনো key-ই থাকে",
-    "K-Desk-এর কাজের সংখ্যা (শুধু সংখ্যা) Gram Setu-তে যায়, Excel না নামালেও গোনা হয়"
+    "Bank A/c Update (Excel): \"name as per bank\" দুটো box-ই ভরে, IFSC দেখে bank বাছে, Excel format-এ \"How to fill\" sheet",
+    "Work Demand page-এ প্রতিটা worker-এর পাশে eKYC / ABPS ✓✗ badge (শুধু দেখার জন্য)",
+    "View Wagelist panel আরও সহজ (2 tab), সব English",
+    "Treasury File: Head of Account dropdown + নতুন Sanction Order / Master Roll format"
   ]
 }

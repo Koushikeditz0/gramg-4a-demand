@@ -418,11 +418,25 @@
   function paintMine() {
     var c = $('tkPushMine'), w = $('tkPushMineWrap');
     w.classList.toggle('hidden', !(tk.pushSt && tk.pushSt.ready) || !pushOk());
+    $('tkMorningWrap').classList.add('hidden');
     if (w.classList.contains('hidden')) return;
     mySub().then(function (sub) {
       if (!sub || Notification.permission !== 'granted') { c.checked = false; return; }
-      SB.rpc('push_mine', { p_endpoint: sub.endpoint }).then(function (r) { c.checked = !!(r && r.on); }, function () { c.checked = false; });
+      SB.rpc('push_mine', { p_endpoint: sub.endpoint }).then(function (r) {
+        c.checked = !!(r && r.on);
+        // SQL v267: the 8 AM MR fill switch shows only while this browser is on (old DB: no "morning" → hidden)
+        var mw = $('tkMorningWrap'); mw.classList.toggle('hidden', !(r && r.on && 'morning' in r));
+        $('tkMorning').checked = !!(r && r.morning);
+      }, function () { c.checked = false; });
     });
+  }
+  function toggleMorning() {
+    var m = $('tkMorning'), on = m.checked;
+    mySub().then(function (sub) {
+      if (!sub) throw new Error('Turn on "Notify me on this browser" first.');
+      return SB.rpc('push_morning_set', { p_endpoint: sub.endpoint, p_on: on });
+    }).then(function () { status(on ? 'সকাল ৮টায় MR fill-এর সংখ্যা এই browser-এ আসবে।' : '8 AM MR fill notification off on this browser.', 'ok'); },
+            function (e) { m.checked = !on; status(e.message && !e.code ? e.message : errText(e), 'err'); });
   }
   function toggleMine() {
     var c = $('tkPushMine');
@@ -449,6 +463,7 @@
   }
   $('tkPushSetup').addEventListener('click', setup);
   $('tkPushMine').addEventListener('change', toggleMine);
+  $('tkMorning').addEventListener('change', toggleMorning);
   // a tap on a Setu Talk notification while this page is open → show Setu Talk
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
     if (e.data && e.data.setuTalk) { var b = document.querySelector('.tab[data-tab="talk"]'); if (b) b.click(); }

@@ -552,6 +552,10 @@
     try { f = buildFlow(D); t = buildTodayTasks(D, f); } finally { lang = keep; }
     todayListeners.forEach(function (cb) { try { cb({ users: users, D: D, flow: f, tasks: t, opt: opt || {} }); } catch (_e) { /* a listener must never break Today */ } });
   }
+  // a tap on the 8 AM MR fill notification while this page is open → show Today (SQL v267)
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', function (e) {
+    if (e.data && e.data.gsToday) { if (current === 'today') loadToday(); else go('today'); }
+  });
   window.AdminShell = { go: go, loadToday: loadToday, current: function () { return current; }, gpId: gpId, gpName: gpName,
                         onToday: function (cb) { todayListeners.push(cb); }, setStart: function (t) { start = t; } };
 })();

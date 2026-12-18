@@ -1866,6 +1866,21 @@
       </div>
       <div style="margin-top:8px;"><button class="btn-primary btn-small" id="gpRenBtn">Save name</button></div>
     </div>
+    <div class="card super-only" id="gpOffCard">
+      <h2>Deactivate / Reactivate a Gram Panchayat</h2>
+      <div class="muted">Deactivate hides the GP everywhere and switches off all its logins (GP Admin, supervisors, K-Desk, report viewers). <b>Nothing is deleted</b>: workers, lists, photos and reports stay, and Reactivate brings the GP and the same logins back. Also remove the GP from any K-Desk licence key yourself.</div>
+      <div class="grid3" style="margin-top:6px;">
+        <div><label class="f" for="gpOffSel">GP</label><select id="gpOffSel"></select></div>
+        <div><label class="f" for="gpOffName">Type the GP name to confirm</label><input type="text" id="gpOffName" maxlength="100" autocomplete="off"></div>
+      </div>
+      <div style="margin-top:8px;"><button class="btn-danger btn-small" id="gpOffBtn">Deactivate GP</button></div>
+      <div id="gpOnBox" style="margin-top:12px;">
+        <label class="f" for="gpOnSel">Deactivated GPs</label>
+        <div class="muted" id="gpOnNone">No deactivated GP.</div>
+        <div class="grid3" id="gpOnRow"><div><select id="gpOnSel"></select></div>
+          <div><button class="btn-primary btn-small" id="gpOnBtn">Reactivate GP</button></div></div>
+      </div>
+    </div>
     <div class="card">
       <h2>Backup</h2>
       <div class="muted">Downloads one Excel file with all workers of the GP selected below (with accounts), all lists (including past rounds) and the user list. The Workers sheet can be imported again on this page. <b>The file contains bank account numbers: keep it safe and do not send it to anyone.</b> Take a backup at least once a month.</div>

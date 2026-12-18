@@ -223,11 +223,13 @@
       .ucards{grid-template-columns:1fr;}
       .card > .row:first-child{gap:6px;}
       .exp-float{bottom:78px;}
-      .table-wrap.stack{border:0;max-height:none;overflow:visible;}
+      /* !important: many stacked lists carry an inline max-height (60vh etc.) for PC; on a phone that inline height
+         beat max-height:none, so with overflow:visible the rows spilled out over the next card (Setup → Works & Supervisors). */
+      .table-wrap.stack{border:0;max-height:none !important;overflow:visible;}
       .stack table,.stack tbody,.stack tr,.stack td{display:block;width:100%;}
       .stack thead{display:none;}
       .stack tr{border:1px solid var(--line);border-radius:14px;padding:8px 10px;margin-bottom:8px;background:var(--gs-surface);}
-      .stack td{border:0;padding:4px 0;display:flex;justify-content:space-between;gap:10px;text-align:right;font-size:var(--gs-fs-sm);}
+      .stack td{border:0;padding:4px 0;display:flex;justify-content:space-between;gap:10px;text-align:right;font-size:var(--gs-fs-sm);overflow-wrap:anywhere;}
       .stack td::before{content:attr(data-label);font-weight:600;color:var(--gs-muted);text-align:left;flex:0 0 auto;}
       .stack td[data-label=""]{justify-content:flex-start;flex-wrap:wrap;gap:6px;}
       .stack td[data-label=""]::before{display:none;}

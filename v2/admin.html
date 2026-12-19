@@ -676,6 +676,15 @@
     .acv-info{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;} .acv-info span{border-radius:10px;padding:4px 8px;font-size:var(--gs-fs-sm);font-weight:600;}
     .acv-info span:empty{display:none;}
     .acv-info .i-b{background:var(--gs-bg);color:var(--gs-text);} .acv-info .i-b.ok{background:var(--gs-ok-soft);color:var(--gs-ok);} .acv-info .i-b.bad{background:var(--gs-bad-soft);color:var(--gs-bad);}
+    /* 🤖 AI passbook check (admin-aipassbook.js) */
+    .acv-ai{margin-top:10px;border:1px solid var(--gs-line);border-radius:12px;padding:8px 10px;background:var(--gs-surface);font-size:var(--gs-fs-sm);}
+    .acv-ai .ai-hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;}
+    .acv-ai .ai-st{font-weight:600;color:var(--gs-muted);} .acv-ai .ai-st.ok{color:var(--gs-ok);} .acv-ai .ai-st.warn{color:var(--gs-warn);} .acv-ai .ai-st.bad{color:var(--gs-bad);}
+    .acv-ai .ai-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;border-radius:8px;padding:5px 8px;margin-top:4px;}
+    .acv-ai .ai-row.ok{background:var(--gs-ok-soft);color:var(--gs-ok);} .acv-ai .ai-row.warn{background:var(--gs-warn-soft);color:var(--gs-text);} .acv-ai .ai-row.bad{background:var(--gs-bad-soft);color:var(--gs-bad);font-weight:600;}
+    .acv-ai .ai-num{font-family:var(--gs-mono);letter-spacing:.5px;} .acv-ai .ai-num b{color:var(--gs-bad);text-decoration:underline;}
+    .acv-ai .ai-fix{margin-left:auto;border:1px solid currentColor;background:transparent;color:inherit;border-radius:8px;padding:2px 8px;font-size:var(--gs-fs-xs);cursor:pointer;}
+    .acv-ai .ai-note{margin-top:6px;color:var(--gs-muted);font-size:var(--gs-fs-xs);}
     .acv-info .i-m{background:var(--gs-primary-soft);color:var(--gs-primary);} .acv-info .i-m.low{background:var(--gs-bad-soft);color:var(--gs-bad);} .acv-info .i-y{background:var(--gs-bg);color:var(--gs-text);font-weight:500;}
     .acv-old{margin-top:10px;background:var(--gs-bg);border-radius:10px;padding:8px 10px;font-size:var(--gs-fs-sm);color:var(--gs-text);}
     .acv-act{display:flex;gap:8px;margin-top:12px;}
@@ -2094,6 +2103,7 @@
             </tbody>
           </table>
           <div class="acv-info"><span id="acvBank" class="i-b">IFSC দিন</span><span id="acvMatch" class="i-m"></span><span id="acvDig" class="i-y"></span></div>
+          <div class="acv-ai hidden" id="acvAi" aria-live="polite"></div>
           <div class="acv-old" id="acvOld"></div>
           <div class="acv-act" id="acvAct">
             <button class="acv-ret" id="phvRet" type="button" title="Key R">✕ ফেরত <small>(R)</small></button>
@@ -2243,10 +2253,11 @@
 </div>
 
 <script src="./js/config.js?v=20261106b"></script>
-<script src="./js/sb-client.js?v=20261209a"></script>
+<script src="./js/sb-client.js?v=20261219a"></script>
 <script src="./js/import-map.js?v=20261215a"></script>
 <script src="./js/iay-dash.js?v=20261213a"></script>
-<script src="./js/admin.js?v=20261218u"></script>
+<script src="./js/admin.js?v=20261219a"></script>
+<script src="./js/admin-aipassbook.js?v=20261219a"></script>
 <script src="./js/admin-masters.js?v=20261107e"></script>
 <script src="./js/admin-villages.js?v=20261210p1"></script>
 <script src="./js/vendor/qrcode-1.4.4.js"></script>

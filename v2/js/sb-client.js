@@ -265,6 +265,11 @@
       return storage.signedUrl(BUCKET, path, 120).then(function (u) { return fetch(u); })
         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); });
     },
+    // 🤖 Workers AI reads account no / IFSC / name from an account photo (R2 only); nothing is saved
+    passbook: function (path) {
+      if (!isR2(path) || !workerUrl()) return Promise.reject(ApiError('AI_NOT_SET', 'AI_NOT_SET', {}));
+      return worker('POST', '/passbook?path=' + encodeURIComponent(path)).then(function (r) { return r.json(); });
+    },
     remove: function (paths) {
       paths = paths || [];
       var r2 = paths.filter(isR2), sb = paths.filter(function (p) { return !isR2(p); });

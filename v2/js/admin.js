@@ -285,7 +285,9 @@
       c1.appendChild(el('div', r.applicant_name || '', 'nm')); c1.appendChild(el('div', r.job_card_no + ' · App ' + r.applicant_no, 'jc')); tr.appendChild(c1);
       var c2 = el('td', vno(r.village_no)); c2.setAttribute('data-label', 'Sansad'); tr.appendChild(c2);
       var c3 = el('td'); c3.setAttribute('data-label', 'Supervisor দিয়েছে');
-      c3.appendChild(el('div', r.sent_account_no || '—', 'mono')); c3.appendChild(el('div', r.sent_ifsc || (r.sent_account_no ? '' : 'শুধু ছবি'), 'jc')); tr.appendChild(c3);
+      c3.appendChild(el('div', r.sent_account_no || '—', 'mono')); c3.appendChild(el('div', r.sent_ifsc || (r.sent_account_no ? '' : 'শুধু ছবি'), 'jc'));
+      var aiTag = window.AiPassbook && window.AiPassbook.tag(r); if (aiTag) c3.appendChild(aiTag);   // 🤖 admin-aipassbook.js
+      tr.appendChild(c3);
       var c4 = el('td'); c4.setAttribute('data-label', 'এখন data-তে'); c4.appendChild(accTag(r)); tr.appendChild(c4);
       var c5 = el('td'); c5.setAttribute('data-label', 'পাঠিয়েছে');
       var age = Math.floor((Date.now() - new Date(r.uploaded_at).getTime()) / 86400000);
@@ -293,6 +295,7 @@
       var c6 = el('td'); c6.setAttribute('data-label', ''); c6.appendChild(el('button', 'খুলুন ›', 'ac-open')); tr.appendChild(c6);
       box.appendChild(tr);
     });
+    if (window.AiPassbook) window.AiPassbook.prefetch(nw, ph.rows);
     renderDone();
   }
   function renderDone() {
@@ -396,6 +399,7 @@
     var m = nameMatch(nm, r.applicant_name);
     $('acvMatch').textContent = m == null ? '' : 'নাম মিল ' + m + '%';
     $('acvMatch').className = 'i-m' + (m != null && m < 60 ? ' low' : '');
+    if (window.AiPassbook) window.AiPassbook.refresh(r);
   }
   function acvPos() {
     var nw = newRows(), i = ph.cur ? nw.indexOf(nw.filter(function (x) { return x.id === ph.cur.id; })[0]) : -1;
@@ -437,9 +441,11 @@
       },
       function (e) { if (!e.authLost) status('Could not open the photo: ' + (e.message || e), 'err'); });
     if (open) setTimeout(function () { $('phvDone').focus(); }, 30);
+    if (window.AiPassbook) window.AiPassbook.open(r, ph.rows);
   }
   function closePhoto() {
     $('phvModal').classList.remove('show'); $('phvImg').removeAttribute('src'); ph.cur = null; document.body.style.overflow = '';
+    if (window.AiPassbook) window.AiPassbook.close();
     if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
     if (ph.imgUrl) { URL.revokeObjectURL(ph.imgUrl); ph.imgUrl = null; }
   }
@@ -548,6 +554,12 @@
     if (acc && !ACC_RE.test(acc)) { status('Account number ঠিক নয় (6–20 সংখ্যা)।', 'err'); $('acvAcc').focus(); return; }
     if (ifsc && !IFSC_RE.test(ifsc)) { status('IFSC ঠিক নয় (যেমন SBIN0001234)।', 'err'); $('acvIfsc').focus(); return; }
     if ((acc && !ifsc) || (!acc && ifsc)) { status('Account number আর IFSC দুটোই দিন (নাহলে data-তে account বসবে না)।', 'err'); return; }
+    (window.AiPassbook ? window.AiPassbook.gate(r) : Promise.resolve(true)).then(function (go) {   // 🤖 red AI warning → ask once
+      if (!go || ph.cur !== r || r.status !== 'new') return;
+      photoFinishVerify(r, acc, ifsc, nm);
+    });
+  }
+  function photoFinishVerify(r, acc, ifsc, nm) {
     photoFinish(r, 'admin_account_photo_verify',
       { p_id: r.id, p_update: true, p_account_no: acc || null, p_ifsc: ifsc || null, p_holder_name: nm || null },
       function (res) { return '✔ Verified: ' + (r.applicant_name || '') + (res.data_updated ? ' (account data-তে বসেছে, K-Desk portal-এ বসাবে)' : '') + (res.edited ? ' · আপনার সংশোধন সহ' : ''); },
@@ -593,7 +605,7 @@
   // keyboard in the Account check page: A = Verify, R = Return, ←/→ = previous/next, Esc = back; Enter = Yes in the question box
   document.addEventListener('keydown', function (e) {
     if ($('askBox').classList.contains('show')) {
-      if (e.key === 'Enter' && $('askInput').classList.contains('hidden')) { e.preventDefault(); $('askYes').click(); }
+      if (e.key === 'Enter' && $('askInput').classList.contains('hidden') && !$('askBox').dataset.noEnter) { e.preventDefault(); $('askYes').click(); }   // noEnter: AI warning needs a real press
       return;
     }
     if (!$('phvModal').classList.contains('show')) return;

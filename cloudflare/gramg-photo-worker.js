@@ -22,6 +22,7 @@
           allowed only when report_context lists that GP for this user
 
    Muster Roll search (Supervisor app, view only): GET /mr?a=works|rolls|roll ... — see mrSearch() below
+   Passbook check (Admin → Account check): POST /passbook?path=... — Workers AI reads account no / IFSC / name, see readPassbook() below
    ===================================================================== */
 const SUPABASE_URL = 'https://wbzybizfpdalpukfzefk.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_fCY9paYMNTyepXdI7YRhkw_2u85P7bn';
@@ -1002,6 +1003,92 @@ async function morningPush(env) {
   return { sent, gone: gone.length, more };
 }
 
+/* ---------------------------------------------------------------------
+   🤖 Passbook check (Admin → Account check, 2026-12-19)
+     POST /passbook?path=<gp>/<user>/r2w….jpg   (login token)
+     → { account_no, ifsc, holder_name, bank, cif_no, model }   (null where it could not read)
+   Only account photos (file name r2w…) that this login may already open.
+   The photo goes to Cloudflare Workers AI (binding AI) in the same Cloudflare account that
+   already keeps it in R2; Workers AI keeps no copy and does not train on it. Nothing is saved:
+   the result goes only back to the Admin's browser, and the Admin still presses Verify.
+   Settings: binding AI (Workers AI) — needed. Optional variables: AI_MODEL (default below),
+   AI_DAILY_CAP (default 150 reads per UTC day; counted in D1 REPORTS when it is linked).
+   --------------------------------------------------------------------- */
+const AI_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
+const PASSBOOK_RE = /^\d{1,5}\/[0-9a-f-]{36}\/r2w[A-Za-z0-9_-]{1,77}\.jpg$/;
+const PASSBOOK_PROMPT = [
+  'This is a photo of the first page of an Indian bank passbook (it may be in English, Bengali or Hindi, and may be rotated or blurry).',
+  'Read ONLY these fields and answer with one JSON object and nothing else:',
+  '{"account_no": "...", "ifsc": "...", "holder_name": "...", "bank": "...", "cif_no": "..."}',
+  'account_no: the savings account number (labels like "A/c No", "Account No", "SB A/c", "খাতা নং", "হিসাব নং"). Digits only.',
+  'Do NOT give the CIF / Customer ID / Customer No as account_no; put that in cif_no (digits only).',
+  'ifsc: the 11-character IFSC code (4 letters, then 0, then 6 letters or digits), upper case.',
+  'holder_name: the account holder name in English capital letters, as printed.',
+  'bank: the bank name.',
+  'Never output an Aadhaar number, phone number, address or date of birth.',
+  'If a field is not visible or you are not sure of every character, use null for that field. Do not guess.'
+].join('\n');
+
+function bytesToB64(buf) {
+  const u = new Uint8Array(buf); let s = '';
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function pbClean(v, re) {
+  if (v == null) return null;
+  const t = String(v).trim();
+  if (!t || /^(null|none|n\/a|unknown)$/i.test(t)) return null;
+  return re ? (re.test(t) ? t : null) : t;
+}
+function pbParse(raw) {
+  let o = raw;
+  if (typeof o === 'string') {
+    const m = o.match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    try { o = JSON.parse(m[0]); } catch (e) { return null; }
+  }
+  if (!o || typeof o !== 'object') return null;
+  const acc = pbClean(String(o.account_no == null ? '' : o.account_no).replace(/\D+/g, ''), /^\d{6,20}$/);
+  const cif = pbClean(String(o.cif_no == null ? '' : o.cif_no).replace(/\D+/g, ''), /^\d{6,20}$/);
+  const ifsc = pbClean(String(o.ifsc == null ? '' : o.ifsc).toUpperCase().replace(/[^A-Z0-9]+/g, ''), /^[A-Z]{4}0[A-Z0-9]{6}$/);
+  let name = pbClean(o.holder_name);
+  if (name) name = name.toUpperCase().replace(/[^A-Z .]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100) || null;
+  const bank = pbClean(o.bank);
+  return { account_no: acc, ifsc, holder_name: name, bank: bank ? bank.slice(0, 80) : null, cif_no: cif };
+}
+async function passbookBudget(env) {   // true = allowed; counts one read per call in D1 (when linked)
+  if (!env.REPORTS) return true;
+  const cap = +env.AI_DAILY_CAP || 150, day = 'ai:' + utcDay();
+  await env.REPORTS.prepare('CREATE TABLE IF NOT EXISTS usage_day (day TEXT PRIMARY KEY, w INTEGER) WITHOUT ROWID').run();
+  const u = await env.REPORTS.prepare('SELECT w FROM usage_day WHERE day = ?').bind(day).first();
+  if (((u && u.w) || 0) >= cap) return false;
+  await env.REPORTS.prepare('INSERT INTO usage_day (day, w) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET w = w + 1').bind(day).run();
+  return true;
+}
+async function readPassbook(token, url, env) {
+  if (!env.AI) return json({ error: 'AI_NOT_SET' }, 503);
+  const path = url.searchParams.get('path') || '';
+  if (!PASSBOOK_RE.test(path)) return json({ error: 'BAD_PATH' }, 400);
+  const ok = await allowed(token, path, 'read');
+  if (ok === 'login') return json({ error: 'JWT expired' }, 401);
+  if (!ok) return json({ error: 'NOT_AUTHORIZED' }, 403);
+  const obj = await env.PHOTOS.get(path);
+  if (!obj) return json({ error: 'PHOTO_NOT_FOUND' }, 404);
+  const buf = await obj.arrayBuffer();
+  if (!(await passbookBudget(env))) return json({ error: 'AI_DAILY_CAP' }, 429);
+  const model = env.AI_MODEL || AI_MODEL;
+  const out = await env.AI.run(model, {
+    messages: [{ role: 'user', content: [
+      { type: 'text', text: PASSBOOK_PROMPT },
+      { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + bytesToB64(buf) } }
+    ] }],
+    max_tokens: 200, temperature: 0
+  });
+  const res = pbParse(out && out.response != null ? out.response : out);
+  if (!res || (!res.account_no && !res.ifsc && !res.holder_name)) return json({ error: 'AI_UNREADABLE' }, 422);
+  return json({ ...res, model }, 200);
+}
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(morningPush(env).then((r) => console.log('morning push', JSON.stringify(r)), (e) => console.log('morning push failed', String(e && e.message || e))));
@@ -1040,6 +1127,7 @@ export default {
     try {
       if (url.pathname === '/mr' && req.method === 'GET') return await mrSearch(token, url);
       if (url.pathname === '/push' && req.method === 'POST') return await pushSend(token, req, env);
+      if (url.pathname === '/passbook' && req.method === 'POST') return await readPassbook(token, url, env);
 
       if (url.pathname === '/photo' && (req.method === 'PUT' || req.method === 'GET')) {
         const path = url.searchParams.get('path') || '';

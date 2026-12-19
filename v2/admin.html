@@ -529,7 +529,12 @@
     html[data-theme=dark] .pp-step:hover{background:#1f2937!important;} html[data-theme=dark] .pp-steps{border-color:var(--line)!important;}
     html[data-theme=dark] .pp-num,html[data-theme=dark] .ltable .wk{color:#f1f5f9!important;}
     @media (max-width:899px){
-      .side .side-foot{display:block!important;order:3;margin:0;padding:0;flex:0 0 auto;}
+      .side .side-foot{display:flex!important;flex-direction:row;align-items:center;gap:6px;order:3;margin:0;padding:0;flex:0 0 auto;}
+      /* 2026-12-19: help link sat on its own line above the K avatar on phones; now an icon button beside Search, same row */
+      .side .side-foot .side-help{order:0;padding:6px 8px!important;background:var(--gs-bg);border:1px solid var(--line);border-radius:14px;gap:0;}
+      .side .side-foot .side-help span{display:none;} .side .side-foot .side-help .ic{width:16px;height:16px;}
+      .side .side-foot .prof{order:1;align-self:center;}
+      html[data-theme=dark] .side .side-foot .side-help{background:#111827;border-color:var(--line);}
       .side .srchbtn{order:2;width:auto;margin:0;padding:6px 8px;} .side .srchbtn span,.side .srchbtn kbd{display:none;}
       .side .gpbox{order:1;}
       .prof{padding:2px;} .prof .pname,.prof .pcar{display:none;}
@@ -1031,7 +1036,7 @@
 
   <div class="side-foot">
     <!-- 2026-12-14 (Koushik): help site link -->
-    <a class="sact side-help" href="../help/admin.html" target="_blank" rel="noopener" style="color:var(--gs-muted);font-weight:600;font-size:var(--gs-fs-sm);padding:6px 10px;"><i><svg class="ic"><use href="#ic-out"/></svg></i><span>সাহায্য ও গাইড</span></a>
+    <a class="sact side-help" href="../help/admin.html" target="_blank" rel="noopener" title="সাহায্য ও গাইড" aria-label="সাহায্য ও গাইড" style="color:var(--gs-muted);font-weight:600;font-size:var(--gs-fs-sm);padding:6px 10px;"><i><svg class="ic"><use href="#ic-out"/></svg></i><span>সাহায্য ও গাইড</span></a>
     <button class="prof" id="profBtn" type="button" aria-haspopup="true"><span class="pav" id="profAv">K</span><span class="pname"><b id="profName">…</b><small id="profRole"></small></span><span class="pcar">▾</span></button>
     <div class="profmenu hidden" id="profMenu">
       <!-- Super Admin only: see the panel exactly as a GP Admin of one GP sees it -->

@@ -178,6 +178,7 @@
     signup: 'যাঁরা link বা QR থেকে Supervisor login চেয়েছেন, Accept বা Reject করুন।',
     talk: 'Supervisor-দের সঙ্গে group chat (Setu Talk)।',
     regs: 'GP-র ৭টা register, PDF হিসেবে।',
+    qlinks: 'বারবার দেখতে হয় এমন portal report-এর link, এক click-এ খোলে।',
     report: 'Portal-এর report থেকে তৈরি হিসাব। শুধু দেখার জন্য।'
   };
   function secOf(tab) { return /^rep-/.test(tab) ? $('tab-report') : $('tab-' + tab); }

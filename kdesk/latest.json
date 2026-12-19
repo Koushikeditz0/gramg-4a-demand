@@ -1,12 +1,12 @@
 {
-  "version": "2.19.1",
-  "date": "18/12/2026",
-  "url": "K-Desk_Suite_v2.19.1.zip",
+  "version": "2.21.0",
+  "date": "19/12/2026",
+  "url": "K-Desk_Suite_v2.21.0.zip",
   "min_version": "",
   "notes": [
-    "Bank A/c Update (Excel): \"name as per bank\" দুটো box-ই ভরে, IFSC দেখে bank বাছে, Excel format-এ \"How to fill\" sheet",
-    "Work Demand page-এ প্রতিটা worker-এর পাশে eKYC / ABPS ✓✗ badge (শুধু দেখার জন্য)",
-    "View Wagelist panel আরও সহজ (2 tab), সব English",
-    "Treasury File: Head of Account dropdown + নতুন Sanction Order / Master Roll format"
+    "লম্বা run আরও নিরাপদ: browser storage ভরে গেলে Supervisor Allocation, Generate WL, Send for Payment, MR Fill/Turbo, Bank ঠিকমতো থামে (Retry → Resume)",
+    "MR Batch Print panel নতুন 2.x look, সব English",
+    "K-Desk Home-এ \"Update Aadhaar details\" link (Workers & sync)",
+    "আগের 2.19.1-এর সব কিছু (Bank Excel fix, Demand eKYC/ABPS badge, নতুন Wage List panel)"
   ]
 }

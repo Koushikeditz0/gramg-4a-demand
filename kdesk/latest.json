@@ -1,12 +1,11 @@
 {
-  "version": "2.21.0",
-  "date": "19/12/2026",
-  "url": "K-Desk_Suite_v2.21.0.zip",
+  "version": "2.22.0",
+  "date": "22/12/2026",
+  "url": "K-Desk_Suite_v2.22.0.zip",
   "min_version": "",
   "notes": [
-    "লম্বা run আরও নিরাপদ: browser storage ভরে গেলে Supervisor Allocation, Generate WL, Send for Payment, MR Fill/Turbo, Bank ঠিকমতো থামে (Retry → Resume)",
-    "MR Batch Print panel নতুন 2.x look, সব English",
-    "K-Desk Home-এ \"Update Aadhaar details\" link (Workers & sync)",
-    "আগের 2.19.1-এর সব কিছু (Bank Excel fix, Demand eKYC/ABPS badge, নতুন Wage List panel)"
+    "অন্য GP খুললে আর K-Desk lock হবে না (2 warning আর 6 ঘণ্টার lock বাদ)",
+    "অন্য GP-র page-এ K-Desk শুধু বন্ধ থাকবে আর বলবে এটা অন্য GP",
+    "আগে থেকে lock হওয়া PC update করলেই খুলে যাবে"
   ]
 }

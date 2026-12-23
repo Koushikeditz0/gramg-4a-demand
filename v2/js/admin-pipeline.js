@@ -588,9 +588,6 @@
       j.mrs.push(x.mr); j.amt += mrAmt(x); if (!mrAmt(x)) j.noAmt++; if (x.kd) j.kd++;
     });
     var out = Object.keys(by).sort().map(function (k) { return by[k]; });
-    out.forEach(function (g) {
-      g.overlap = out.filter(function (o) { return o !== g && g.to && o.to && o.from <= g.to && g.from <= o.to; }).map(function (o) { return o.label; });
-    });
     return out;
   }
   function wlPeriodList(rows) {
@@ -623,7 +620,6 @@
       });
       head.appendChild(g.head); head.appendChild(el('b', g.label));
       head.appendChild(el('span', nf(g.list.length) + (g.list.length > 1 ? ' works' : ' work') + ' · ' + nf(g.list.reduce(function (n, j) { return n + j.mrs.length; }, 0)) + ' MR', 'muted'));
-      if (g.overlap.length) { var t = tag('⚠ overlaps ' + g.overlap.join(', '), 't1'); t.title = 'These dates overlap another period'; head.appendChild(t); }
       det.appendChild(head);
       g.list.forEach(function (j) {
         var row = el('label', null, 'wlp-j'), box = el('input'), k = key(g, j); box.type = 'checkbox';

@@ -576,6 +576,75 @@
     });
   }
 
+  /* ---------------------- Wage List pending: period → work (one job = one work + one period) ---------------------- */
+  var wlPick = {};   // ticked jobs, kept while the page is open (key has the GP, so GPs do not mix)
+  function wlGroups(rows) {
+    var by = {};
+    rows.forEach(function (x) {
+      var to = String(x.to || '').slice(0, 10), from = String(x.from || '').slice(0, 10) || to, k = from + '|' + to;
+      var g = by[k] || (by[k] = { from: from, to: to, label: mrPeriod(x), jobs: {}, list: [] });
+      var j = g.jobs[x.code];
+      if (!j) { j = g.jobs[x.code] = { code: x.code, name: x.name || '', mrs: [], amt: 0, noAmt: 0, kd: 0 }; g.list.push(j); }
+      j.mrs.push(x.mr); j.amt += mrAmt(x); if (!mrAmt(x)) j.noAmt++; if (x.kd) j.kd++;
+    });
+    var out = Object.keys(by).sort().map(function (k) { return by[k]; });
+    out.forEach(function (g) {
+      g.overlap = out.filter(function (o) { return o !== g && g.to && o.to && o.from <= g.to && g.from <= o.to; }).map(function (o) { return o.label; });
+    });
+    return out;
+  }
+  function wlPeriodList(rows) {
+    var wrap = el('div', null, 'wlp'), groups = wlGroups(rows), gpKey = gp() || 0;
+    var sum0 = el('div', null, 'wlp-sum'), sumText = el('b'), clear = el('button', 'Clear', 'btn-light btn-small'); clear.type = 'button';
+    sum0.appendChild(sumText); sum0.appendChild(clear); wrap.appendChild(sum0);
+    var all = [];
+    function key(g, j) { return gpKey + '|' + g.from + '|' + g.to + '|' + j.code; }
+    function refresh() {
+      var n = 0, mr = 0, amt = 0, per = {};
+      all.forEach(function (a) {
+        a.box.checked = !!wlPick[a.key];
+        if (wlPick[a.key]) { n++; mr += a.job.mrs.length; amt += a.job.amt; per[a.group.from + '|' + a.group.to] = 1; }
+      });
+      groups.forEach(function (g) {
+        var on = g.list.filter(function (j) { return wlPick[key(g, j)]; }).length;
+        g.head.checked = on === g.list.length; g.head.indeterminate = on > 0 && on < g.list.length;
+      });
+      sumText.textContent = n ? nf(n) + (n > 1 ? ' jobs' : ' job') + ' ticked · ' + nf(Object.keys(per).length) + (Object.keys(per).length > 1 ? ' periods' : ' period') + ' · ' + nf(mr) + ' MR' + (amt ? ' · ' + money(amt) : '') : 'No work ticked';
+      clear.disabled = !n;
+    }
+    groups.forEach(function (g, gi) {
+      var det = el('details', null, 'wlp-g'), head = el('summary');
+      det.open = gi === 0 || g.list.some(function (j) { return wlPick[key(g, j)]; });
+      g.head = el('input'); g.head.type = 'checkbox'; g.head.setAttribute('aria-label', 'Tick all works of ' + g.label);
+      g.head.addEventListener('click', function (e) {
+        e.stopPropagation();
+        g.list.forEach(function (j) { if (g.head.checked) wlPick[key(g, j)] = 1; else delete wlPick[key(g, j)]; });
+        refresh();
+      });
+      head.appendChild(g.head); head.appendChild(el('b', g.label));
+      head.appendChild(el('span', nf(g.list.length) + (g.list.length > 1 ? ' works' : ' work') + ' · ' + nf(g.list.reduce(function (n, j) { return n + j.mrs.length; }, 0)) + ' MR', 'muted'));
+      if (g.overlap.length) { var t = tag('⚠ overlaps ' + g.overlap.join(', '), 't1'); t.title = 'These dates overlap another period'; head.appendChild(t); }
+      det.appendChild(head);
+      g.list.forEach(function (j) {
+        var row = el('label', null, 'wlp-j'), box = el('input'), k = key(g, j); box.type = 'checkbox';
+        box.addEventListener('change', function () { if (box.checked) wlPick[k] = 1; else delete wlPick[k]; refresh(); });
+        var mid = el('span', null, 'wlp-w');
+        mid.appendChild(el('span', shortCode(j.code), 'pp-code')); mid.appendChild(el('span', j.name));
+        mid.appendChild(el('small', 'MR ' + j.mrs.join(', '), 'muted'));
+        var end = el('span', null, 'wlp-a');
+        end.appendChild(el('b', j.amt ? money(j.amt) : '—'));
+        if (j.noAmt && isPba(j.code)) end.appendChild(tag(j.noAmt + ' MR: Payment only not done', 'bad'));
+        if (j.kd) end.appendChild(tag(j.kd + ' MR saved by K-Desk', 't3'));
+        row.appendChild(box); row.appendChild(mid); row.appendChild(end); det.appendChild(row);
+        all.push({ key: k, box: box, job: j, group: g });
+      });
+      wrap.appendChild(det);
+    });
+    clear.addEventListener('click', function () { all.forEach(function (a) { delete wlPick[a.key]; }); refresh(); });
+    refresh();
+    return wrap;
+  }
+
   function detail(key, m) {
     var sm = subModel(key, m);
     if (sm) { var bx = detail(sm.key, sm.m); if (key === 'sign1' || key === 'sign2') signTable(bx, m, key === 'sign1' ? 's1' : 's2'); return bx; }
@@ -608,8 +677,11 @@
       })));
       if (m.rep) {   // MRs already filled, no wage list yet (MR-wise report)
         box.appendChild(el('div', 'PBA MRs have no e-MB amount. The amount here is what K-Desk Payment only saved on the MR (sent to Gram Setu when it saves).', 'muted'));
-        var h = el('div', 'Filled MRs waiting for a wage list (MR-wise report)', 'muted'); h.style.margin = '10px 0 4px'; h.style.fontWeight = '600';
-        box.appendChild(h); return mrTable(['wl_pending']);
+        var h = el('div', 'Filled MRs waiting for a wage list, by working period (MR-wise report)', 'muted'); h.style.margin = '10px 0 4px'; h.style.fontWeight = '600';
+        box.appendChild(h);
+        var wlp = m.mrRows.filter(function (x) { return x.s === 'wl_pending'; });
+        box.appendChild(wlp.length ? wlPeriodList(wlp) : el('div', 'Nothing here.', 'muted'));
+        return box;
       }
       return box;
     }

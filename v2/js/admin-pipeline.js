@@ -594,7 +594,8 @@
     var wrap = el('div', null, 'wlp'), groups = wlGroups(rows), gpKey = gp() || 0;
     var sum0 = el('div', null, 'wlp-sum'), sumText = el('b'), clear = el('button', 'Clear', 'btn-light btn-small'); clear.type = 'button';
     var send = el('button', '📤 Send to K-Desk', 'btn-primary btn-small'); send.type = 'button';
-    sum0.appendChild(sumText); sum0.appendChild(send); sum0.appendChild(clear); wrap.appendChild(sum0);
+    var every = el('button', 'Select all', 'btn-light btn-small'); every.type = 'button';
+    sum0.appendChild(sumText); sum0.appendChild(every); sum0.appendChild(send); sum0.appendChild(clear); wrap.appendChild(sum0);
     var periodsOf = {};   // v273: a work with two pending periods can be sent (separate jobs), with a warning
     groups.forEach(function (g) { g.list.forEach(function (j) { periodsOf[j.code] = (periodsOf[j.code] || 0) + 1; }); });
     function twoPeriods(code) { return periodsOf[code] > 1; }
@@ -630,6 +631,7 @@
       });
       sumText.textContent = n ? nf(n) + (n > 1 ? ' jobs' : ' job') + ' ticked · ' + nf(Object.keys(per).length) + (Object.keys(per).length > 1 ? ' periods' : ' period') + ' · ' + nf(mr) + ' MR' + (amt ? ' · ' + money(amt) : '') : 'No work ticked';
       clear.disabled = send.disabled = !n;
+      every.disabled = n >= Math.min(all.length, 200);
     }
     groups.forEach(function (g, gi) {
       var det = el('details', null, 'wlp-g'), head = el('summary');
@@ -660,6 +662,12 @@
       wrap.appendChild(det);
     });
     clear.addEventListener('click', function () { all.forEach(function (a) { delete wlPick[a.key]; }); refresh(); });
+    every.addEventListener('click', function () {   // one job takes at most 200 works: oldest periods first
+      var n = all.filter(function (a) { return wlPick[a.key]; }).length;
+      all.forEach(function (a) { if (!wlPick[a.key] && n < 200) { wlPick[a.key] = 1; n++; } });
+      refresh();
+      if (all.length > 200) status('Ticked 200 of ' + nf(all.length) + ' works (oldest first). Send these, then tick the rest.', 'info');
+    });
     refresh();
     return wrap;
   }

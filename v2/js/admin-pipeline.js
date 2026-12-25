@@ -595,12 +595,13 @@
     var sum0 = el('div', null, 'wlp-sum'), sumText = el('b'), clear = el('button', 'Clear', 'btn-light btn-small'); clear.type = 'button';
     var send = el('button', '📤 Send to K-Desk', 'btn-primary btn-small'); send.type = 'button';
     sum0.appendChild(sumText); sum0.appendChild(send); sum0.appendChild(clear); wrap.appendChild(sum0);
-    var periodsOf = {};   // a work with two pending periods is not sent yet (portal behaviour not verified)
+    var periodsOf = {};   // v273: a work with two pending periods can be sent (separate jobs), with a warning
     groups.forEach(function (g) { g.list.forEach(function (j) { periodsOf[j.code] = (periodsOf[j.code] || 0) + 1; }); });
-    function blocked(j) { return periodsOf[j.code] > 1; }
+    function twoPeriods(code) { return periodsOf[code] > 1; }
     send.addEventListener('click', function () {
       var items = all.filter(function (a) { return wlPick[a.key]; }).map(function (a) { return { code: a.job.code, from: a.group.from, to: a.group.to }; });
-      if (!items.length || !window.confirm('Send ' + items.length + ' work(s) to K-Desk? K-Desk will make real wage lists when you start the job.')) return;
+      var warn = items.some(function (x) { return twoPeriods(x.code); }) ? '\n\n⚠ Some ticked works have MRs pending in more than one period. After the first wage list, check on the portal that it has only that period\'s MRs.' : '';
+      if (!items.length || !window.confirm('Send ' + items.length + ' work(s) to K-Desk? K-Desk will make real wage lists when you start the job.' + warn)) return;
       if (items.length > 200) { status('At most 200 works in one job. Tick fewer.', 'err'); return; }
       send.disabled = true; loading('Sending job to K-Desk...');
       SB.rpc('admin_wl_job', { p_gp_id: pp.gp, p_items: items }).then(function (r) {
@@ -608,7 +609,8 @@
         var left = [r.busy ? nf(r.busy) + ' already in an open job' : '', r.gone ? nf(r.gone) + ' no longer pending' : '', r.multi ? nf(r.multi) + ' with two periods' : ''].filter(Boolean).join(', ');
         if (!r.job_id) { status('No job made' + (left ? ' (' + left + ')' : '') + '.', 'info'); return; }
         all.forEach(function (a) { delete wlPick[a.key]; }); refresh();
-        status('Job #' + r.job_id + ' sent: ' + nf(r.total) + ' works. In K-Desk open Generate Wagelist → Admin job.' + (left ? ' Left out: ' + left + '.' : ''), 'ok');
+        var two = r.jobs > 1 ? ' Made ' + nf(r.jobs) + ' jobs (one work, one period in each): when a job finishes, press Admin job again.' : '';
+        status('Job #' + r.job_id + ' sent: ' + nf(r.total) + ' works. In K-Desk open Generate Wagelist → Admin job.' + two + (left ? ' Left out: ' + left + '.' : ''), 'ok');
       }, function (e) {
         loading(''); send.disabled = false;
         status(/admin_wl_job|PGRST202/.test(((e && e.code) || '') + ' ' + ((e && e.message) || '')) ? 'Run SQL v272 first (supabase/2026-12-23_kdesk_wl_jobs_v272.sql).' : errText(e), 'err');
@@ -623,8 +625,8 @@
         if (wlPick[a.key]) { n++; mr += a.job.mrs.length; amt += a.job.amt; per[a.group.from + '|' + a.group.to] = 1; }
       });
       groups.forEach(function (g) {
-        var can = g.list.filter(function (j) { return !blocked(j); }), on = can.filter(function (j) { return wlPick[key(g, j)]; }).length;
-        g.head.disabled = !can.length; g.head.checked = on > 0 && on === can.length; g.head.indeterminate = on > 0 && on < can.length;
+        var on = g.list.filter(function (j) { return wlPick[key(g, j)]; }).length;
+        g.head.checked = on > 0 && on === g.list.length; g.head.indeterminate = on > 0 && on < g.list.length;
       });
       sumText.textContent = n ? nf(n) + (n > 1 ? ' jobs' : ' job') + ' ticked · ' + nf(Object.keys(per).length) + (Object.keys(per).length > 1 ? ' periods' : ' period') + ' · ' + nf(mr) + ' MR' + (amt ? ' · ' + money(amt) : '') : 'No work ticked';
       clear.disabled = send.disabled = !n;
@@ -635,7 +637,7 @@
       g.head = el('input'); g.head.type = 'checkbox'; g.head.setAttribute('aria-label', 'Tick all works of ' + g.label);
       g.head.addEventListener('click', function (e) {
         e.stopPropagation();
-        g.list.forEach(function (j) { if (g.head.checked && !blocked(j)) wlPick[key(g, j)] = 1; else delete wlPick[key(g, j)]; });
+        g.list.forEach(function (j) { if (g.head.checked) wlPick[key(g, j)] = 1; else delete wlPick[key(g, j)]; });
         refresh();
       });
       head.appendChild(g.head); head.appendChild(el('b', g.label));
@@ -643,7 +645,6 @@
       det.appendChild(head);
       g.list.forEach(function (j) {
         var row = el('label', null, 'wlp-j'), box = el('input'), k = key(g, j); box.type = 'checkbox';
-        if (blocked(j)) { box.disabled = true; delete wlPick[k]; }
         box.addEventListener('change', function () { if (box.checked) wlPick[k] = 1; else delete wlPick[k]; refresh(); });
         var mid = el('span', null, 'wlp-w');
         mid.appendChild(el('span', shortCode(j.code), 'pp-code')); mid.appendChild(el('span', j.name));
@@ -652,7 +653,7 @@
         end.appendChild(el('b', j.amt ? money(j.amt) : '—'));
         if (j.noAmt && isPba(j.code)) end.appendChild(tag(j.noAmt + ' MR: Payment only not done', 'bad'));
         if (j.kd) end.appendChild(tag(j.kd + ' MR saved by K-Desk', 't3'));
-        if (blocked(j)) end.appendChild(tag('2 periods: make on the portal by hand', 't1'));
+        if (twoPeriods(j.code)) end.appendChild(tag('⚠ ' + periodsOf[j.code] + ' periods', 't1'));
         row.appendChild(box); row.appendChild(mid); row.appendChild(end); det.appendChild(row);
         all.push({ key: k, box: box, job: j, group: g });
       });

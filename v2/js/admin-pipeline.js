@@ -118,8 +118,10 @@
     var holds = loadHolds(g), pay = loadPay(g);
     // v274: works K-Desk tried but the portal held back for accounts ([] when the SQL is not run yet)
     var blocked = SB.rpc('admin_wl_blocked', { p_gp_id: g }).then(function (x) { return x || []; }, function () { return []; });
+    // v275: what K-Desk did with each sent work ({} when the SQL is not run yet)
+    var kdres = SB.rpc('admin_wl_results', { p_gp_id: g }).then(function (x) { return x || {}; }, function () { return {}; });
     SB.rpc('admin_pipeline', { p_gp_id: g }).then(function (d) {
-      return mrs.then(function (r) { (d = d || {}).mrRep = r; return holds; }).then(function (h) { d.holds = h; return pay; }).then(function (p) { d.pay = p; return blocked; }).then(function (b) { d.blocked = b; return d; });
+      return mrs.then(function (r) { (d = d || {}).mrRep = r; return holds; }).then(function (h) { d.holds = h; return pay; }).then(function (p) { d.pay = p; return blocked; }).then(function (b) { d.blocked = b; return kdres; }).then(function (k) { d.kdres = k; return d; });
     }).then(function (d) {
       loading(''); if (pp.gp !== g) return;
       $('ppSetup').textContent = ''; pp.data = d || {}; render();
@@ -612,6 +614,37 @@
   function personText(x) {
     return x.updated ? 'Account updated' : x.noac ? (x.has ? 'Gram Setu-তে A/C আছে, portal-এ নেই' : 'A/C নেই') : 'A/C সমস্যা' + (x.ac4 ? ' · …' + x.ac4 : '');
   }
+  // v275: K-Desk's answer for a work + period (Admin jobs); 'sent' = job made, no answer yet
+  function resultMap() { var m = {}; ((((pp.data || {}).kdres) || {}).works || []).forEach(function (x) { m[String(x.code).toUpperCase() + '|' + x.from + '|' + x.to] = x; }); return m; }
+  function workState(b, r) {
+    if (r && r.result === 'generated' && !(b && new Date(b.at) > new Date(r.at))) return 'done';
+    if (r && r.result === 'sent') return 'sent';
+    if (b) return blockedState(b);
+    if (!r) return 'new';
+    return r.result === 'held' ? 'blocked' : 'check';
+  }
+  function resultTag(state, r) {
+    if (!r) return null;
+    if (state === 'done') { var n = /WL0*(\d+)$/.exec(r.wl); return tag('✅ হয়েছে' + (r.wl ? ' · WL ' + (n ? n[1] : r.wl) : ''), 't3'); }
+    if (state === 'sent') return tag('⏳ K-Desk-এ পাঠানো · ফল আসেনি', 't1');
+    if (state === 'check') return tag(r.result === 'check' ? '❓ নিশ্চিত না · portal-এ দেখুন' : r.result === 'skipped' ? '↷ Portal-এর list-এ পায়নি' : '✗ হয়নি', r.result === 'skipped' ? 't1' : 'bad');
+    return null;
+  }
+  function jobsBox() {
+    var list = (((pp.data || {}).kdres) || {}).jobs || [];
+    if (!list.length) return null;
+    var box = el('details', null, 'wlp-b wlp-jobs'); box.appendChild(el('summary', 'K-Desk job-এর হিসাব (শেষ ৩ দিন)'));
+    var words = [['generated', '✅ হয়েছে '], ['held', '⚠ আটকেছে '], ['check', '❓ নিশ্চিত না '], ['skipped', '↷ list-এ নেই '], ['error', '✗ error '], ['message', '✗ হয়নি ']];
+    list.forEach(function (j) {
+      var n = j.n || {}, got = words.filter(function (w) { return n[w[0]]; }).map(function (w) { return w[1] + nf(n[w[0]]); });
+      var done = words.reduce(function (t, w) { return t + (n[w[0]] || 0); }, 0);
+      if (done < j.total) got.push((j.open ? '⏳ ফল আসেনি ' : 'বাকি ') + nf(j.total - done));
+      var at = new Date(j.at), line = el('div');
+      line.appendChild(el('span', '#' + j.id + ' · ' + fmtDay(j.at) + ' ' + at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' · ' + nf(j.total) + ' work · ' + got.join(' · ')));
+      box.appendChild(line);
+    });
+    return box;
+  }
   var wlShow = 'all';
   // PBA beneficiary names (IAY Tracker, the same read the IAY tab uses) — loaded once per GP, filled in when they arrive
   var benBy = {};
@@ -632,7 +665,8 @@
     function twoPeriods(code) { return periodsOf[code] > 1; }
     send.addEventListener('click', function () {
       var items = all.filter(function (a) { return wlPick[a.key]; }).map(function (a) { return { code: a.job.code, from: a.group.from, to: a.group.to }; });
-      var warn = items.some(function (x) { return twoPeriods(x.code); }) ? '\n\n⚠ Some ticked works have MRs pending in more than one period. After the first wage list, check on the portal that it has only that period\'s MRs.' : '';
+      var made = all.filter(function (a) { return wlPick[a.key] && a.state === 'done'; }).length;
+      var warn = (made ? '\n\n⚠ ' + made + ' ticked work(s): K-Desk already made the wage list.' : '') + (items.some(function (x) { return twoPeriods(x.code); }) ? '\n\n⚠ Some ticked works have MRs pending in more than one period. After the first wage list, check on the portal that it has only that period\'s MRs.' : '');
       if (!items.length || !window.confirm('Send ' + items.length + ' work(s) to K-Desk? K-Desk will make real wage lists when you start the job.' + warn)) return;
       if (items.length > 200) { status('At most 200 works in one job. Tick fewer.', 'err'); return; }
       send.disabled = true; loading('Sending job to K-Desk...');
@@ -648,25 +682,32 @@
         status(/admin_wl_job|PGRST202/.test(((e && e.code) || '') + ' ' + ((e && e.message) || '')) ? 'Run SQL v272 first (supabase/2026-12-23_kdesk_wl_jobs_v272.sql).' : errText(e), 'err');
       });
     });
-    var all = [], names = [], bm = blockedMap();
-    function stateOf(code) { return blockedState(bm[String(code).toUpperCase()]); }
-    function shown(j) { return wlShow === 'all' || stateOf(j.code) === wlShow; }
+    var all = [], names = [], bm = blockedMap(), rm = resultMap();
+    function resOf(g, j) { return rm[String(j.code).toUpperCase() + '|' + g.from + '|' + g.to]; }
+    function stateOf(g, j) { return workState(bm[String(j.code).toUpperCase()], resOf(g, j)); }
+    function shown(g, j) { return wlShow === 'all' || stateOf(g, j) === wlShow; }
+    // v275: Select all and the period tick leave out works K-Desk already made (tick one by hand if needed)
+    function pickable(g, j) { return shown(g, j) && (wlShow !== 'all' || stateOf(g, j) !== 'done'); }
     var bar = el('div', null, 'wlp-sum'), tabs = [];
     function applyShow() {
-      all.forEach(function (a) { a.wrap.style.display = shown(a.job) ? '' : 'none'; if (!shown(a.job)) delete wlPick[a.key]; });
-      groups.forEach(function (g) { g.det.style.display = g.list.some(shown) ? '' : 'none'; });
+      all.forEach(function (a) { var v = shown(a.group, a.job); a.wrap.style.display = v ? '' : 'none'; if (!v) delete wlPick[a.key]; });
+      groups.forEach(function (g) { g.det.style.display = g.list.some(function (j) { return shown(g, j); }) ? '' : 'none'; });
       tabs.forEach(function (t) { t.b.className = 'btn-small ' + (wlShow === t.k ? 'btn-primary' : 'btn-light'); });
       refresh();
     }
-    if (Object.keys(bm).length) {
-      var codes = {}; groups.forEach(function (g) { g.list.forEach(function (j) { codes[j.code] = stateOf(j.code); }); });
-      [['all', 'সব'], ['new', 'Try হয়নি'], ['blocked', 'আটকে আছে'], ['retry', 'আবার try করার মতো']].forEach(function (t) {
-        var n = Object.keys(codes).filter(function (c) { return t[0] === 'all' || codes[c] === t[0]; }).length;
+    var states = [];
+    groups.forEach(function (g) { g.list.forEach(function (j) { states.push(stateOf(g, j)); }); });
+    if (states.some(function (x) { return x !== 'new'; })) {
+      [['all', 'সব'], ['new', 'Try হয়নি'], ['done', 'হয়েছে', 1], ['blocked', 'আটকে আছে'], ['retry', 'আবার try করার মতো'], ['check', 'হয়নি / দেখুন', 1], ['sent', 'ফল আসেনি', 1]].forEach(function (t) {
+        var n = states.filter(function (x) { return t[0] === 'all' || x === t[0]; }).length;
+        if (t[2] && !n) return;
         var b = el('button', t[1] + ' · ' + nf(n)); b.type = 'button'; tabs.push({ k: t[0], b: b }); bar.appendChild(b);
         b.addEventListener('click', function () { wlShow = t[0]; applyShow(); });
       });
+      if (!tabs.some(function (t) { return t.k === wlShow; })) wlShow = 'all';
       wrap.appendChild(bar);
     } else wlShow = 'all';
+    var jb = jobsBox(); if (jb) wrap.appendChild(jb);
     function key(g, j) { return gpKey + '|' + g.from + '|' + g.to + '|' + j.code; }
     function refresh() {
       var n = 0, mr = 0, amt = 0, per = {};
@@ -675,12 +716,12 @@
         if (wlPick[a.key]) { n++; mr += a.job.mrs.length; amt += a.job.amt; per[a.group.from + '|' + a.group.to] = 1; }
       });
       groups.forEach(function (g) {
-        var vis = g.list.filter(shown), on = vis.filter(function (j) { return wlPick[key(g, j)]; }).length;
+        var vis = g.list.filter(function (j) { return pickable(g, j) || (shown(g, j) && wlPick[key(g, j)]); }), on = vis.filter(function (j) { return wlPick[key(g, j)]; }).length;
         g.head.checked = on > 0 && on === vis.length; g.head.indeterminate = on > 0 && on < vis.length;
       });
       sumText.textContent = n ? nf(n) + (n > 1 ? ' jobs' : ' job') + ' ticked · ' + nf(Object.keys(per).length) + (Object.keys(per).length > 1 ? ' periods' : ' period') + ' · ' + nf(mr) + ' MR' + (amt ? ' · ' + money(amt) : '') : 'No work ticked';
       clear.disabled = send.disabled = !n;
-      every.disabled = n >= Math.min(all.filter(function (a) { return shown(a.job); }).length, 200);
+      every.disabled = n >= 200 || !all.some(function (a) { return !wlPick[a.key] && pickable(a.group, a.job); });
     }
     groups.forEach(function (g, gi) {
       var det = el('details', null, 'wlp-g'), head = el('summary'); g.det = det;
@@ -688,7 +729,7 @@
       g.head = el('input'); g.head.type = 'checkbox'; g.head.setAttribute('aria-label', 'Tick all works of ' + g.label);
       g.head.addEventListener('click', function (e) {
         e.stopPropagation();
-        g.list.filter(shown).forEach(function (j) { if (g.head.checked) wlPick[key(g, j)] = 1; else delete wlPick[key(g, j)]; });
+        g.list.forEach(function (j) { if (g.head.checked) { if (pickable(g, j)) wlPick[key(g, j)] = 1; } else if (shown(g, j)) delete wlPick[key(g, j)]; });
         refresh();
       });
       head.appendChild(g.head); head.appendChild(el('b', g.label));
@@ -704,7 +745,11 @@
         if (isPba(j.code)) names.push({ el: who1, code: String(j.code).toUpperCase(), reg: reg ? reg[1] : '' });
         mid.appendChild(el('span', shortCode(j.code), 'pp-code'));
         mid.appendChild(el('small', 'MR ' + j.mrs.join(', '), 'muted'));
+        var r = resOf(g, j), st = stateOf(g, j), rt = resultTag(st, r);
+        if (st === 'done' || st === 'sent') b = null;   // the newer K-Desk answer replaces the old account mark
+        if (rt) { if (r.msg) rt.title = r.msg; mid.appendChild(rt); }
         if (b) mid.appendChild(tag(blockedText(b), blockedState(b) === 'retry' ? 't3' : 'bad'));
+        else if (!rt && r && st === 'blocked') mid.appendChild(tag('⚠ A/c আটকে', 'bad'));
         if (j.noAmt && isPba(j.code)) mid.appendChild(tag('Payment only বাকি' + (j.noAmt > 1 ? ' ' + j.noAmt + ' MR' : ''), 'bad'));
         if (j.kd) mid.appendChild(tag(j.kd + ' MR saved by K-Desk', 't3'));
         if (twoPeriods(j.code)) mid.appendChild(tag('⚠ ' + periodsOf[j.code] + ' periods', 't1'));
@@ -718,13 +763,13 @@
           item.appendChild(who);
         }
         det.appendChild(item);
-        all.push({ key: k, box: box, job: j, group: g, wrap: item });
+        all.push({ key: k, box: box, job: j, group: g, wrap: item, state: st });
       });
       wrap.appendChild(det);
     });
     clear.addEventListener('click', function () { all.forEach(function (a) { delete wlPick[a.key]; }); refresh(); });
     every.addEventListener('click', function () {   // one job takes at most 200 works: oldest periods first
-      var n = all.filter(function (a) { return wlPick[a.key]; }).length, vis = all.filter(function (a) { return shown(a.job); });
+      var n = all.filter(function (a) { return wlPick[a.key]; }).length, vis = all.filter(function (a) { return pickable(a.group, a.job); });
       vis.forEach(function (a) { if (!wlPick[a.key] && n < 200) { wlPick[a.key] = 1; n++; } });
       refresh();
       if (vis.length > 200) status('Ticked 200 of ' + nf(vis.length) + ' works (oldest first). Send these, then tick the rest.', 'info');

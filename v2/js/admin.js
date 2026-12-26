@@ -1211,7 +1211,7 @@
   var STATE_BN = { draft: 'Draft', submitted: 'Submitted', locked: 'Locked', empty: 'No list' };
   function rowState(r) { return !r.list_id ? 'empty' : r.submit_state; }
   function vno(v) { return String(v).padStart(3, '0'); }
-  function reqSup(n) { return Math.max(1, Math.floor((Number(n) || 0) / 20)); }
+  function reqSup(n) { return 1; }   // v270: no workers-per-supervisor rule, only a name
 
   function loadDashboard() {
     // IAY Dashboard card (js/iay-dash.js): the database limits it to the GP Admin's own GP

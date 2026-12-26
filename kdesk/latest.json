@@ -1,11 +1,12 @@
 {
-  "version": "2.22.0",
-  "date": "22/12/2026",
-  "url": "K-Desk_Suite_v2.22.0.zip",
+  "version": "2.28.0",
+  "date": "26/12/2026",
+  "url": "K-Desk_Suite_v2.28.0.zip",
   "min_version": "",
   "notes": [
-    "অন্য GP খুললে আর K-Desk lock হবে না (2 warning আর 6 ঘণ্টার lock বাদ)",
-    "অন্য GP-র page-এ K-Desk শুধু বন্ধ থাকবে আর বলবে এটা অন্য GP",
-    "আগে থেকে lock হওয়া PC update করলেই খুলে যাবে"
+    "Portal slow/খারাপ হলে Generate Wagelist, Send আর Revert আবার চেষ্টা করে",
+    "Account-এর জন্য আটকানো work Gram Setu-র pending list-এ mark হয়",
+    "Gram Setu থেকে পাঠানো wage list job, আর PBA single/bulk",
+    "PBA wage list একসাথে Revert করার button"
   ]
 }

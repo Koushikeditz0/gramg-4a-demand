@@ -166,7 +166,8 @@
     drawStats({ ok: false }, ek);
     $('ovMoney').innerHTML = '<h3>Where the money went</h3><div class="mut">Loading…</div>';
     $('ovMoney').parentNode.classList.toggle('one', !single);
-    ['ovCaste', 'ovPay'].forEach(function (id) { $(id).classList.toggle('hidden', !single); $(id).innerHTML = '<div class="mut">Loading…</div>'; });
+    $('ovPay').classList.add('hidden');   // 2026-12-26: Payment speed came from Muster Track, dropped
+    ['ovCaste'].forEach(function (id) { $(id).classList.toggle('hidden', !single); $(id).innerHTML = '<div class="mut">Loading…</div>'; });
 
     Promise.all(list.map(function (g) { return g.jc_prefix ? getReg(g.jc_prefix) : Promise.resolve({ err: 'NO_PREFIX' }); })).then(function (regs) {
       if (my !== O.seq) return;
@@ -182,7 +183,6 @@
     if (single) {
       var g = list[0];
       getCaste(g.id).then(function (d) { if (my === O.seq) drawCaste(d); });
-      if (g.jc_prefix) getPay(g.jc_prefix).then(function (P) { if (my === O.seq) drawPay(P); }); else drawPay({ err: 'NO_PREFIX' });
     }
     // GP comparison: every GP of this login (Work Register is small, one file per GP)
     if (gps.length > 1) {

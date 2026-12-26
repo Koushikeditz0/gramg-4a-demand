@@ -116,6 +116,8 @@ Gram Setu Report page-এর **💳 Payment** tab-এর জন্য Pi এই 
 
 Data যায় Worker `gramg-photo` → Cloudflare D1 database `gs_reports`। **Supabase-এ কিছু লেখা হয় না।** শুধু বদলানো row পাঠানো হয়, আর Worker দিনে 80,000 write-এর বেশি নেয় না (D1 free = 100,000)। প্রথম দিন পুরো block একসাথে না ঢুকলে বাকিটা পরের run-গুলোতে নিজে থেকে ঢোকে।
 
+**2026-12-26 থেকে Muster Track বন্ধ** (বারবার fail করছিল)। FTO আর Delay আগের মতোই চলে। আবার চালাতে `.env`-এ `MUSTER_TRACK=on` (Gram Setu-র screen-গুলোও তখন ফেরাতে হবে)।
+
 **আলাদা কিছু বসাতে হয় না:** `REGISTER_URL` আর `REGISTER_KEY` থাকলেই এটা চালু হয়ে যায় (Work Register-এর একই Worker আর key)। বন্ধ রাখতে `.env`-এ `PAY_REPORTS=off`।
 
 ঐচ্ছিক settings (`.env`):

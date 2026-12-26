@@ -1,5 +1,5 @@
 // 💳 Payment tab of the Report page (2026-12-02).
-// Data: Raspberry Pi reads the public MIS reports (Dynamic Muster Track, R8.1.1 FTO, R14.3 Delay)
+// Data: Raspberry Pi reads the public MIS reports (R8.1.1 FTO, R14.3 Delay; Muster Track dropped 2026-12-26)
 // every 2 hours and keeps them in Cloudflare D1. Read here through the Worker (GramgSB.payReport).
 // Nothing of this is in Supabase.
 (function () {
@@ -18,7 +18,7 @@
 
   var STAGES = [['all', 'All pending'], ['fill', 'MR fill'], ['wl', 'Wage list'], ['sign1', '1st sign'], ['sign2', '2nd sign'], ['other', 'Other'], ['done', 'Paid (FTO signed)']];
   var LABEL = { fill: 'MR fill pending', wl: 'WL pending', sign1: '1st sign pending', sign2: '2nd sign pending', other: 'Pending', done: 'FTO signed' };
-  var T = { tab: 'mr', stage: 'all', q: '', limit: 300, gp: null, ctx: null, mr: null, fto: null, blk: null, ftox: null, wq: '', wlimit: 300 };
+  var T = { tab: 'fto', stage: 'all', q: '', limit: 300, gp: null, ctx: null, mr: null, fto: null, blk: null, ftox: null, wq: '', wlimit: 300 };
 
   var ERR = { NO_D1: 'Payment data is not switched on yet (Cloudflare D1 not linked to the Worker).', NO_WORKER: 'Worker address is missing in config.js.',
     NOT_AUTHORIZED: 'You are not allowed to see this GP.', NETWORK: 'Check your internet connection and try again.' };
@@ -32,7 +32,7 @@
   }
   function renderTabs() {
     var box = $('payTab'); box.innerHTML = '';
-    [['mr', 'MR → payment'], ['fto', 'FTO'], ['blk', 'Block']].forEach(function (x) {
+    [['fto', 'FTO'], ['blk', 'Block']].forEach(function (x) {
       var b = el('button', x[1]); b.type = 'button'; if (T.tab === x[0]) b.className = 'on';
       b.addEventListener('click', function () { T.tab = x[0]; T.limit = 300; renderTabs(); load(); });
       box.appendChild(b);

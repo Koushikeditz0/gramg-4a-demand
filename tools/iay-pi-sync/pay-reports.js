@@ -343,7 +343,7 @@ function makeRunner(o) {
     budget = o.maxRows || 6000;
     const names = {}, out = { at: new Date().toISOString(), mr: [], fto: [], errors: [] };
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
-    try { out.mr = await musterTrack(done ? ['pending', 'done'] : ['pending'], names); } catch (e) { out.errors.push('Muster Track: ' + e.message); log('  ❌ Muster Track: ' + e.message); }
+    if (o.muster) try { out.mr = await musterTrack(done ? ['pending', 'done'] : ['pending'], names); } catch (e) { out.errors.push('Muster Track: ' + e.message); log('  ❌ Muster Track: ' + e.message); }
     // FTO and Delay do not depend on Muster Track: GP names → codes from the last good run, block code from the GP codes
     if (!Object.keys(names).length && o.names) Object.assign(names, o.names);
     out.names = names;

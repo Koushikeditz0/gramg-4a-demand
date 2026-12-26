@@ -1705,11 +1705,13 @@
       .pp-tag.t4{background:var(--gs-ok-soft);color:var(--gs-ok);} .pp-tag.bad{background:var(--gs-bad-soft);color:var(--gs-bad);} .pp-tag.dim{background:var(--gs-bg);color:var(--gs-muted);}
       .wlp-sum{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:var(--gs-fs-xs);margin:4px 0 6px;}
       .wlp-g{background:var(--gs-surface);border:1px solid var(--gs-line);border-radius:10px;margin-bottom:6px;font-size:var(--gs-fs-xs);}
-      .wlp-g summary{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 12px;cursor:pointer;}
+      .wlp-g summary{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:7px 12px;cursor:pointer;}
       .wlp-g input[type=checkbox]{width:18px;height:18px;min-height:0;flex:none;margin:0;}
-      .wlp-j{display:flex;gap:10px;align-items:flex-start;padding:8px 12px;border-top:1px solid var(--gs-line);cursor:pointer;margin:0;font-weight:400;}
-      .wlp-w{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere;}
-      .wlp-a{display:flex;flex-direction:column;gap:4px;align-items:flex-end;}
+      .wlp-j{display:flex;gap:10px;align-items:center;padding:4px 12px;border-top:1px solid var(--gs-line);cursor:pointer;margin:0;font-weight:400;}
+      .wlp-w{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px;row-gap:2px;flex:1;min-width:0;overflow-wrap:anywhere;}
+      .wlp-w .wlp-n{min-width:min(220px,100%);}
+      .wlp-w .pp-tag{white-space:normal;}
+      .wlp-a{display:flex;flex-direction:column;gap:4px;align-items:flex-end;white-space:nowrap;}
       .wlp-b{padding:0 12px 8px 40px;}
       div.wlp-b>.pp-tag{display:inline-block;white-space:normal;}
       .wlp-g .wlp-b summary{padding:2px 0;color:var(--gs-primary);}
@@ -2361,7 +2363,7 @@
 <script src="./js/admin-registers.js?v=20261128a"></script>
 <script src="./js/admin-iaytrk.js?v=20261212a"></script>
 <script src="./js/admin-report.js?v=20261210a"></script>
-<script src="./js/admin-pipeline.js?v=20261226b"></script>
+<script src="./js/admin-pipeline.js?v=20261226c"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
 <script src="./js/admin-dbver.js?v=20261226b"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>

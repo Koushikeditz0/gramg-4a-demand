@@ -606,13 +606,21 @@
   }
   function blockedText(b) {
     var p = b.people || [], u = p.filter(function (x) { return x.updated; }).length, d = fmtDay(b.at);
-    if (blockedState(b) === 'retry') return '✅ Account update হয়েছে, আবার try করুন';
-    return '⚠ ' + d + ' try হয়েছে · ' + (p.length ? p.length + ' জনের account' + (u ? ' (' + u + ' জনের update হয়েছে)' : '') : 'account-এর জন্য আটকে');
+    if (blockedState(b) === 'retry') return '✅ A/c updated · আবার try করুন';
+    return '⚠ ' + d + ' · A/c আটকে' + (p.length ? ' ' + p.length + ' জন' + (u ? ' (' + u + ' updated)' : '') : '');
   }
   function personText(x) {
     return x.updated ? 'Account updated' : x.noac ? (x.has ? 'Gram Setu-তে A/C আছে, portal-এ নেই' : 'A/C নেই') : 'A/C সমস্যা' + (x.ac4 ? ' · …' + x.ac4 : '');
   }
   var wlShow = 'all';
+  // PBA beneficiary names (IAY Tracker, the same read the IAY tab uses) — loaded once per GP, filled in when they arrive
+  var benBy = {};
+  function benNames(g) {
+    var pre = prefixFor(g); if (!pre) return Promise.resolve({});
+    return benBy[pre] || (benBy[pre] = SB.rpc('iay_works_full', { p_jc_prefix: pre }, { retry: true, timeout: 90000 }).then(function (rows) {
+      var m = {}; (rows || []).forEach(function (x) { if (x.name) m[String(x.wc).toUpperCase()] = x.name; }); return m;
+    }, function () { delete benBy[pre]; return {}; }));
+  }
   function wlPeriodList(rows) {
     var wrap = el('div', null, 'wlp'), groups = wlGroups(rows), gpKey = gp() || 0;
     var sum0 = el('div', null, 'wlp-sum'), sumText = el('b'), clear = el('button', 'Clear', 'btn-light btn-small'); clear.type = 'button';
@@ -640,7 +648,7 @@
         status(/admin_wl_job|PGRST202/.test(((e && e.code) || '') + ' ' + ((e && e.message) || '')) ? 'Run SQL v272 first (supabase/2026-12-23_kdesk_wl_jobs_v272.sql).' : errText(e), 'err');
       });
     });
-    var all = [], bm = blockedMap();
+    var all = [], names = [], bm = blockedMap();
     function stateOf(code) { return blockedState(bm[String(code).toUpperCase()]); }
     function shown(j) { return wlShow === 'all' || stateOf(j.code) === wlShow; }
     var bar = el('div', null, 'wlp-sum'), tabs = [];
@@ -689,23 +697,25 @@
       g.list.forEach(function (j) {
         var row = el('label', null, 'wlp-j'), box = el('input'), k = key(g, j); box.type = 'checkbox';
         box.addEventListener('change', function () { if (box.checked) wlPick[k] = 1; else delete wlPick[k]; refresh(); });
-        var mid = el('span', null, 'wlp-w');
-        mid.appendChild(el('span', shortCode(j.code), 'pp-code')); mid.appendChild(el('span', j.name));
+        // one line per work: who · code · MR · marks — amount at the right
+        var mid = el('span', null, 'wlp-w'), b = bm[String(j.code).toUpperCase()];
+        var reg = isPba(j.code) && /REG\.?\s*NO\.?\s*([A-Z]{2}\d+)/i.exec(j.name);
+        var who1 = el('b', reg ? reg[1] : j.name, 'wlp-n'); who1.title = j.name; mid.appendChild(who1);
+        if (isPba(j.code)) names.push({ el: who1, code: String(j.code).toUpperCase(), reg: reg ? reg[1] : '' });
+        mid.appendChild(el('span', shortCode(j.code), 'pp-code'));
         mid.appendChild(el('small', 'MR ' + j.mrs.join(', '), 'muted'));
+        if (b) mid.appendChild(tag(blockedText(b), blockedState(b) === 'retry' ? 't3' : 'bad'));
+        if (j.noAmt && isPba(j.code)) mid.appendChild(tag('Payment only বাকি' + (j.noAmt > 1 ? ' ' + j.noAmt + ' MR' : ''), 'bad'));
+        if (j.kd) mid.appendChild(tag(j.kd + ' MR saved by K-Desk', 't3'));
+        if (twoPeriods(j.code)) mid.appendChild(tag('⚠ ' + periodsOf[j.code] + ' periods', 't1'));
         var end = el('span', null, 'wlp-a');
         end.appendChild(el('b', j.amt ? money(j.amt) : '—'));
-        if (j.noAmt && isPba(j.code)) end.appendChild(tag(j.noAmt + ' MR: Payment only not done', 'bad'));
-        if (j.kd) end.appendChild(tag(j.kd + ' MR saved by K-Desk', 't3'));
-        if (twoPeriods(j.code)) end.appendChild(tag('⚠ ' + periodsOf[j.code] + ' periods', 't1'));
         row.appendChild(box); row.appendChild(mid); row.appendChild(end);
-        var item = el('div'), b = bm[String(j.code).toUpperCase()]; item.appendChild(row);
-        if (b) {
-          var note = el('div', null, 'wlp-b'); note.appendChild(tag(blockedText(b), blockedState(b) === 'retry' ? 't3' : 'bad')); item.appendChild(note);   // full width: a long tag squeezes the row on a phone
-          if ((b.people || []).length) {
-            var who = el('details', null, 'wlp-b'); who.appendChild(el('summary', 'কার account দেখুন'));
-            b.people.forEach(function (x) { var line = el('div'); line.appendChild(el('span', (x.name || '—') + ' · ' + x.jc + (x.ap ? ' #' + x.ap : ''))); line.appendChild(tag(personText(x), x.updated ? 't3' : 'bad')); who.appendChild(line); });
-            item.appendChild(who);
-          }
+        var item = el('div'); item.appendChild(row);
+        if (b && (b.people || []).length) {
+          var who = el('details', null, 'wlp-b'); who.appendChild(el('summary', 'কার account দেখুন'));
+          b.people.forEach(function (x) { var line = el('div'); line.appendChild(el('span', (x.name || '—') + ' · ' + x.jc + (x.ap ? ' #' + x.ap : ''))); line.appendChild(tag(personText(x), x.updated ? 't3' : 'bad')); who.appendChild(line); });
+          item.appendChild(who);
         }
         det.appendChild(item);
         all.push({ key: k, box: box, job: j, group: g, wrap: item });
@@ -720,6 +730,9 @@
       if (vis.length > 200) status('Ticked 200 of ' + nf(vis.length) + ' works (oldest first). Send these, then tick the rest.', 'info');
     });
     if (tabs.length) applyShow(); else refresh();
+    if (names.length) benNames(pp.gp).then(function (m) {
+      names.forEach(function (n) { if (!m[n.code]) return; n.el.textContent = m[n.code]; n.el.title = n.reg ? 'REG ' + n.reg : ''; });
+    });
     return wrap;
   }
 

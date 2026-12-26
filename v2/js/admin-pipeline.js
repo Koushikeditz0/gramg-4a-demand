@@ -116,8 +116,10 @@
     var mrs = SB.rpc('admin_pipeline_mrs', { p_gp_id: g }).then(function (x) { return x || null; }, function () { return null; });
     // v245: ⏸ Hold list (IAY wage lists without ABPS) — { missing: true } when the SQL is not run yet
     var holds = loadHolds(g), pay = loadPay(g);
+    // v274: works K-Desk tried but the portal held back for accounts ([] when the SQL is not run yet)
+    var blocked = SB.rpc('admin_wl_blocked', { p_gp_id: g }).then(function (x) { return x || []; }, function () { return []; });
     SB.rpc('admin_pipeline', { p_gp_id: g }).then(function (d) {
-      return mrs.then(function (r) { (d = d || {}).mrRep = r; return holds; }).then(function (h) { d.holds = h; return pay; }).then(function (p) { d.pay = p; return d; });
+      return mrs.then(function (r) { (d = d || {}).mrRep = r; return holds; }).then(function (h) { d.holds = h; return pay; }).then(function (p) { d.pay = p; return blocked; }).then(function (b) { d.blocked = b; return d; });
     }).then(function (d) {
       loading(''); if (pp.gp !== g) return;
       $('ppSetup').textContent = ''; pp.data = d || {}; render();
@@ -480,6 +482,12 @@
     if (key === 'gen') {
       var out = [{ name: 'WL not generated', rows: [['Work code', 'Work', 'Held back (A/c)']].concat(m.gen.items.map(function (x) { return [x.code, x.name || '', x.held > 0 ? x.held : '']; })) }];
       if (m.rep) out.push({ name: 'Filled MRs WL pending', rows: mrSheet(m, ['wl_pending']) });
+      var bm = blockedMap(), acc = [['Work code', 'Tried on', 'Job card', 'Applicant', 'Name', 'Account status']];
+      var open = {}; (m.mrRows || []).forEach(function (x) { if (x.s === 'wl_pending') open[String(x.code).toUpperCase()] = 1; });
+      Object.keys(open).forEach(function (c) { var b = bm[c]; if (!b) return;
+        ((b.people || []).length ? b.people : [{}]).forEach(function (x) { acc.push([c, fmtDay(b.at), x.jc || '', x.ap || '', x.name || '', x.jc ? personText(x) : 'account-এর জন্য আটকে']); });
+      });
+      if (acc.length > 1) out.push({ name: 'Tried - account', rows: acc });
       return out;
     }
     if (key === 'send') return [{ name: 'Send pending', rows: [['Wage list', 'FY', 'Work code', 'PBA', 'Amount', 'Amount from', 'Hold']].concat(m.send.items.map(function (x) {
@@ -589,6 +597,22 @@
     var out = Object.keys(by).sort().map(function (k) { return by[k]; });
     return out;
   }
+  // v274: what Gram Setu knows about the last try of a work
+  function blockedMap() { var m = {}; (((pp.data || {}).blocked) || []).forEach(function (b) { m[String(b.code).toUpperCase()] = b; }); return m; }
+  function blockedState(b) {
+    if (!b) return 'new';
+    var p = b.people || [];
+    return p.length && p.every(function (x) { return x.updated; }) ? 'retry' : 'blocked';
+  }
+  function blockedText(b) {
+    var p = b.people || [], u = p.filter(function (x) { return x.updated; }).length, d = fmtDay(b.at);
+    if (blockedState(b) === 'retry') return '✅ Account update হয়েছে, আবার try করুন';
+    return '⚠ ' + d + ' try হয়েছে · ' + (p.length ? p.length + ' জনের account' + (u ? ' (' + u + ' জনের update হয়েছে)' : '') : 'account-এর জন্য আটকে');
+  }
+  function personText(x) {
+    return x.updated ? 'Account updated' : x.noac ? (x.has ? 'Gram Setu-তে A/C আছে, portal-এ নেই' : 'A/C নেই') : 'A/C সমস্যা' + (x.ac4 ? ' · …' + x.ac4 : '');
+  }
+  var wlShow = 'all';
   function wlPeriodList(rows) {
     var wrap = el('div', null, 'wlp'), groups = wlGroups(rows), gpKey = gp() || 0;
     var sum0 = el('div', null, 'wlp-sum'), sumText = el('b'), clear = el('button', 'Clear', 'btn-light btn-small'); clear.type = 'button';
@@ -616,7 +640,25 @@
         status(/admin_wl_job|PGRST202/.test(((e && e.code) || '') + ' ' + ((e && e.message) || '')) ? 'Run SQL v272 first (supabase/2026-12-23_kdesk_wl_jobs_v272.sql).' : errText(e), 'err');
       });
     });
-    var all = [];
+    var all = [], bm = blockedMap();
+    function stateOf(code) { return blockedState(bm[String(code).toUpperCase()]); }
+    function shown(j) { return wlShow === 'all' || stateOf(j.code) === wlShow; }
+    var bar = el('div', null, 'wlp-sum'), tabs = [];
+    function applyShow() {
+      all.forEach(function (a) { a.wrap.style.display = shown(a.job) ? '' : 'none'; if (!shown(a.job)) delete wlPick[a.key]; });
+      groups.forEach(function (g) { g.det.style.display = g.list.some(shown) ? '' : 'none'; });
+      tabs.forEach(function (t) { t.b.className = 'btn-small ' + (wlShow === t.k ? 'btn-primary' : 'btn-light'); });
+      refresh();
+    }
+    if (Object.keys(bm).length) {
+      var codes = {}; groups.forEach(function (g) { g.list.forEach(function (j) { codes[j.code] = stateOf(j.code); }); });
+      [['all', 'সব'], ['new', 'Try হয়নি'], ['blocked', 'আটকে আছে'], ['retry', 'আবার try করার মতো']].forEach(function (t) {
+        var n = Object.keys(codes).filter(function (c) { return t[0] === 'all' || codes[c] === t[0]; }).length;
+        var b = el('button', t[1] + ' · ' + nf(n)); b.type = 'button'; tabs.push({ k: t[0], b: b }); bar.appendChild(b);
+        b.addEventListener('click', function () { wlShow = t[0]; applyShow(); });
+      });
+      wrap.appendChild(bar);
+    } else wlShow = 'all';
     function key(g, j) { return gpKey + '|' + g.from + '|' + g.to + '|' + j.code; }
     function refresh() {
       var n = 0, mr = 0, amt = 0, per = {};
@@ -625,20 +667,20 @@
         if (wlPick[a.key]) { n++; mr += a.job.mrs.length; amt += a.job.amt; per[a.group.from + '|' + a.group.to] = 1; }
       });
       groups.forEach(function (g) {
-        var on = g.list.filter(function (j) { return wlPick[key(g, j)]; }).length;
-        g.head.checked = on > 0 && on === g.list.length; g.head.indeterminate = on > 0 && on < g.list.length;
+        var vis = g.list.filter(shown), on = vis.filter(function (j) { return wlPick[key(g, j)]; }).length;
+        g.head.checked = on > 0 && on === vis.length; g.head.indeterminate = on > 0 && on < vis.length;
       });
       sumText.textContent = n ? nf(n) + (n > 1 ? ' jobs' : ' job') + ' ticked · ' + nf(Object.keys(per).length) + (Object.keys(per).length > 1 ? ' periods' : ' period') + ' · ' + nf(mr) + ' MR' + (amt ? ' · ' + money(amt) : '') : 'No work ticked';
       clear.disabled = send.disabled = !n;
-      every.disabled = n >= Math.min(all.length, 200);
+      every.disabled = n >= Math.min(all.filter(function (a) { return shown(a.job); }).length, 200);
     }
     groups.forEach(function (g, gi) {
-      var det = el('details', null, 'wlp-g'), head = el('summary');
+      var det = el('details', null, 'wlp-g'), head = el('summary'); g.det = det;
       det.open = gi === 0 || g.list.some(function (j) { return wlPick[key(g, j)]; });
       g.head = el('input'); g.head.type = 'checkbox'; g.head.setAttribute('aria-label', 'Tick all works of ' + g.label);
       g.head.addEventListener('click', function (e) {
         e.stopPropagation();
-        g.list.forEach(function (j) { if (g.head.checked) wlPick[key(g, j)] = 1; else delete wlPick[key(g, j)]; });
+        g.list.filter(shown).forEach(function (j) { if (g.head.checked) wlPick[key(g, j)] = 1; else delete wlPick[key(g, j)]; });
         refresh();
       });
       head.appendChild(g.head); head.appendChild(el('b', g.label));
@@ -655,19 +697,29 @@
         if (j.noAmt && isPba(j.code)) end.appendChild(tag(j.noAmt + ' MR: Payment only not done', 'bad'));
         if (j.kd) end.appendChild(tag(j.kd + ' MR saved by K-Desk', 't3'));
         if (twoPeriods(j.code)) end.appendChild(tag('⚠ ' + periodsOf[j.code] + ' periods', 't1'));
-        row.appendChild(box); row.appendChild(mid); row.appendChild(end); det.appendChild(row);
-        all.push({ key: k, box: box, job: j, group: g });
+        row.appendChild(box); row.appendChild(mid); row.appendChild(end);
+        var item = el('div'), b = bm[String(j.code).toUpperCase()]; item.appendChild(row);
+        if (b) {
+          var note = el('div', null, 'wlp-b'); note.appendChild(tag(blockedText(b), blockedState(b) === 'retry' ? 't3' : 'bad')); item.appendChild(note);   // full width: a long tag squeezes the row on a phone
+          if ((b.people || []).length) {
+            var who = el('details', null, 'wlp-b'); who.appendChild(el('summary', 'কার account দেখুন'));
+            b.people.forEach(function (x) { var line = el('div'); line.appendChild(el('span', (x.name || '—') + ' · ' + x.jc + (x.ap ? ' #' + x.ap : ''))); line.appendChild(tag(personText(x), x.updated ? 't3' : 'bad')); who.appendChild(line); });
+            item.appendChild(who);
+          }
+        }
+        det.appendChild(item);
+        all.push({ key: k, box: box, job: j, group: g, wrap: item });
       });
       wrap.appendChild(det);
     });
     clear.addEventListener('click', function () { all.forEach(function (a) { delete wlPick[a.key]; }); refresh(); });
     every.addEventListener('click', function () {   // one job takes at most 200 works: oldest periods first
-      var n = all.filter(function (a) { return wlPick[a.key]; }).length;
-      all.forEach(function (a) { if (!wlPick[a.key] && n < 200) { wlPick[a.key] = 1; n++; } });
+      var n = all.filter(function (a) { return wlPick[a.key]; }).length, vis = all.filter(function (a) { return shown(a.job); });
+      vis.forEach(function (a) { if (!wlPick[a.key] && n < 200) { wlPick[a.key] = 1; n++; } });
       refresh();
-      if (all.length > 200) status('Ticked 200 of ' + nf(all.length) + ' works (oldest first). Send these, then tick the rest.', 'info');
+      if (vis.length > 200) status('Ticked 200 of ' + nf(vis.length) + ' works (oldest first). Send these, then tick the rest.', 'info');
     });
-    refresh();
+    if (tabs.length) applyShow(); else refresh();
     return wrap;
   }
 

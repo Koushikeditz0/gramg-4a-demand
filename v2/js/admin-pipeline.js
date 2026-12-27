@@ -85,11 +85,15 @@
           // Today page: the oldest "MR period ended" date, for "period শেষ N দিন আগে"
           var fillOldest = null;
           m.mrRows.forEach(function (x) { if ((x.s === 'fill_pending' || x.s === 'fill_today') && x.to && (!fillOldest || x.to < fillOldest)) fillOldest = x.to; });
+          // v276: the MR-wise report is the main count of works with a WL pending; the portal's last read sits beside it
+          var wlRows = m.mrRows.filter(function (x) { return x.s === 'wl_pending'; });
           return {
             fill: rep ? m.cnt('fill_today') + m.cnt('fill_pending') : (iay.fill_due || 0), fillPbaOnly: !rep,
             fillToday: rep ? m.cnt('fill_today') : (iay.fill_today || 0), fillOldest: fillOldest,
             emb: rep ? m.cnt('emb') + m.cnt('verify') : null,
-            gen: m.gen.at ? m.gen.items.length : null,
+            gen: rep ? uniq(wlRows.map(function (x) { return String(x.code).toUpperCase(); })).length : null,
+            genPeriods: rep ? uniq(wlRows.map(function (x) { return String(x.code).toUpperCase() + '|' + x.from + '|' + x.to; })).length : null,
+            genPortal: m.gen.at ? m.gen.items.length : null,
             send: m.send.at ? m.send.items.length : null,
             sendAmt: sum(m.send.items, function (x) { return x.amt; }),
             sent: m.sent.length, sentAmt: sum(m.sent, function (x) { return x.amt; }),
@@ -280,6 +284,7 @@
     return ['fund', 'sign1', 'sign2', 'other'].filter(function (k) { return c[k]; }).map(function (k) { return c[k] + ' ' + WAIT_TXT[k][0]; }).join(' · ') || 'none';
   }
   function sum(a, f) { return a.reduce(function (t, x) { return t + (Number(f(x)) || 0); }, 0); }
+  function uniq(a) { var o = {}; a.forEach(function (x) { o[x] = 1; }); return Object.keys(o); }
 
   function render() {
     var stepsBox = $('ppSteps'), bar = $('ppBar');

@@ -355,9 +355,13 @@
                : (dl != null && dl > 0 ? L('period শেষ ' + dl + ' দিন আগে', 'period ended ' + dl + (dl === 1 ? ' day' : ' days') + ' ago')
                  : p.fillToday ? L('period আজ শেষ', 'period ends today') : L('period শেষ', 'period ended')) + (p.fillPbaOnly ? ' · PBA' : ''),
              state: fillLate ? 'late' : 'idle', tab: 'pipeline', days: dl });
-    f.push({ key: 'gen', n: 4, val: p.gen, unit: p.gen != null ? L('টা work', p.gen === 1 ? 'work' : 'works') : '', label: L('WL generate হয়নি', 'WL not generated'),
-             note: p.gen == null ? L('K-Desk এখনও পড়েনি', 'K-Desk not read yet') : p.gen ? L('MR fill হয়েছে, WL নেই', 'MR filled, no wage list') : L('কিছু বাকি নেই', 'nothing left'),
-             state: p.gen ? 'warn' : 'idle', tab: 'pipeline' });
+    var genVal = p.gen != null ? p.gen : p.genPortal;
+    var genNote = p.gen != null
+      ? L('MR-wise report · ' + nf(p.genPeriods) + ' WL (work + period)', 'MR-wise report · ' + nf(p.genPeriods) + ' WL (work + period)')
+      : p.genPortal != null ? L('portal-এর শেষ পড়া', 'portal, last read') : L('K-Desk এখনও পড়েনি', 'K-Desk not read yet');
+    if (p.gen != null && p.genPortal != null) genNote += ' · ' + L('portal-এ শেষ পড়া: ', 'portal last read: ') + nf(p.genPortal);
+    f.push({ key: 'gen', n: 4, val: genVal, unit: genVal != null ? L('টা work', genVal === 1 ? 'work' : 'works') : '', label: L('WL generate হয়নি', 'WL not generated'),
+             note: genNote, state: genVal ? 'warn' : 'idle', tab: 'pipeline' });
     f.push({ key: 'send', n: 5, val: p.send, unit: p.send != null ? L('টা WL', p.send === 1 ? 'WL' : 'WLs') : '', label: L('Payment-এ পাঠানো বাকি', 'Send for payment'),
              note: p.send == null ? L('K-Desk এখনও পড়েনি', 'K-Desk not read yet') : p.send ? (p.sendAmt ? { money: money(p.sendAmt) } : L('টাকা এখনও পড়া হয়নি', 'amount not read yet')) : L('কিছু বাকি নেই', 'nothing left'),
              state: p.send ? 'warn' : 'idle', tab: 'pipeline' });

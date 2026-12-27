@@ -645,7 +645,18 @@
     });
     return box;
   }
-  var wlShow = 'all';
+  // 'todo' = everything K-Desk has not made yet; the cards group the work states by what to do next
+  var wlShow = 'todo', wlKind = 'all', wlQ = '';
+  var WL_CARDS = [['ready', '🟢 পাঠানোর জন্য তৈরি', ['new', 'retry']], ['account', '🔴 Account ঠিক করতে হবে', ['blocked']],
+    ['look', '🟡 ফল / portal দেখুন', ['check', 'sent']], ['done', '✅ হয়ে গেছে', ['done']]];
+  var WL_SUB = { new: 'Try হয়নি', retry: 'আবার try করার মতো', check: 'হয়নি / দেখুন', sent: 'ফল আসেনি' };
+  function wlInView(st, view) {
+    if (view === 'all') return true;
+    if (view === 'todo') return st !== 'done';
+    var c = WL_CARDS.filter(function (x) { return x[0] === view; })[0];
+    return c ? c[2].indexOf(st) >= 0 : st === view;
+  }
+  function wlInKind(code) { return wlKind === 'all' || (wlKind === 'iay') === !!isPba(code); }
   // PBA beneficiary names (IAY Tracker, the same read the IAY tab uses) — loaded once per GP, filled in when they arrive
   var benBy = {};
   function benNames(g) {
@@ -685,30 +696,61 @@
     var all = [], names = [], bm = blockedMap(), rm = resultMap();
     function resOf(g, j) { return rm[String(j.code).toUpperCase() + '|' + g.from + '|' + g.to]; }
     function stateOf(g, j) { return workState(bm[String(j.code).toUpperCase()], resOf(g, j)); }
-    function shown(g, j) { return wlShow === 'all' || stateOf(g, j) === wlShow; }
+    var txt = {};   // what the search box looks in, per work + period
+    function key(g, j) { return gpKey + '|' + g.from + '|' + g.to + '|' + j.code; }
+    function shown(g, j) { return wlInKind(j.code) && wlInView(stateOf(g, j), wlShow); }
+    function found(g, j) { var q = wlQ.trim().toLowerCase(); return !q || (txt[key(g, j)] || '').indexOf(q) >= 0; }
     // v275: Select all and the period tick leave out works K-Desk already made (tick one by hand if needed)
-    function pickable(g, j) { return shown(g, j) && (wlShow !== 'all' || stateOf(g, j) !== 'done'); }
-    var bar = el('div', null, 'wlp-sum'), tabs = [];
-    function applyShow() {
-      all.forEach(function (a) { var v = shown(a.group, a.job); a.wrap.style.display = v ? '' : 'none'; if (!v) delete wlPick[a.key]; });
-      groups.forEach(function (g) { g.det.style.display = g.list.some(function (j) { return shown(g, j); }) ? '' : 'none'; });
-      tabs.forEach(function (t) { t.b.className = 'btn-small ' + (wlShow === t.k ? 'btn-primary' : 'btn-light'); });
+    function pickable(g, j) { return shown(g, j) && found(g, j) && (wlShow === 'done' || stateOf(g, j) !== 'done'); }
+    var cards = el('div', null, 'wlp-cards'), tools = el('div', null, 'wlp-sum'), subs = el('div', null, 'wlp-sum');
+    var none = el('div', 'এখানে কোনো work নেই।', 'muted');
+    var find = el('input'); find.type = 'search'; find.className = 'wlp-q'; find.placeholder = 'নাম, work code, MR বা job card খুঁজুন'; find.value = wlQ; find.setAttribute('aria-label', 'Search works');
+    find.addEventListener('input', function () { wlQ = find.value; paint(); });
+    tools.appendChild(find);
+    var kinds = [['all', 'সব scheme'], ['iay', 'IAY'], ['other', 'অন্য']].map(function (k) {
+      var x = el('button', k[1]); x.type = 'button'; tools.appendChild(x);
+      x.addEventListener('click', function () { wlKind = k[0]; applyShow(); });
+      return { k: k[0], b: x };
+    });
+    function chip(text, view) {
+      var x = el('button', text, 'btn-small ' + (wlShow === view ? 'btn-primary' : 'btn-light')); x.type = 'button'; subs.appendChild(x);
+      x.addEventListener('click', function () { wlShow = view; applyShow(); });
+    }
+    function drawCards() {
+      cards.textContent = ''; subs.textContent = '';
+      WL_CARDS.forEach(function (c) {
+        var n = 0, amt = 0;
+        groups.forEach(function (g) { g.list.forEach(function (j) { if (wlInKind(j.code) && c[2].indexOf(stateOf(g, j)) >= 0) { n++; amt += j.amt; } }); });
+        var on = wlShow === c[0] || c[2].indexOf(wlShow) >= 0;
+        var x = el('button', null, 'wlp-card' + (on ? ' on' : '')); x.type = 'button'; x.setAttribute('aria-pressed', on ? 'true' : 'false');
+        x.appendChild(el('span', c[1])); x.appendChild(el('b', nf(n))); x.appendChild(el('small', amt ? money(amt) : '—'));
+        x.addEventListener('click', function () { wlShow = on ? 'todo' : c[0]; applyShow(); });
+        cards.appendChild(x);
+        if (on && c[2].length > 1) { chip('সবগুলো', c[0]); c[2].forEach(function (st) { chip(WL_SUB[st], st); }); }
+      });
+      chip('বাকি সব', 'todo'); chip('হয়ে যাওয়া সহ সব', 'all');
+      kinds.forEach(function (k) { k.b.className = 'btn-small ' + (wlKind === k.k ? 'btn-primary' : 'btn-light'); });
+    }
+    // search only hides rows (ticks stay); a card or scheme change also unticks what it hides
+    function paint() {
+      var any = false;
+      all.forEach(function (a) { var v = shown(a.group, a.job) && found(a.group, a.job); a.wrap.style.display = v ? '' : 'none'; if (v) any = true; });
+      groups.forEach(function (g) {
+        var vis = g.list.filter(function (j) { return shown(g, j) && found(g, j); });
+        g.det.style.display = vis.length ? '' : 'none';
+        g.sum.textContent = nf(vis.length) + (vis.length > 1 ? ' works' : ' work') + ' · ' + nf(vis.reduce(function (n, j) { return n + j.mrs.length; }, 0)) + ' MR';
+        if (wlQ.trim() && vis.length) g.det.open = true;
+      });
+      none.style.display = any ? 'none' : '';
       refresh();
     }
-    var states = [];
-    groups.forEach(function (g) { g.list.forEach(function (j) { states.push(stateOf(g, j)); }); });
-    if (states.some(function (x) { return x !== 'new'; })) {
-      [['all', 'সব'], ['new', 'Try হয়নি'], ['done', 'হয়েছে', 1], ['blocked', 'আটকে আছে'], ['retry', 'আবার try করার মতো'], ['check', 'হয়নি / দেখুন', 1], ['sent', 'ফল আসেনি', 1]].forEach(function (t) {
-        var n = states.filter(function (x) { return t[0] === 'all' || x === t[0]; }).length;
-        if (t[2] && !n) return;
-        var b = el('button', t[1] + ' · ' + nf(n)); b.type = 'button'; tabs.push({ k: t[0], b: b }); bar.appendChild(b);
-        b.addEventListener('click', function () { wlShow = t[0]; applyShow(); });
-      });
-      if (!tabs.some(function (t) { return t.k === wlShow; })) wlShow = 'all';
-      wrap.appendChild(bar);
-    } else wlShow = 'all';
+    function applyShow() {
+      all.forEach(function (a) { if (!shown(a.group, a.job)) delete wlPick[a.key]; });
+      drawCards(); paint();
+    }
+    wrap.appendChild(cards); wrap.appendChild(tools); wrap.appendChild(subs);
     var jb = jobsBox(); if (jb) wrap.appendChild(jb);
-    function key(g, j) { return gpKey + '|' + g.from + '|' + g.to + '|' + j.code; }
+    wrap.appendChild(sum0); wrap.appendChild(none);   // Select all / Send sit right above the list
     function refresh() {
       var n = 0, mr = 0, amt = 0, per = {};
       all.forEach(function (a) {
@@ -719,7 +761,9 @@
         var vis = g.list.filter(function (j) { return pickable(g, j) || (shown(g, j) && wlPick[key(g, j)]); }), on = vis.filter(function (j) { return wlPick[key(g, j)]; }).length;
         g.head.checked = on > 0 && on === vis.length; g.head.indeterminate = on > 0 && on < vis.length;
       });
+      var hid = all.filter(function (a) { return wlPick[a.key] && a.wrap.style.display === 'none'; }).length;
       sumText.textContent = n ? nf(n) + (n > 1 ? ' jobs' : ' job') + ' ticked · ' + nf(Object.keys(per).length) + (Object.keys(per).length > 1 ? ' periods' : ' period') + ' · ' + nf(mr) + ' MR' + (amt ? ' · ' + money(amt) : '') : 'No work ticked';
+      if (hid) sumText.textContent += ' · ' + nf(hid) + ' টা search-এর বাইরে ticked';
       clear.disabled = send.disabled = !n;
       every.disabled = n >= 200 || !all.some(function (a) { return !wlPick[a.key] && pickable(a.group, a.job); });
     }
@@ -733,7 +777,7 @@
         refresh();
       });
       head.appendChild(g.head); head.appendChild(el('b', g.label));
-      head.appendChild(el('span', nf(g.list.length) + (g.list.length > 1 ? ' works' : ' work') + ' · ' + nf(g.list.reduce(function (n, j) { return n + j.mrs.length; }, 0)) + ' MR', 'muted'));
+      g.sum = el('span', '', 'muted'); head.appendChild(g.sum);
       det.appendChild(head);
       g.list.forEach(function (j) {
         var row = el('label', null, 'wlp-j'), box = el('input'), k = key(g, j); box.type = 'checkbox';
@@ -742,7 +786,8 @@
         var mid = el('span', null, 'wlp-w'), b = bm[String(j.code).toUpperCase()];
         var reg = isPba(j.code) && /REG\.?\s*NO\.?\s*([A-Z]{2}\d+)/i.exec(j.name);
         var who1 = el('b', reg ? reg[1] : j.name, 'wlp-n'); who1.title = j.name; mid.appendChild(who1);
-        if (isPba(j.code)) names.push({ el: who1, code: String(j.code).toUpperCase(), reg: reg ? reg[1] : '' });
+        txt[k] = [j.code, j.name, j.mrs.join(' '), ((bm[String(j.code).toUpperCase()] || {}).people || []).map(function (p) { return p.name + ' ' + p.jc; }).join(' ')].join(' ').toLowerCase();
+        if (isPba(j.code)) names.push({ el: who1, k: k, code: String(j.code).toUpperCase(), reg: reg ? reg[1] : '' });
         mid.appendChild(el('span', shortCode(j.code), 'pp-code'));
         mid.appendChild(el('small', 'MR ' + j.mrs.join(', '), 'muted'));
         var r = resOf(g, j), st = stateOf(g, j), rt = resultTag(st, r);
@@ -774,9 +819,10 @@
       refresh();
       if (vis.length > 200) status('Ticked 200 of ' + nf(vis.length) + ' works (oldest first). Send these, then tick the rest.', 'info');
     });
-    if (tabs.length) applyShow(); else refresh();
+    applyShow();
     if (names.length) benNames(pp.gp).then(function (m) {
-      names.forEach(function (n) { if (!m[n.code]) return; n.el.textContent = m[n.code]; n.el.title = n.reg ? 'REG ' + n.reg : ''; });
+      names.forEach(function (n) { if (!m[n.code]) return; n.el.textContent = m[n.code]; n.el.title = n.reg ? 'REG ' + n.reg : ''; txt[n.k] += ' ' + String(m[n.code]).toLowerCase(); });
+      if (wlQ.trim()) paint();
     });
     return wrap;
   }

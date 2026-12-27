@@ -1717,6 +1717,12 @@
       .wlp-g .wlp-b summary{padding:2px 0;color:var(--gs-primary);}
       .wlp-b>div{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;padding:4px 0;border-top:1px dashed var(--gs-line);overflow-wrap:anywhere;}
     .wlp-b.wlp-jobs{margin:0 0 8px;font-size:var(--gs-fs-sm);}
+    .wlp-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:4px 0 8px;}
+    @media(max-width:700px){.wlp-cards{grid-template-columns:repeat(2,minmax(0,1fr));}}
+    .wlp-cards .wlp-card{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--gs-surface);color:var(--gs-ink);border:1px solid var(--gs-line);border-radius:10px;padding:8px 10px;margin:0;width:auto;font-weight:400;}
+    .wlp-cards .wlp-card.on{border-color:var(--gs-primary);box-shadow:inset 0 0 0 1px var(--gs-primary);}
+    .wlp-card span{font-size:var(--gs-fs-xs);white-space:normal;} .wlp-card b{font-size:1.4rem;line-height:1.2;} .wlp-card small{color:var(--gs-muted,#64748b);}
+    .wlp-sum .wlp-q{flex:1 1 320px;width:auto;margin:0;}
       .pp-code{font-family:var(--gs-mono);font-size:var(--gs-fs-xs);color:var(--gs-muted);}
       .pp-fresh{font-size:var(--gs-fs-xs);color:var(--gs-muted);margin-top:8px;line-height:1.6;}
       .pp-fresh .old{color:var(--gs-warn);font-weight:600;}
@@ -2364,7 +2370,7 @@
 <script src="./js/admin-registers.js?v=20261128a"></script>
 <script src="./js/admin-iaytrk.js?v=20261212a"></script>
 <script src="./js/admin-report.js?v=20261210a"></script>
-<script src="./js/admin-pipeline.js?v=20261226d"></script>
+<script src="./js/admin-pipeline.js?v=20261227a"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
 <script src="./js/admin-dbver.js?v=20261226c"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>

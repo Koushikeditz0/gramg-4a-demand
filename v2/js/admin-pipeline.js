@@ -127,8 +127,10 @@
     // v276: notes on working periods (null when the SQL is not run yet → no Note button)
     var notes = SB.rpc('admin_wl_notes', { p_gp_id: g }).then(function (x) { return x || []; }, function () { return null; });
     var sendNotes = SB.rpc('admin_wl_date_notes', { p_gp_id: g }).then(function (x) { return x || []; }, function () { return null; });   // v277
+    // v278: open "Send to K-Desk" jobs of wage lists and their results (null when the SQL is not run yet → no ticks)
+    var sendJobs = SB.rpc('admin_send_jobs', { p_gp_id: g }).then(function (x) { return x || { jobs: [], results: {} }; }, function () { return null; });
     SB.rpc('admin_pipeline', { p_gp_id: g }).then(function (d) {
-      return mrs.then(function (r) { (d = d || {}).mrRep = r; return holds; }).then(function (h) { d.holds = h; return pay; }).then(function (p) { d.pay = p; return blocked; }).then(function (b) { d.blocked = b; return kdres; }).then(function (k) { d.kdres = k; return notes; }).then(function (n) { d.wlNotes = n; return sendNotes; }).then(function (n) { d.sendNotes = n; return d; });
+      return mrs.then(function (r) { (d = d || {}).mrRep = r; return holds; }).then(function (h) { d.holds = h; return pay; }).then(function (p) { d.pay = p; return blocked; }).then(function (b) { d.blocked = b; return kdres; }).then(function (k) { d.kdres = k; return notes; }).then(function (n) { d.wlNotes = n; return sendNotes; }).then(function (n) { d.sendNotes = n; return sendJobs; }).then(function (j) { d.sendJobs = j; return d; });
     }).then(function (d) {
       loading(''); if (pp.gp !== g) return;
       $('ppSetup').textContent = ''; pp.data = d || {}; render();
@@ -718,6 +720,7 @@
   }
   // v277: wage lists waiting to be sent — cards by what to do, grouped by the day the list was made, oldest first
   var sdShow = 'all', sdKind = 'all', sdQ = '', sdView = 'wl';
+  var sdPick = {};   // v278: ticked wage lists (key has the GP)
   var SD_OLD = 7;   // days
   function sendList(m) {
     var wrap = el('div', null, 'wlp'), gpId = pp.gp, notes = (pp.data || {}).sendNotes;
@@ -750,8 +753,80 @@
       b.addEventListener('click', function () { sdView = v[0]; paint(); });
       return { k: v[0], b: b };
     });
+    // v278: tick wage lists and send them to K-Desk (only those on the portal list, not on Hold, not already in a job)
+    function sj() { return (pp.data || {}).sendJobs; }
+    function up(w) { return String(w).toUpperCase(); }
+    function key(r) { return gpId + '|' + up(r.x.wl); }
+    var inJob = {}, result = {};
+    function readJobs() {
+      var d = sj() || {};
+      inJob = {}; (d.jobs || []).forEach(function (j) { (j.wls || []).forEach(function (w) { inJob[up(w)] = j.id; }); });
+      result = d.results || {};
+    }
+    function canTick(r) { return !!sj() && !r.x.hold && !inJob[up(r.x.wl)]; }
+    // sent, or the portal may have it already: left out of Select all (tick by hand if needed)
+    function sentByKdesk(r) { return ['sent', 'check', 'not listed'].indexOf((result[up(r.x.wl)] || {}).result) >= 0; }
+    var bar = el('div', null, 'wlp-sum'), barText = el('b'), jobsLine = el('div');
+    var every = el('button', 'Select all', 'btn-light btn-small'), send = el('button', '📤 Send to K-Desk', 'btn-primary btn-small'), clear = el('button', 'Clear', 'btn-light btn-small');
+    every.type = send.type = clear.type = 'button';
+    bar.appendChild(barText); bar.appendChild(every); bar.appendChild(send); bar.appendChild(clear);
+    var boxes = [], heads = [];   // what is on screen, to keep the ticks in step
+    function ticked() { return rows.filter(function (r) { return sdPick[key(r)] && canTick(r); }); }
+    function refresh() {
+      var t = ticked(), n = t.length, hid = t.filter(function (r) { return !shown(r); }).length;
+      barText.textContent = n ? nf(n) + ' ticked' + (total(t) ? ' · ' + money(total(t)) : '') + (hid ? ' · ' + nf(hid) + ' hidden by search' : '') : 'No wage list ticked';
+      send.disabled = clear.disabled = !n;
+      every.disabled = !rows.some(function (r) { return shown(r) && canTick(r) && !sentByKdesk(r) && !sdPick[key(r)]; });
+      boxes.forEach(function (b) { b.box.checked = !!sdPick[key(b.r)]; });
+      heads.forEach(function (h) {
+        var l = h.list.filter(function (r) { return canTick(r) && !sentByKdesk(r); }), on = h.list.filter(function (r) { return canTick(r) && sdPick[key(r)]; }).length;
+        h.box.disabled = !l.length && !on; h.box.checked = on > 0 && on >= l.length; h.box.indeterminate = on > 0 && on < l.length;
+      });
+    }
+    every.addEventListener('click', function () {
+      var n = ticked().length;
+      rows.filter(function (r) { return shown(r) && canTick(r) && !sentByKdesk(r); }).forEach(function (r) { if (!sdPick[key(r)] && n < 300) { sdPick[key(r)] = 1; n++; } });
+      refresh();
+    });
+    clear.addEventListener('click', function () { rows.forEach(function (r) { delete sdPick[key(r)]; }); refresh(); });
+    function reloadJobs() {
+      return SB.rpc('admin_send_jobs', { p_gp_id: gpId }).then(function (x) { if (pp.gp === gpId && pp.data) { pp.data.sendJobs = x; paint(); } }, function () {});
+    }
+    send.addEventListener('click', function () {
+      var t = ticked(); if (!t.length) return;
+      if (t.length > 300) { status('At most 300 wage lists in one job. Tick fewer.', 'err'); return; }
+      if (!window.confirm('Send ' + t.length + ' wage list(s)' + (total(t) ? ' · ' + money(total(t)) : '') + ' to K-Desk? K-Desk will send them for payment when you start the job there.')) return;
+      send.disabled = true; loading('Sending job to K-Desk...');
+      SB.rpc('admin_send_job', { p_gp_id: gpId, p_wls: t.map(function (r) { return r.x.wl; }) }).then(function (o) {
+        loading(''); o = o || {};
+        var left = [o.busy ? nf(o.busy) + ' already in an open job' : '', o.gone ? nf(o.gone) + ' no longer on the portal list' : ''].filter(Boolean).join(', ');
+        if (!o.job_id) { status('No job made' + (left ? ' (' + left + ')' : '') + '.', 'info'); }
+        else {
+          t.forEach(function (r) { delete sdPick[key(r)]; });
+          status('Job #' + o.job_id + ' sent: ' + nf(o.total) + ' wage lists. In K-Desk open Send Wagelist For Payment → Admin job.' + (left ? ' Left out: ' + left + '.' : ''), 'ok');
+        }
+        return reloadJobs();
+      }, function (e) { loading(''); refresh(); status(errText(e), 'err'); });
+    });
+    function drawJobs() {
+      jobsLine.textContent = '';
+      ((sj() || {}).jobs || []).forEach(function (j) {
+        var line = el('div', null, 'wlp-sum'), x = el('button', 'Cancel job', 'btn-light btn-small'); x.type = 'button';
+        line.appendChild(el('span', '📤 Job #' + j.id + ' is waiting in K-Desk · ' + nf(j.total) + ' WL', 'muted')); line.appendChild(x);
+        x.addEventListener('click', function () {
+          if (!window.confirm('Cancel job #' + j.id + '? If K-Desk is already running it, press Stop there too.')) return;
+          SB.rpc('admin_send_job_cancel', { p_gp_id: gpId, p_id: j.id }).then(reloadJobs, function (e) { status(errText(e), 'err'); });
+        });
+        jobsLine.appendChild(line);
+      });
+    }
     function row(r, withDate) {
-      var x = r.x, line = el('div', null, 'wlp-s'), info = el('span');
+      var x = r.x, tick = canTick(r), line = el(tick ? 'label' : 'div', null, 'wlp-s'), info = el('span');
+      if (tick) {
+        var box = el('input'); box.type = 'checkbox'; box.setAttribute('aria-label', 'Tick ' + shortWl(x.wl)); box.checked = !!sdPick[key(r)];
+        box.addEventListener('change', function () { if (box.checked) sdPick[key(r)] = 1; else delete sdPick[key(r)]; refresh(); });
+        line.appendChild(box); boxes.push({ box: box, r: r });
+      }
       info.appendChild(el('b', shortWl(x.wl)));
       if (withDate) info.appendChild(el('small', r.day ? 'Generated ' + fmtDay(r.day) + (r.age > 0 ? ' · ' + nf(r.age) + (r.age === 1 ? ' day ago' : ' days ago') : ' · today') : 'Generate date not known', 'muted'));
       if (x.code) info.appendChild(el('span', shortCode(x.code), 'pp-code'));
@@ -760,13 +835,20 @@
       right.appendChild(el('b', x.amt != null ? money(x.amt) + (x.amtFrom === 'wlc' ? ' ⚖' : '') : '—'));
       if (r.pba) right.appendChild(tag('PBA', 't1'));
       if (x.hold) right.appendChild(tag('⏸ Hold', 'bad'));
+      var res = result[up(x.wl)];
+      if (inJob[up(x.wl)]) right.appendChild(tag('📤 Job #' + inJob[up(x.wl)], 't1'));
+      else if (res && res.result === 'sent') right.appendChild(tag('✓ Sent by K-Desk', 't3'));
+      else if (res && res.result === 'not listed') right.appendChild(tag('↷ Not in portal list', 't1'));
+      else if (res && res.result === 'check') right.appendChild(tag('❓ Check portal', 't1'));
+      else if (res && res.result !== 'hold') { var bad = tag('✗ Not sent', 'bad'); if (res.msg) { bad.title = res.msg; info.appendChild(el('small', res.msg, 'muted')); } right.appendChild(bad); }
       line.appendChild(info); line.appendChild(right);
       return line;
     }
     var open = {};   // groups the user opened stay open across filtering
     function total(list) { return list.reduce(function (n, r) { return n + (Number(r.x.amt) || 0); }, 0); }
     function paint() {
-      cardBox.textContent = ''; listBox.textContent = '';
+      cardBox.textContent = ''; listBox.textContent = ''; boxes = []; heads = [];
+      readJobs(); drawJobs(); bar.style.display = sj() ? '' : 'none';
       cards.forEach(function (c) {
         var l = rows.filter(function (r) { return inKind(r) && c[2](r); }), on = sdShow === c[0];
         var b = el('button', null, 'wlp-card' + (on ? ' on' : '')); b.type = 'button'; b.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -787,12 +869,22 @@
           vis.slice().sort(function (a, b) { return String(a.x.wl).localeCompare(String(b.x.wl)); }).forEach(function (r) { flat.appendChild(row(r, true)); });
           listBox.appendChild(flat);
         }
+        refresh();
         return;
       }
       var days = Object.keys(by).sort(function (a, b) { return (a || '9') < (b || '9') ? -1 : 1; });
       if (!days.length) listBox.appendChild(el('div', 'No wage list here.', 'muted'));
       days.forEach(function (day, i) {
         var l = by[day], det = el('details', null, 'wlp-g'), head = el('summary'), body = el('div', null, 'wlp-b'), age = l[0].age;
+        if (sj()) {   // tick a whole day
+          var all = el('input'); all.type = 'checkbox'; all.setAttribute('aria-label', 'Tick all wage lists of ' + (day ? fmtDay(day) : 'unknown date'));
+          all.addEventListener('click', function (e) {
+            e.stopPropagation();
+            l.forEach(function (r) { if (!all.checked) delete sdPick[key(r)]; else if (canTick(r) && !sentByKdesk(r)) sdPick[key(r)] = 1; });
+            refresh();
+          });
+          head.appendChild(all); heads.push({ box: all, list: l });
+        }
         head.appendChild(el('b', day ? fmtDay(day) : 'Date not known'));
         head.appendChild(el('span', nf(l.length) + ' WL' + (total(l) ? ' · ' + money(total(l)) : '') + (age != null ? ' · ' + (age > 0 ? nf(age) + (age === 1 ? ' day ago' : ' days ago') : 'today') : ''), 'muted'));
         det.appendChild(head);
@@ -803,6 +895,7 @@
         function fill() {   // rows are built only when the day is opened
           if (filled || !det.open) return; filled = true;
           l.forEach(function (r) { body.appendChild(row(r)); });
+          refresh();
         }
         det.addEventListener('toggle', function () { open[day] = det.open; fill(); });
         det.appendChild(body);
@@ -810,8 +903,9 @@
         fill();
         listBox.appendChild(det);
       });
+      refresh();
     }
-    wrap.appendChild(cardBox); wrap.appendChild(tools); wrap.appendChild(viewBar); wrap.appendChild(sumLine); wrap.appendChild(listBox);
+    wrap.appendChild(cardBox); wrap.appendChild(tools); wrap.appendChild(viewBar); wrap.appendChild(sumLine); wrap.appendChild(jobsLine); wrap.appendChild(bar); wrap.appendChild(listBox);
     paint();
     return wrap;
   }

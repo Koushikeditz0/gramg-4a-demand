@@ -126,8 +126,9 @@
     var kdres = SB.rpc('admin_wl_results', { p_gp_id: g }).then(function (x) { return x || {}; }, function () { return {}; });
     // v276: notes on working periods (null when the SQL is not run yet → no Note button)
     var notes = SB.rpc('admin_wl_notes', { p_gp_id: g }).then(function (x) { return x || []; }, function () { return null; });
+    var sendNotes = SB.rpc('admin_wl_date_notes', { p_gp_id: g }).then(function (x) { return x || []; }, function () { return null; });   // v277
     SB.rpc('admin_pipeline', { p_gp_id: g }).then(function (d) {
-      return mrs.then(function (r) { (d = d || {}).mrRep = r; return holds; }).then(function (h) { d.holds = h; return pay; }).then(function (p) { d.pay = p; return blocked; }).then(function (b) { d.blocked = b; return kdres; }).then(function (k) { d.kdres = k; return notes; }).then(function (n) { d.wlNotes = n; return d; });
+      return mrs.then(function (r) { (d = d || {}).mrRep = r; return holds; }).then(function (h) { d.holds = h; return pay; }).then(function (p) { d.pay = p; return blocked; }).then(function (b) { d.blocked = b; return kdres; }).then(function (k) { d.kdres = k; return notes; }).then(function (n) { d.wlNotes = n; return sendNotes; }).then(function (n) { d.sendNotes = n; return d; });
     }).then(function (d) {
       loading(''); if (pp.gp !== g) return;
       $('ppSetup').textContent = ''; pp.data = d || {}; render();
@@ -675,13 +676,18 @@
   // v276: one note per working period, shown in the period's heading even when it is closed
   var NOTE_QUICK = ['PBA', 'Non-PBA', '1st page', '2nd page', '3rd page'];
   function periodNote(det, head, g) {
-    var list = (pp.data || {}).wlNotes;
-    if (!list || !g.from || !g.to) return;
+    if (!g.from || !g.to) return;
     var gpId = pp.gp;
-    function mine(n) { return n.from === g.from && n.to === g.to; }
+    noteBox(det, head, { list: (pp.data || {}).wlNotes, label: g.label, mine: function (n) { return n.from === g.from && n.to === g.to; },
+      make: function (t) { return { from: g.from, to: g.to, note: t }; },
+      put: function (t) { return SB.rpc('admin_wl_note_save', { p_gp_id: gpId, p_from: g.from, p_to: g.to, p_note: t }); } });
+  }
+  function noteBox(det, head, o) {
+    var list = o.list, mine = o.mine;
+    if (!list) return;
     var btn = el('button', '', 'btn-light btn-small wlp-nbtn'), view = el('div', null, 'wlp-note'); btn.type = 'button';
     var box = el('div', null, 'wlp-edit'), area = el('textarea'), quick = el('div', null, 'wlp-sum'), save = el('button', 'Save', 'btn-primary btn-small'), cancel = el('button', 'Cancel', 'btn-light btn-small');
-    save.type = cancel.type = 'button'; area.rows = 3; area.maxLength = 500; area.placeholder = 'Note for this period'; area.setAttribute('aria-label', 'Note for ' + g.label);
+    save.type = cancel.type = 'button'; area.rows = 3; area.maxLength = 500; area.placeholder = 'Note'; area.setAttribute('aria-label', 'Note for ' + o.label);
     function text() { var n = list.filter(mine)[0]; return n ? n.note : ''; }
     function draw() {
       var t = text(); view.textContent = t ? '📝 ' + t : ''; view.style.display = t ? '' : 'none';
@@ -699,16 +705,96 @@
     cancel.addEventListener('click', close);
     save.addEventListener('click', function () {
       save.disabled = true;
-      SB.rpc('admin_wl_note_save', { p_gp_id: gpId, p_from: g.from, p_to: g.to, p_note: area.value }).then(function (r) {
+      o.put(area.value).then(function (r) {
         save.disabled = false;
         for (var i = list.length - 1; i >= 0; i--) if (mine(list[i])) list.splice(i, 1);
-        if (r && r.note) list.push({ from: g.from, to: g.to, note: r.note });
+        if (r && r.note) list.push(o.make(r.note));
         close(); draw(); status(r && r.note ? 'Note saved.' : 'Note removed.', 'ok');
       }, function (e) { save.disabled = false; status(errText(e), 'err'); });
     });
     var acts = el('div', null, 'wlp-sum'); acts.appendChild(save); acts.appendChild(cancel);
     box.appendChild(area); box.appendChild(quick); box.appendChild(acts); close(); draw();
     head.appendChild(btn); head.appendChild(view); det.appendChild(box);
+  }
+  // v277: wage lists waiting to be sent — cards by what to do, grouped by the day the list was made, oldest first
+  var sdShow = 'all', sdKind = 'all', sdQ = '';
+  var SD_OLD = 7;   // days
+  function sendList(m) {
+    var wrap = el('div', null, 'wlp'), gpId = pp.gp, notes = (pp.data || {}).sendNotes;
+    var rows = m.send.items.map(function (x) {
+      var day = String(x.date || '').slice(0, 10), age = day ? daysSince(day) : null;
+      return { x: x, day: day, age: age, pba: !!x.pba || isPba(x.code),
+               txt: [x.wl, shortWl(x.wl), x.code, x.name].join(' ').toLowerCase() };
+    });
+    var cards = [['ready', '🟢 Ready to send', function (r) { return !r.x.hold; }],
+                 ['old', '⏰ Waiting ' + SD_OLD + '+ days', function (r) { return !r.x.hold && r.age != null && r.age >= SD_OLD; }],
+                 ['hold', '⏸ On hold (no ABPS)', function (r) { return !!r.x.hold; }]];
+    function inKind(r) { return sdKind === 'all' || (sdKind === 'iay') === r.pba; }
+    function shown(r) {
+      var c = cards.filter(function (c) { return c[0] === sdShow; })[0];
+      var q = sdQ.trim().toLowerCase();
+      return inKind(r) && (!c || c[2](r)) && (!q || r.txt.indexOf(q) >= 0);
+    }
+    var cardBox = el('div', null, 'wlp-cards wlp-cards3'), tools = el('div', null, 'wlp-sum'), sumLine = el('div', null, 'wlp-sum'), listBox = el('div');
+    var find = el('input'); find.type = 'search'; find.className = 'wlp-q'; find.placeholder = 'Search wage list no, work code or name'; find.value = sdQ; find.setAttribute('aria-label', 'Search wage lists');
+    find.addEventListener('input', function () { sdQ = find.value; paint(); });
+    tools.appendChild(find);
+    var kinds = [['all', 'All schemes'], ['iay', 'IAY'], ['other', 'Other']].map(function (k) {
+      var b = el('button', k[1]); b.type = 'button'; tools.appendChild(b);
+      b.addEventListener('click', function () { sdKind = k[0]; paint(); });
+      return { k: k[0], b: b };
+    });
+    var open = {};   // groups the user opened stay open across filtering
+    function total(list) { return list.reduce(function (n, r) { return n + (Number(r.x.amt) || 0); }, 0); }
+    function paint() {
+      cardBox.textContent = ''; listBox.textContent = '';
+      cards.forEach(function (c) {
+        var l = rows.filter(function (r) { return inKind(r) && c[2](r); }), on = sdShow === c[0];
+        var b = el('button', null, 'wlp-card' + (on ? ' on' : '')); b.type = 'button'; b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        b.appendChild(el('span', c[1])); b.appendChild(el('b', nf(l.length))); b.appendChild(el('small', total(l) ? money(total(l)) : '—'));
+        b.addEventListener('click', function () { sdShow = on ? 'all' : c[0]; paint(); });
+        cardBox.appendChild(b);
+      });
+      kinds.forEach(function (k) { k.b.className = 'btn-small ' + (sdKind === k.k ? 'btn-primary' : 'btn-light'); });
+      var vis = rows.filter(shown), by = {};
+      sumLine.textContent = '';
+      sumLine.appendChild(el('b', nf(vis.length) + ' wage list' + (vis.length === 1 ? '' : 's') + (total(vis) ? ' · ' + money(total(vis)) : '')));
+      vis.forEach(function (r) { (by[r.day] = by[r.day] || []).push(r); });
+      var days = Object.keys(by).sort(function (a, b) { return (a || '9') < (b || '9') ? -1 : 1; });
+      if (!days.length) listBox.appendChild(el('div', 'No wage list here.', 'muted'));
+      days.forEach(function (day, i) {
+        var l = by[day], det = el('details', null, 'wlp-g'), head = el('summary'), body = el('div', null, 'wlp-b'), age = l[0].age;
+        head.appendChild(el('b', day ? fmtDay(day) : 'Date not known'));
+        head.appendChild(el('span', nf(l.length) + ' WL' + (total(l) ? ' · ' + money(total(l)) : '') + (age != null ? ' · ' + (age > 0 ? nf(age) + (age === 1 ? ' day ago' : ' days ago') : 'today') : ''), 'muted'));
+        det.appendChild(head);
+        if (notes && day) noteBox(det, head, { list: notes, label: fmtDay(day), mine: function (n) { return n.date === day; },
+          make: function (t) { return { date: day, note: t }; },
+          put: function (t) { return SB.rpc('admin_wl_date_note_save', { p_gp_id: gpId, p_date: day, p_note: t }); } });
+        var filled = false;
+        function fill() {   // rows are built only when the day is opened
+          if (filled || !det.open) return; filled = true;
+          l.forEach(function (r) {
+            var x = r.x, line = el('div', null, 'wlp-s'), info = el('span');
+            info.appendChild(el('b', shortWl(x.wl)));
+            if (x.code) info.appendChild(el('span', shortCode(x.code), 'pp-code'));
+            if (x.name) info.appendChild(el('small', x.name, 'muted'));
+            var right = el('span');
+            if (r.pba) right.appendChild(tag('PBA', 't1'));
+            if (x.hold) right.appendChild(tag('⏸ Hold', 'bad'));
+            right.appendChild(el('b', x.amt != null ? money(x.amt) + (x.amtFrom === 'wlc' ? ' ⚖' : '') : '—'));
+            line.appendChild(info); line.appendChild(right); body.appendChild(line);
+          });
+        }
+        det.addEventListener('toggle', function () { open[day] = det.open; fill(); });
+        det.appendChild(body);
+        det.open = open[day] != null ? open[day] : (i === 0 || !!sdQ.trim());
+        fill();
+        listBox.appendChild(det);
+      });
+    }
+    wrap.appendChild(cardBox); wrap.appendChild(tools); wrap.appendChild(sumLine); wrap.appendChild(listBox);
+    paint();
+    return wrap;
   }
   function wlPeriodList(rows) {
     var wrap = el('div', null, 'wlp'), groups = wlGroups(rows), gpKey = gp() || 0;
@@ -964,10 +1050,7 @@
     }
     if (key === 'send') {
       if (!m.send.items.length) { box.appendChild(el('div', m.send.at ? 'No wage list is waiting to be sent.' : 'Open Send Wagelist For Payment on the portal with K-Desk once.', 'muted')); return box; }
-      box.appendChild(table(['Wage list', 'FY', 'Work code', 'Amount', ''], m.send.items.map(function (x) {
-        return [shortWl(x.wl), x.scope || '', x.code ? el('span', shortCode(x.code), 'pp-code') : x.pba ? tag('PBA', 't1') : '—', x.amt != null ? money(x.amt) + (x.amtFrom === 'wlc' ? ' ⚖' : '') : '—',
-                x.hold ? tag('⏸ Hold', 'bad') : ''];
-      })));
+      box.appendChild(sendList(m));
       if (m.send.items.some(function (x) { return x.amtFrom === 'wlc'; })) box.appendChild(el('div', '⚖ = amount taken from the WL Caste report of that wage list.', 'muted'));
       return box;
     }

@@ -487,7 +487,7 @@
       var bm = blockedMap(), acc = [['Work code', 'Tried on', 'Job card', 'Applicant', 'Name', 'Account status']];
       var open = {}; (m.mrRows || []).forEach(function (x) { if (x.s === 'wl_pending') open[String(x.code).toUpperCase()] = 1; });
       Object.keys(open).forEach(function (c) { var b = bm[c]; if (!b) return;
-        ((b.people || []).length ? b.people : [{}]).forEach(function (x) { acc.push([c, fmtDay(b.at), x.jc || '', x.ap || '', x.name || '', x.jc ? personText(x) : 'account-এর জন্য আটকে']); });
+        ((b.people || []).length ? b.people : [{}]).forEach(function (x) { acc.push([c, fmtDay(b.at), x.jc || '', x.ap || '', x.name || '', x.jc ? personText(x) : 'Held for account']); });
       });
       if (acc.length > 1) out.push({ name: 'Tried - account', rows: acc });
       return out;
@@ -608,11 +608,11 @@
   }
   function blockedText(b) {
     var p = b.people || [], u = p.filter(function (x) { return x.updated; }).length, d = fmtDay(b.at);
-    if (blockedState(b) === 'retry') return '✅ A/c updated · আবার try করুন';
-    return '⚠ ' + d + ' · A/c আটকে' + (p.length ? ' ' + p.length + ' জন' + (u ? ' (' + u + ' updated)' : '') : '');
+    if (blockedState(b) === 'retry') return '✅ A/c updated · try again';
+    return '⚠ ' + d + ' · A/c held' + (p.length ? ' · ' + p.length + (p.length > 1 ? ' people' : ' person') + (u ? ' (' + u + ' updated)' : '') : '');
   }
   function personText(x) {
-    return x.updated ? 'Account updated' : x.noac ? (x.has ? 'Gram Setu-তে A/C আছে, portal-এ নেই' : 'A/C নেই') : 'A/C সমস্যা' + (x.ac4 ? ' · …' + x.ac4 : '');
+    return x.updated ? 'Account updated' : x.noac ? (x.has ? 'A/C in Gram Setu, not on portal' : 'No A/C') : 'A/C problem' + (x.ac4 ? ' · …' + x.ac4 : '');
   }
   // v275: K-Desk's answer for a work + period (Admin jobs); 'sent' = job made, no answer yet
   function resultMap() { var m = {}; ((((pp.data || {}).kdres) || {}).works || []).forEach(function (x) { m[String(x.code).toUpperCase() + '|' + x.from + '|' + x.to] = x; }); return m; }
@@ -625,20 +625,20 @@
   }
   function resultTag(state, r) {
     if (!r) return null;
-    if (state === 'done') { var n = /WL0*(\d+)$/.exec(r.wl); return tag('✅ হয়েছে' + (r.wl ? ' · WL ' + (n ? n[1] : r.wl) : ''), 't3'); }
-    if (state === 'sent') return tag('⏳ K-Desk-এ পাঠানো · ফল আসেনি', 't1');
-    if (state === 'check') return tag(r.result === 'check' ? '❓ নিশ্চিত না · portal-এ দেখুন' : r.result === 'skipped' ? '↷ Portal-এর list-এ পায়নি' : '✗ হয়নি', r.result === 'skipped' ? 't1' : 'bad');
+    if (state === 'done') { var n = /WL0*(\d+)$/.exec(r.wl); return tag('✅ Done' + (r.wl ? ' · WL ' + (n ? n[1] : r.wl) : ''), 't3'); }
+    if (state === 'sent') return tag('⏳ Sent to K-Desk · no result yet', 't1');
+    if (state === 'check') return tag(r.result === 'check' ? '❓ Not sure · check on portal' : r.result === 'skipped' ? '↷ Not in the portal list' : '✗ Failed', r.result === 'skipped' ? 't1' : 'bad');
     return null;
   }
   function jobsBox() {
     var list = (((pp.data || {}).kdres) || {}).jobs || [];
     if (!list.length) return null;
-    var box = el('details', null, 'wlp-b wlp-jobs'); box.appendChild(el('summary', 'K-Desk job-এর হিসাব (শেষ ৩ দিন)'));
-    var words = [['generated', '✅ হয়েছে '], ['held', '⚠ আটকেছে '], ['check', '❓ নিশ্চিত না '], ['skipped', '↷ list-এ নেই '], ['error', '✗ error '], ['message', '✗ হয়নি ']];
+    var box = el('details', null, 'wlp-b wlp-jobs'); box.appendChild(el('summary', 'K-Desk job summary (last 3 days)'));
+    var words = [['generated', '✅ Done '], ['held', '⚠ Held '], ['check', '❓ Not sure '], ['skipped', '↷ Not in list '], ['error', '✗ Error '], ['message', '✗ Failed ']];
     list.forEach(function (j) {
       var n = j.n || {}, got = words.filter(function (w) { return n[w[0]]; }).map(function (w) { return w[1] + nf(n[w[0]]); });
       var done = words.reduce(function (t, w) { return t + (n[w[0]] || 0); }, 0);
-      if (done < j.total) got.push((j.open ? '⏳ ফল আসেনি ' : 'বাকি ') + nf(j.total - done));
+      if (done < j.total) got.push((j.open ? '⏳ No result yet ' : 'Left ') + nf(j.total - done));
       var at = new Date(j.at), line = el('div');
       line.appendChild(el('span', '#' + j.id + ' · ' + fmtDay(j.at) + ' ' + at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) + ' · ' + nf(j.total) + ' work · ' + got.join(' · ')));
       box.appendChild(line);
@@ -647,9 +647,9 @@
   }
   // 'todo' = everything K-Desk has not made yet; the cards group the work states by what to do next
   var wlShow = 'todo', wlKind = 'all', wlQ = '';
-  var WL_CARDS = [['ready', '🟢 পাঠানোর জন্য তৈরি', ['new', 'retry']], ['account', '🔴 Account ঠিক করতে হবে', ['blocked']],
-    ['look', '🟡 ফল / portal দেখুন', ['check', 'sent']], ['done', '✅ হয়ে গেছে', ['done']]];
-  var WL_SUB = { new: 'Try হয়নি', retry: 'আবার try করার মতো', check: 'হয়নি / দেখুন', sent: 'ফল আসেনি' };
+  var WL_CARDS = [['ready', '🟢 Ready to send', ['new', 'retry']], ['account', '🔴 Fix account', ['blocked']],
+    ['look', '🟡 Check result / portal', ['check', 'sent']], ['done', '✅ Done', ['done']]];
+  var WL_SUB = { new: 'Not tried', retry: 'Ready to retry', check: 'Failed / check', sent: 'No result yet' };
   function wlInView(st, view) {
     if (view === 'all') return true;
     if (view === 'todo') return st !== 'done';
@@ -703,11 +703,11 @@
     // v275: Select all and the period tick leave out works K-Desk already made (tick one by hand if needed)
     function pickable(g, j) { return shown(g, j) && found(g, j) && (wlShow === 'done' || stateOf(g, j) !== 'done'); }
     var cards = el('div', null, 'wlp-cards'), tools = el('div', null, 'wlp-sum'), subs = el('div', null, 'wlp-sum');
-    var none = el('div', 'এখানে কোনো work নেই।', 'muted');
-    var find = el('input'); find.type = 'search'; find.className = 'wlp-q'; find.placeholder = 'নাম, work code, MR বা job card খুঁজুন'; find.value = wlQ; find.setAttribute('aria-label', 'Search works');
+    var none = el('div', 'No works here.', 'muted');
+    var find = el('input'); find.type = 'search'; find.className = 'wlp-q'; find.placeholder = 'Search name, work code, MR or job card'; find.value = wlQ; find.setAttribute('aria-label', 'Search works');
     find.addEventListener('input', function () { wlQ = find.value; paint(); });
     tools.appendChild(find);
-    var kinds = [['all', 'সব scheme'], ['iay', 'IAY'], ['other', 'অন্য']].map(function (k) {
+    var kinds = [['all', 'All schemes'], ['iay', 'IAY'], ['other', 'Other']].map(function (k) {
       var x = el('button', k[1]); x.type = 'button'; tools.appendChild(x);
       x.addEventListener('click', function () { wlKind = k[0]; applyShow(); });
       return { k: k[0], b: x };
@@ -726,9 +726,9 @@
         x.appendChild(el('span', c[1])); x.appendChild(el('b', nf(n))); x.appendChild(el('small', amt ? money(amt) : '—'));
         x.addEventListener('click', function () { wlShow = on ? 'todo' : c[0]; applyShow(); });
         cards.appendChild(x);
-        if (on && c[2].length > 1) { chip('সবগুলো', c[0]); c[2].forEach(function (st) { chip(WL_SUB[st], st); }); }
+        if (on && c[2].length > 1) { chip('All in this card', c[0]); c[2].forEach(function (st) { chip(WL_SUB[st], st); }); }
       });
-      chip('বাকি সব', 'todo'); chip('হয়ে যাওয়া সহ সব', 'all');
+      chip('All pending', 'todo'); chip('All incl. done', 'all');
       kinds.forEach(function (k) { k.b.className = 'btn-small ' + (wlKind === k.k ? 'btn-primary' : 'btn-light'); });
     }
     // Account card: the same held works seen person by person — each person once, the most blocking first
@@ -755,8 +755,8 @@
       if (folk.style.display) return;
       var d = people(), q = wlQ.trim().toLowerCase();
       var det = el('details', null, 'wlp-g'); det.open = folkOpen; det.addEventListener('toggle', function () { folkOpen = det.open; });
-      var sum = el('summary'); sum.appendChild(el('b', 'ব্যক্তি অনুযায়ী'));
-      sum.appendChild(el('span', d.rows.length ? nf(d.rows.length) + ' জনের account ঠিক করলে ' + nf(d.works) + ' টা work ছাড়বে' : 'কারও নাম জানা নেই', 'muted'));
+      var sum = el('summary'); sum.appendChild(el('b', 'By person'));
+      sum.appendChild(el('span', d.rows.length ? 'Fix ' + nf(d.rows.length) + (d.rows.length > 1 ? ' accounts' : ' account') + ' to free ' + nf(d.works) + (d.works > 1 ? ' works' : ' work') : 'No names known', 'muted'));
       det.appendChild(sum);
       var body = el('div', null, 'wlp-b');
       if (d.rows.length) body.appendChild(dlButton(function () {
@@ -768,10 +768,10 @@
         var line = el('div'), info = el('span'); info.appendChild(el('b', p.x.name || '—')); info.appendChild(el('small', ' ' + p.x.jc + (p.x.ap ? ' #' + p.x.ap : ''), 'muted'));
         info.title = p.works.map(function (c) { return shortCode(c) + ' ' + d.names[c]; }).join('\n');
         line.appendChild(info);
-        var marks = el('span'); marks.appendChild(tag(personText(p.x), 'bad')); marks.appendChild(tag(nf(p.works.length) + ' work আটকে', 't1')); line.appendChild(marks);
+        var marks = el('span'); marks.appendChild(tag(personText(p.x), 'bad')); marks.appendChild(tag(nf(p.works.length) + (p.works.length > 1 ? ' works held' : ' work held'), 't1')); line.appendChild(marks);
         body.appendChild(line);
       });
-      var note = [d.done ? nf(d.done) + ' জনের account update হয়ে গেছে, তাই list-এ নেই' : '', d.noName ? nf(d.noName) + ' টা work-এ কার account জানা নেই' : ''].filter(Boolean).join(' · ');
+      var note = [d.done ? nf(d.done) + ' already updated, so not listed' : '', d.noName ? nf(d.noName) + ' work(s) with no account name' : ''].filter(Boolean).join(' · ');
       if (note) body.appendChild(el('small', note, 'muted'));
       det.appendChild(body); folk.appendChild(det);
     }
@@ -809,7 +809,7 @@
       });
       var hid = all.filter(function (a) { return wlPick[a.key] && a.wrap.style.display === 'none'; }).length;
       sumText.textContent = n ? nf(n) + (n > 1 ? ' jobs' : ' job') + ' ticked · ' + nf(Object.keys(per).length) + (Object.keys(per).length > 1 ? ' periods' : ' period') + ' · ' + nf(mr) + ' MR' + (amt ? ' · ' + money(amt) : '') : 'No work ticked';
-      if (hid) sumText.textContent += ' · ' + nf(hid) + ' টা search-এর বাইরে ticked';
+      if (hid) sumText.textContent += ' · ' + nf(hid) + ' ticked but hidden by search';
       clear.disabled = send.disabled = !n;
       every.disabled = n >= 200 || !all.some(function (a) { return !wlPick[a.key] && pickable(a.group, a.job); });
     }
@@ -840,8 +840,8 @@
         if (st === 'done' || st === 'sent') b = null;   // the newer K-Desk answer replaces the old account mark
         if (rt) { if (r.msg) rt.title = r.msg; mid.appendChild(rt); }
         if (b) mid.appendChild(tag(blockedText(b), blockedState(b) === 'retry' ? 't3' : 'bad'));
-        else if (!rt && r && st === 'blocked') mid.appendChild(tag('⚠ A/c আটকে', 'bad'));
-        if (j.noAmt && isPba(j.code)) mid.appendChild(tag('Payment only বাকি' + (j.noAmt > 1 ? ' ' + j.noAmt + ' MR' : ''), 'bad'));
+        else if (!rt && r && st === 'blocked') mid.appendChild(tag('⚠ A/c held', 'bad'));
+        if (j.noAmt && isPba(j.code)) mid.appendChild(tag('Payment only pending' + (j.noAmt > 1 ? ' ' + j.noAmt + ' MR' : ''), 'bad'));
         if (j.kd) mid.appendChild(tag(j.kd + ' MR saved by K-Desk', 't3'));
         if (twoPeriods(j.code)) mid.appendChild(tag('⚠ ' + periodsOf[j.code] + ' periods', 't1'));
         var end = el('span', null, 'wlp-a');
@@ -849,7 +849,7 @@
         row.appendChild(box); row.appendChild(mid); row.appendChild(end);
         var item = el('div'); item.appendChild(row);
         if (b && (b.people || []).length) {
-          var who = el('details', null, 'wlp-b'); who.appendChild(el('summary', 'কার account দেখুন'));
+          var who = el('details', null, 'wlp-b'); who.appendChild(el('summary', 'Show accounts'));
           b.people.forEach(function (x) { var line = el('div'); line.appendChild(el('span', (x.name || '—') + ' · ' + x.jc + (x.ap ? ' #' + x.ap : ''))); line.appendChild(tag(personText(x), x.updated ? 't3' : 'bad')); who.appendChild(line); });
           item.appendChild(who);
         }

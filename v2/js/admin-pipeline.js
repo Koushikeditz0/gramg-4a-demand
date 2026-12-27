@@ -904,18 +904,16 @@
       box.appendChild(b); return box;
     }
     if (key === 'gen') {
+      if (m.rep) {   // one list only: the period-wise list (MR-wise report) replaces the flat work list above
+        box.appendChild(el('div', 'PBA MRs have no e-MB amount. The amount here is what K-Desk Payment only saved on the MR (sent to Gram Setu when it saves).', 'muted'));
+        var wlp = m.mrRows.filter(function (x) { return x.s === 'wl_pending'; });
+        box.appendChild(wlp.length ? wlPeriodList(wlp) : el('div', m.gen.at ? 'No work is waiting for a wage list.' : 'Open Generate Wagelist on the portal with K-Desk once.', 'muted'));
+        return box;
+      }
       if (!m.gen.items.length) box.appendChild(el('div', m.gen.at ? 'No work is waiting for a wage list.' : 'Open Generate Wagelist on the portal with K-Desk once.', 'muted'));
       else box.appendChild(table(['Work code', 'Work', 'Note'], m.gen.items.map(function (x) {
         return [el('span', shortCode(x.code), 'pp-code'), x.name || '', x.held > 0 ? tag(x.held + ' held back · A/c', 'bad') : tag('WL pending', 't2')];
       })));
-      if (m.rep) {   // MRs already filled, no wage list yet (MR-wise report)
-        box.appendChild(el('div', 'PBA MRs have no e-MB amount. The amount here is what K-Desk Payment only saved on the MR (sent to Gram Setu when it saves).', 'muted'));
-        var h = el('div', 'Filled MRs waiting for a wage list, by working period (MR-wise report)', 'muted'); h.style.margin = '10px 0 4px'; h.style.fontWeight = '600';
-        box.appendChild(h);
-        var wlp = m.mrRows.filter(function (x) { return x.s === 'wl_pending'; });
-        box.appendChild(wlp.length ? wlPeriodList(wlp) : el('div', 'Nothing here.', 'muted'));
-        return box;
-      }
       return box;
     }
     if (key === 'send') {

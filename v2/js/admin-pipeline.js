@@ -124,8 +124,10 @@
     var blocked = SB.rpc('admin_wl_blocked', { p_gp_id: g }).then(function (x) { return x || []; }, function () { return []; });
     // v275: what K-Desk did with each sent work ({} when the SQL is not run yet)
     var kdres = SB.rpc('admin_wl_results', { p_gp_id: g }).then(function (x) { return x || {}; }, function () { return {}; });
+    // v276: notes on working periods (null when the SQL is not run yet → no Note button)
+    var notes = SB.rpc('admin_wl_notes', { p_gp_id: g }).then(function (x) { return x || []; }, function () { return null; });
     SB.rpc('admin_pipeline', { p_gp_id: g }).then(function (d) {
-      return mrs.then(function (r) { (d = d || {}).mrRep = r; return holds; }).then(function (h) { d.holds = h; return pay; }).then(function (p) { d.pay = p; return blocked; }).then(function (b) { d.blocked = b; return kdres; }).then(function (k) { d.kdres = k; return d; });
+      return mrs.then(function (r) { (d = d || {}).mrRep = r; return holds; }).then(function (h) { d.holds = h; return pay; }).then(function (p) { d.pay = p; return blocked; }).then(function (b) { d.blocked = b; return kdres; }).then(function (k) { d.kdres = k; return notes; }).then(function (n) { d.wlNotes = n; return d; });
     }).then(function (d) {
       loading(''); if (pp.gp !== g) return;
       $('ppSetup').textContent = ''; pp.data = d || {}; render();
@@ -670,6 +672,44 @@
       var m = {}; (rows || []).forEach(function (x) { if (x.name) m[String(x.wc).toUpperCase()] = x.name; }); return m;
     }, function () { delete benBy[pre]; return {}; }));
   }
+  // v276: one note per working period, shown in the period's heading even when it is closed
+  var NOTE_QUICK = ['PBA', 'Non-PBA', '1st page', '2nd page', '3rd page'];
+  function periodNote(det, head, g) {
+    var list = (pp.data || {}).wlNotes;
+    if (!list || !g.from || !g.to) return;
+    var gpId = pp.gp;
+    function mine(n) { return n.from === g.from && n.to === g.to; }
+    var btn = el('button', '', 'btn-light btn-small wlp-nbtn'), view = el('div', null, 'wlp-note'); btn.type = 'button';
+    var box = el('div', null, 'wlp-edit'), area = el('textarea'), quick = el('div', null, 'wlp-sum'), save = el('button', 'Save', 'btn-primary btn-small'), cancel = el('button', 'Cancel', 'btn-light btn-small');
+    save.type = cancel.type = 'button'; area.rows = 3; area.maxLength = 500; area.placeholder = 'Note for this period'; area.setAttribute('aria-label', 'Note for ' + g.label);
+    function text() { var n = list.filter(mine)[0]; return n ? n.note : ''; }
+    function draw() {
+      var t = text(); view.textContent = t ? '📝 ' + t : ''; view.style.display = t ? '' : 'none';
+      btn.textContent = t ? '📝 Edit' : '📝 Note';
+    }
+    function close() { box.style.display = 'none'; }
+    btn.addEventListener('click', function (e) {
+      e.preventDefault(); e.stopPropagation();
+      if (box.style.display === 'none') { det.open = true; area.value = text(); box.style.display = ''; area.focus(); } else close();
+    });
+    NOTE_QUICK.forEach(function (w) {
+      var b = el('button', '+ ' + w, 'btn-light btn-small'); b.type = 'button'; quick.appendChild(b);
+      b.addEventListener('click', function () { var v = area.value.trim(); area.value = (v ? v + ' · ' : '') + w; area.focus(); });
+    });
+    cancel.addEventListener('click', close);
+    save.addEventListener('click', function () {
+      save.disabled = true;
+      SB.rpc('admin_wl_note_save', { p_gp_id: gpId, p_from: g.from, p_to: g.to, p_note: area.value }).then(function (r) {
+        save.disabled = false;
+        for (var i = list.length - 1; i >= 0; i--) if (mine(list[i])) list.splice(i, 1);
+        if (r && r.note) list.push({ from: g.from, to: g.to, note: r.note });
+        close(); draw(); status(r && r.note ? 'Note saved.' : 'Note removed.', 'ok');
+      }, function (e) { save.disabled = false; status(errText(e), 'err'); });
+    });
+    var acts = el('div', null, 'wlp-sum'); acts.appendChild(save); acts.appendChild(cancel);
+    box.appendChild(area); box.appendChild(quick); box.appendChild(acts); close(); draw();
+    head.appendChild(btn); head.appendChild(view); det.appendChild(box);
+  }
   function wlPeriodList(rows) {
     var wrap = el('div', null, 'wlp'), groups = wlGroups(rows), gpKey = gp() || 0;
     var sum0 = el('div', null, 'wlp-sum'), sumText = el('b'), clear = el('button', 'Clear', 'btn-light btn-small'); clear.type = 'button';
@@ -830,6 +870,7 @@
       head.appendChild(g.head); head.appendChild(el('b', g.label));
       g.sum = el('span', '', 'muted'); head.appendChild(g.sum);
       det.appendChild(head);
+      periodNote(det, head, g);
       g.list.forEach(function (j) {
         var row = el('label', null, 'wlp-j'), box = el('input'), k = key(g, j); box.type = 'checkbox';
         box.addEventListener('change', function () { if (box.checked) wlPick[k] = 1; else delete wlPick[k]; refresh(); });

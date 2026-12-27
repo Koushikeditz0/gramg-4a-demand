@@ -731,6 +731,50 @@
       chip('বাকি সব', 'todo'); chip('হয়ে যাওয়া সহ সব', 'all');
       kinds.forEach(function (k) { k.b.className = 'btn-small ' + (wlKind === k.k ? 'btn-primary' : 'btn-light'); });
     }
+    // Account card: the same held works seen person by person — each person once, the most blocking first
+    var folk = el('div', null, 'wlp-folk'), folkOpen = true;
+    function people() {
+      var codes = {}, who = {}, noName = 0, done = 0;
+      groups.forEach(function (g) { g.list.forEach(function (j) { if (wlInKind(j.code) && stateOf(g, j) === 'blocked') codes[String(j.code).toUpperCase()] = j.name; }); });
+      Object.keys(codes).forEach(function (c) {
+        var list = (bm[c] || {}).people || [], left = list.filter(function (x) { return !x.updated; });
+        if (!list.length) noName++;
+        done += list.length - left.length;
+        left.forEach(function (x) {
+          var k = String(x.jc).toUpperCase() + '#' + (x.ap || x.name), p = who[k] || (who[k] = { x: x, works: [] });
+          p.works.push(c);
+        });
+      });
+      var rows = Object.keys(who).map(function (k) { return who[k]; }).sort(function (a, b) { return b.works.length - a.works.length || String(a.x.name).localeCompare(String(b.x.name)); });
+      var held = {}; rows.forEach(function (p) { p.works.forEach(function (c) { held[c] = 1; }); });
+      return { rows: rows, works: Object.keys(held).length, noName: noName, done: done, names: codes };
+    }
+    function drawPeople() {
+      folk.textContent = '';
+      folk.style.display = wlShow === 'blocked' || wlShow === 'account' ? '' : 'none';
+      if (folk.style.display) return;
+      var d = people(), q = wlQ.trim().toLowerCase();
+      var det = el('details', null, 'wlp-g'); det.open = folkOpen; det.addEventListener('toggle', function () { folkOpen = det.open; });
+      var sum = el('summary'); sum.appendChild(el('b', 'ব্যক্তি অনুযায়ী'));
+      sum.appendChild(el('span', d.rows.length ? nf(d.rows.length) + ' জনের account ঠিক করলে ' + nf(d.works) + ' টা work ছাড়বে' : 'কারও নাম জানা নেই', 'muted'));
+      det.appendChild(sum);
+      var body = el('div', null, 'wlp-b');
+      if (d.rows.length) body.appendChild(dlButton(function () {
+        var all = people(), sh = [['Name', 'Job card', 'Applicant', 'Problem', 'Works held', 'Work codes']];
+        all.rows.forEach(function (p) { sh.push([p.x.name || '', p.x.jc, p.x.ap || '', personText(p.x), p.works.length, p.works.join(', ')]); });
+        saveSheets([{ name: 'Account to fix', rows: sh }], 'Account_to_fix');
+      }));
+      d.rows.filter(function (p) { return !q || (p.x.name + ' ' + p.x.jc + ' ' + p.works.join(' ')).toLowerCase().indexOf(q) >= 0; }).forEach(function (p) {
+        var line = el('div'), info = el('span'); info.appendChild(el('b', p.x.name || '—')); info.appendChild(el('small', ' ' + p.x.jc + (p.x.ap ? ' #' + p.x.ap : ''), 'muted'));
+        info.title = p.works.map(function (c) { return shortCode(c) + ' ' + d.names[c]; }).join('\n');
+        line.appendChild(info);
+        var marks = el('span'); marks.appendChild(tag(personText(p.x), 'bad')); marks.appendChild(tag(nf(p.works.length) + ' work আটকে', 't1')); line.appendChild(marks);
+        body.appendChild(line);
+      });
+      var note = [d.done ? nf(d.done) + ' জনের account update হয়ে গেছে, তাই list-এ নেই' : '', d.noName ? nf(d.noName) + ' টা work-এ কার account জানা নেই' : ''].filter(Boolean).join(' · ');
+      if (note) body.appendChild(el('small', note, 'muted'));
+      det.appendChild(body); folk.appendChild(det);
+    }
     // search only hides rows (ticks stay); a card or scheme change also unticks what it hides
     function paint() {
       var any = false;
@@ -742,6 +786,7 @@
         if (wlQ.trim() && vis.length) g.det.open = true;
       });
       none.style.display = any ? 'none' : '';
+      drawPeople();
       refresh();
     }
     function applyShow() {
@@ -750,6 +795,7 @@
     }
     wrap.appendChild(cards); wrap.appendChild(tools); wrap.appendChild(subs);
     var jb = jobsBox(); if (jb) wrap.appendChild(jb);
+    wrap.appendChild(folk);
     wrap.appendChild(sum0); wrap.appendChild(none);   // Select all / Send sit right above the list
     function refresh() {
       var n = 0, mr = 0, amt = 0, per = {};

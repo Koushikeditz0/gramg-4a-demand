@@ -355,6 +355,7 @@
                : (dl != null && dl > 0 ? L('period শেষ ' + dl + ' দিন আগে', 'period ended ' + dl + (dl === 1 ? ' day' : ' days') + ' ago')
                  : p.fillToday ? L('period আজ শেষ', 'period ends today') : L('period শেষ', 'period ended')) + (p.fillPbaOnly ? ' · PBA' : ''),
              state: fillLate ? 'late' : 'idle', tab: 'pipeline', days: dl });
+    function nf(n) { return n == null ? '—' : Number(n).toLocaleString('en-IN'); }
     var genVal = p.gen != null ? p.gen : p.genPortal;
     var genNote = p.gen != null
       ? L('MR-wise report · ' + nf(p.genPeriods) + ' WL (work + period)', 'MR-wise report · ' + nf(p.genPeriods) + ' WL (work + period)')

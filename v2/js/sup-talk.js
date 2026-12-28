@@ -95,7 +95,7 @@
       markRead();
     }, function (e) {
       if (missing(e)) { $('tkList').innerHTML = '<div class="tk-empty">Setu Talk এখনো চালু হয়নি। Admin-কে জানান।</div>'; return; }
-      if (first) $('tkList').innerHTML = '<div class="tk-empty">' + errText(e) + '</div>';
+      if (first) { $('tkList').textContent = ''; $('tkList').appendChild(el('div', errText(e), 'tk-empty')); }   // server text is never HTML
     });
   }
   function loadOlder() {

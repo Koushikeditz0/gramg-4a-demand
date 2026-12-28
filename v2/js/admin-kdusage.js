@@ -66,9 +66,10 @@
       ku.badgeAsked = true;
       var t = iso(new Date());
       SB.rpc('admin_kdesk_usage', { p_from: t, p_to: t }).then(function (d) { badge(d && d.tries7); }, function () {});
+      access();
     }
   }
-  function badge(n) { var b = $('kuBadge'); n = Number(n) || 0; b.textContent = n ? String(n) : ''; b.classList.toggle('hidden', !n); }
+  function badge(n) { var b = $('kuBadge'); if (n !== undefined) ku.tries7 = Number(n) || 0; n = (ku.tries7 || 0) + (ku.waiting || 0); b.textContent = n ? String(n) : ''; b.classList.toggle('hidden', !n); }
   if (window.AdminMe) showTab(window.AdminMe);
   document.addEventListener('admin:me', function (e) { showTab(e.detail); });
 
@@ -92,6 +93,7 @@
   $('kuXlsx').addEventListener('click', excel);
 
   function load() {
+    access();
     var r = range();
     loading('Loading K-Desk usage...');
     SB.rpc('admin_kdesk_usage', { p_from: r[0], p_to: r[1] }).then(function (d) {
@@ -271,6 +273,45 @@
       body.appendChild(tr);
     });
   }
+  // PC approval (SQL v279). No function yet = the card stays hidden.
+  function access() {
+    SB.rpc('admin_kdesk_pcs').then(function (list) {
+      list = list || [];
+      ku.waiting = list.filter(function (p) { return p.status === 'pending' && p.kind === 'trial'; }).length; badge();
+      var body = $('kuAccBody'); body.innerHTML = ''; $('kuAccess').classList.toggle('hidden', !list.length);
+      list.forEach(function (p) {
+        var tr = el('tr');
+        td(tr, ago(p.last_seen));
+        var c = td(tr, null, 'gn'); c.appendChild(el('b', p.gp_name || 'GP not known')); c.appendChild(el('small', p.gp_code || ''));
+        td(tr, p.device_id);
+        td(tr, p.kind === 'key' ? 'Key' : 'Trial');
+        td(tr, p.version || '—');
+        var live = p.status === 'approved' && new Date(p.until) > new Date();
+        var st = td(tr, null);
+        if (p.status === 'blocked') st.appendChild(el('span', 'Blocked', 'ku-st lock'));
+        else if (p.kind === 'key') st.appendChild(el('span', 'Has key', 'ku-st ok'));
+        else if (live) st.appendChild(el('span', 'Trial till ' + new Date(p.until).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }), 'ku-st ok'));
+        else st.appendChild(el('span', p.status === 'approved' ? 'Trial ended' : 'Waiting', 'ku-st warn'));
+        var act = td(tr, null);
+        function btn(label, action, cls) { var b = el('button', label, cls + ' btn-small'); b.onclick = function () { setPc(p, action); }; act.appendChild(b); act.appendChild(document.createTextNode(' ')); }
+        if (p.status === 'blocked') btn('Unblock', 'unblock', 'btn-light');
+        else {
+          if (p.kind === 'trial' && !live) btn(p.status === 'approved' ? 'Approve again' : 'Approve 3 days', 'approve', 'btn-primary');
+          btn('Block', 'block', 'btn-light');
+        }
+        body.appendChild(tr);
+      });
+    }, function () { $('kuAccess').classList.add('hidden'); });
+  }
+  function setPc(p, action) {
+    var who = (p.gp_name ? p.gp_name + ' · ' : '') + p.device_id;
+    if (action === 'block' && !confirm('Block K-Desk on this PC?\n' + who)) return;
+    loading('Saving...');
+    SB.rpc('admin_kdesk_pc_set', { p_device: p.device_id, p_action: action }).then(function () {
+      loading(''); status({ approve: 'Approved for 3 days: ', block: 'Blocked: ', unblock: 'Unblocked: ' }[action] + who, 'ok'); access();
+    }, function (e) { loading(''); status(errText(e), 'err'); });
+  }
+
   function licGps(lgps, nm, names) {
     return String(lgps || '').split(',').map(function (c) {
       var g = norm(c); if (!g) return '';

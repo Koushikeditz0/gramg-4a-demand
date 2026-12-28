@@ -248,7 +248,9 @@
     lang = l; store(LANG_KEY, l);
     [].forEach.call($('tdLang').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.dataset.l === l); });
     if (current === 'today') document.documentElement.lang = l;
-    $('tdTodoH').textContent = L('আপনার জন্য অপেক্ষা', 'Waiting for you');
+    $('tdTodoH').textContent = L('আজ আগে কী করবেন (Priority Actions)', 'What to do first (Priority Actions)');
+    if ($('tdLoopH')) $('tdLoopH').textContent = L('আটকে থাকা কাজের অটো-কিউ', 'Return & Action Queue (Auto-Sorted)');
+    if ($('tdLoopSub')) $('tdLoopSub').textContent = L('কারণ অনুযায়ী ভাগ — পরের ধাপ তৈরি', 'Grouped by reason — exact next step ready');
     $('tdHealthH').textContent = L('System health', 'System health');
     $('tdRefresh').textContent = L('🔄 Refresh', '🔄 Refresh');
     if (tdLast) renderToday(tdLast.r, tdLast.opt); else if (current === 'today') loadToday();
@@ -324,6 +326,7 @@
     }
     $('tdTodo').innerHTML = ''; $('tdTodo').appendChild(el('div', L('লোড হচ্ছে…', 'Loading…'), 'muted'));
     $('tdHealth').innerHTML = ''; $('tdMoney').innerHTML = ''; $('tdMoney').classList.add('hidden');
+    if ($('tdLoopGrid')) $('tdLoopGrid').innerHTML = '';
   }
   function netBar(text) {
     var N = $('tdNet'); N.innerHTML = ''; N.classList.remove('hidden');
@@ -522,6 +525,77 @@
       var s1 = el('div', null, 'sm'); s1.appendChild(el('b', cnt(p.send, 'WL', 'WL'))); s1.appendChild(document.createTextNode(' · ' + L('Send for payment বাকি', 'not sent for payment yet'))); M.appendChild(s1);
       var s2 = el('div', null, 'sm'); s2.appendChild(document.createTextNode(L('গত 7 দিনে পাঠানো: ', 'Sent in the last 7 days: '))); s2.appendChild(el('b', money(p.sentAmt) + ' · ' + cnt(p.sent || 0, 'WL', 'WL'))); M.appendChild(s2);
     }
+
+    // Return & Action Queue (auto-sorted using existing live Today counts)
+    renderActionQueue(D);
+  }
+
+  function renderActionQueue(D) {
+    var box = $('tdLoopGrid'); if (!box) return;
+    box.innerHTML = '';
+    var p = D.pp || {};
+    var sendN = p.send != null ? Number(p.send) : 0;
+    var genN = p.gen != null ? Number(p.gen) : (p.genPortal != null ? Number(p.genPortal) : 0);
+    var items = [
+      {
+        st: sendN > 0 ? 'ok' : genN > 0 ? 'warn' : 'ok',
+        title: L('Payment ও Wage List', 'Send / Wage List'),
+        tag: sendN > 0 ? L('Send বাকি', 'Send pending') : genN > 0 ? L('WL বাকি', 'WL pending') : L('সব ঠিক', 'Clear'),
+        n: sendN > 0 ? sendN : genN,
+        unit: sendN > 0 ? (p.sendAmt ? 'WLs · ' + money(p.sendAmt) : L('টা WL', 'WLs')) : L('টা work', 'works'),
+        sub: sendN > 0 ? L('Send করলেই payment শুরু হবে', 'Ready to send for payment') : genN > 0 ? L('MR fill হয়েছে, WL বাকি', 'MR filled, WL not generated') : L('কোনো WL বা Send বাকি নেই', 'Nothing waiting in pipeline'),
+        btn: sendN > 0 ? L('Pipeline খুলুন', 'Open Pipeline') : L('Pipeline দেখুন', 'View Pipeline'),
+        tab: 'pipeline'
+      },
+      {
+        st: D.held > 0 ? 'late' : 'ok',
+        title: L('ABPS / Portal আটকানো', 'ABPS / Sync Held'),
+        tag: D.held > 0 ? L('Hold', 'On Hold') : L('সব ঠিক', 'Clear'),
+        n: D.held,
+        unit: L('জন', D.held === 1 ? 'worker' : 'workers'),
+        sub: D.held > 0 ? L('Portal-এ পাওয়া যায়নি · Apply বা Ignore', 'Not found on portal · Apply or Ignore') : L('কোনো ABPS sync আটকে নেই', 'No sync items held'),
+        btn: D.held > 0 ? L('Review করুন', 'Open Fix') : L('দেখুন', 'View'),
+        tab: 'pmiss'
+      },
+      {
+        st: (D.photos + D.marks) > 0 ? 'warn' : 'ok',
+        title: L('Account Copy ও Mark', 'Bank / Account Review'),
+        tag: D.photos > 0 ? L('ছবি বাকি', 'Photos') : D.marks > 0 ? L('Mark বাকি', 'Marks') : L('সব ঠিক', 'Clear'),
+        n: D.photos + D.marks,
+        unit: L('টা কাজ', (D.photos + D.marks) === 1 ? 'item' : 'items'),
+        sub: L(num(D.photos) + ' ছবি · ' + num(D.marks) + ' Expired/Migrant mark', num(D.photos) + ' photos · ' + num(D.marks) + ' marks'),
+        btn: D.photos > 0 ? L('Bank Copy খুলুন', 'Open Photos') : L('Marks খুলুন', 'Open Marks'),
+        tab: D.photos > 0 ? 'photos' : 'marks'
+      },
+      {
+        st: (D.pnew + D.sreq + D.login) > 0 ? 'info' : 'ok',
+        title: L('Supervisor ও নতুন Worker', 'Requests & New Workers'),
+        tag: (D.sreq + D.login) > 0 ? L('অপেক্ষায়', 'Waiting') : D.pnew > 0 ? L('নতুন', 'New') : L('সব ঠিক', 'Clear'),
+        n: D.pnew + D.sreq + D.login,
+        unit: L('টা বাকি', (D.pnew + D.sreq + D.login) === 1 ? 'item' : 'items'),
+        sub: L(num(D.sreq) + ' req · ' + num(D.login) + ' login · ' + num(D.pnew) + ' new', num(D.sreq) + ' req · ' + num(D.login) + ' login · ' + num(D.pnew) + ' new'),
+        btn: D.sreq > 0 ? L('Requests খুলুন', 'Reply') : D.login > 0 ? L('Login দেখুন', 'Review Logins') : L('দেখুন', 'Open'),
+        tab: D.sreq > 0 ? 'sreq' : D.login > 0 ? 'signup' : 'pmiss'
+      }
+    ];
+    items.sort(function (a, b) {
+      var rank = { late: 0, warn: 1, info: 2, ok: 3 };
+      return rank[a.st] - rank[b.st] || b.n - a.n;
+    });
+    items.forEach(function (it) {
+      var card = el('button', null, 'tdq ' + it.st); card.type = 'button';
+      var top = el('div', null, 'tdq-top');
+      top.appendChild(el('span', it.title));
+      top.appendChild(el('span', it.tag));
+      card.appendChild(top);
+      var numEl = el('div', num(it.n), 'tdq-n');
+      numEl.appendChild(el('small', it.unit));
+      card.appendChild(numEl);
+      card.appendChild(el('div', it.sub, 'tdq-sub'));
+      card.appendChild(el('span', it.btn, 'tdq-btn'));
+      card.addEventListener('click', function () { go(it.tab); });
+      box.appendChild(card);
+    });
   }
 
   // keys 1–6 on the Today page open that step's page (not while typing)
@@ -535,7 +609,9 @@
     e.preventDefault(); go(todayFlow[k - 1].tab);
   });
   [].forEach.call($('tdLang').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.dataset.l === lang); });
-  $('tdTodoH').textContent = L('আপনার জন্য অপেক্ষা', 'Waiting for you');
+  $('tdTodoH').textContent = L('আজ আগে কী করবেন (Priority Actions)', 'What to do first (Priority Actions)');
+  if ($('tdLoopH')) $('tdLoopH').textContent = L('আটকে থাকা কাজের অটো-কিউ', 'Return & Action Queue (Auto-Sorted)');
+  if ($('tdLoopSub')) $('tdLoopSub').textContent = L('কারণ অনুযায়ী ভাগ — পরের ধাপ তৈরি', 'Grouped by reason — exact next step ready');
 
   /* ------------------------------ start page ------------------------------ */
   // Today shows at once; a page named in the URL (#photos …) opens when the GP list has loaded

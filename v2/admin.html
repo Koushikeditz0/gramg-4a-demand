@@ -390,6 +390,22 @@
     .tdhelp button{margin-top:6px;}
     .tdmoney h2{margin:0 0 4px;} .tdmoney .big{font-size:var(--gs-fs-xl);font-weight:600;color:var(--gs-ink);letter-spacing:.2px;line-height:1.2;}
     .tdmoney .sm{font-size:var(--gs-fs-sm);color:var(--gs-text);margin-top:2px;} .tdmoney .sm b{color:var(--gs-ink);}
+    /* Today: Return & Action Queue (auto-sorted, uses existing live data) */
+    .tdloop{margin-top:14px;}
+    .tdq-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:8px;}
+    .tdq{background:var(--gs-bg);border:1px solid var(--gs-line);border-radius:12px;padding:11px 12px;display:flex;flex-direction:column;gap:4px;border-top:3px solid var(--gs-line);text-align:left;color:var(--gs-ink);cursor:pointer;}
+    .tdq:hover{box-shadow:0 4px 12px rgba(30,58,95,.09);}
+    .tdq.ok{border-top-color:var(--gs-ok);} .tdq.warn{border-top-color:var(--gs-warn);} .tdq.late{border-top-color:var(--gs-bad);} .tdq.info{border-top-color:var(--gs-primary);}
+    .tdq-top{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:var(--gs-fs-xs);font-weight:var(--gs-fw-bold);}
+    .tdq.ok .tdq-top{color:var(--gs-ok);} .tdq.warn .tdq-top{color:var(--gs-warn);} .tdq.late .tdq-top{color:var(--gs-bad);} .tdq.info .tdq-top{color:var(--gs-primary);}
+    .tdq-n{font-size:var(--gs-fs-xl);font-weight:var(--gs-fw-bold);color:var(--gs-ink);line-height:1.15;}
+    .tdq-n small{font-size:var(--gs-fs-xs);font-weight:var(--gs-fw-semi);color:var(--gs-muted);margin-left:4px;}
+    .tdq-sub{font-size:var(--gs-fs-xs);color:var(--gs-text);min-height:16px;}
+    .tdq-btn{margin-top:6px;display:inline-flex;justify-content:center;align-items:center;width:100%;padding:6px 10px;border-radius:9px;font-size:var(--gs-fs-xs);font-weight:var(--gs-fw-bold);background:var(--accent-bg);color:var(--accent);}
+    .tdq.info .tdq-btn{background:var(--gs-primary-soft);color:var(--gs-primary);}
+    .tdq.ok .tdq-btn{background:var(--gs-primary);color:var(--gs-on);}
+    @media (max-width:1100px){ .tdq-grid{grid-template-columns:repeat(2,minmax(0,1fr));} }
+    @media (max-width:600px){ .tdq-grid{grid-template-columns:1fr;} }
 
     @media (min-width:900px){
       .app{grid-template-columns:260px 1fr;}
@@ -2389,7 +2405,7 @@
 <script src="./js/admin-masterdata.js?v=20261129b"></script>
 <script src="./js/admin-kdusage.js?v=20261217d"></script>
 <script src="./js/admin-qlinks.js?v=20261219a"></script>
-<script src="./js/admin-shell.js?v=20261227b"></script>
+<script src="./js/admin-shell.js?v=20261228a"></script>
 <script src="./js/admin-search.js?v=20261215a"></script>
 <script src="./js/admin-simple.js?v=20261219q"></script>
 </body>

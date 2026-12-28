@@ -348,13 +348,14 @@
     .hero-bridge{position:absolute;right:150px;bottom:-2px;width:300px;color:#fff;opacity:.35;z-index:0;}
     .td-net{margin:10px 0 0;padding:8px 12px;border-radius:14px;background:var(--gs-warn-soft);border:1px solid var(--gs-warn-soft);color:var(--gs-warn);font-size:var(--gs-fs-sm);display:flex;gap:10px;align-items:center;flex-wrap:wrap;}
     .td-net button{margin-left:auto;}
-    .tdflow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:14px 0 0;position:relative;}
+    .tdflow{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;margin:14px 0 0;position:relative;}
     .wkstats{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:0 0 12px;}
     .wkt{font:inherit;background:var(--gs-surface);border-radius:14px;padding:10px 12px;box-shadow:0 4px 14px rgba(120,80,30,.08);text-align:left;color:var(--gs-ink);font-weight:400;display:block;border:0;}
     .wkt b{display:block;font-size:var(--gs-fs-xl);line-height:1.2;color:var(--gs-ink);} .wkt span{font-size:var(--gs-fs-xs);color:var(--gs-muted);} .wkt small{display:block;font-size:var(--gs-fs-xs);color:var(--gs-muted);}
     .wkt.warn b{color:var(--gs-warn);} .wkt.good b{color:var(--gs-ok);} .wkt.link{cursor:pointer;} .wkt.link:hover{box-shadow:0 6px 18px rgba(120,80,30,.14);}
     [data-theme=dark] .wkt{background:#1f2937;color:#e5e7eb;} [data-theme=dark] .wkt b{color:#f9fafb;}
     .tdf{background:var(--gs-surface);border-radius:14px;padding:12px 14px;box-shadow:0 4px 16px rgba(30,58,95,.08);text-align:left;color:var(--gs-ink);font-weight:400;display:block;border-top:3px solid var(--gs-line);}
+    button.tdf{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;}
     .tdf:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(30,58,95,.12);}
     .tdtop{display:flex;align-items:center;justify-content:space-between;gap:6px;}
     .tdn{width:26px;height:26px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:var(--gs-fs-xs);color:#fff;background:var(--gs-muted);}
@@ -388,6 +389,13 @@
     .tdh b.ok{color:var(--gs-ok);} .tdh b.warn{color:var(--gs-warn);} .tdh b.late{color:var(--gs-bad);} .tdh b.idle{color:var(--gs-text);}
     .tdhelp{font-size:var(--gs-fs-sm);background:var(--gs-warn-soft);border:1px solid var(--gs-warn-soft);color:var(--gs-warn);padding:8px 10px;border-radius:10px;margin:-2px 0 8px;line-height:1.45;}
     .tdhelp button{margin-top:6px;}
+    .tdamt{font-weight:600;white-space:nowrap;color:var(--gs-ink);} .tdgo{white-space:nowrap;}
+    .aq-card{margin-top:14px;} .aq{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:8px;}
+    .aqb{background:var(--gs-bg);border:1px solid var(--gs-line);border-top:3px solid var(--gs-primary);border-radius:12px;padding:11px 12px;display:flex;flex-direction:column;gap:5px;}
+    .aqb.warn{border-top-color:var(--gs-warn);} .aqb.late{border-top-color:var(--gs-bad);} .aqb.done{border-top-color:var(--gs-ok);}
+    .aqh{display:flex;justify-content:space-between;gap:6px;font-size:var(--gs-fs-xs);font-weight:600;}
+    .aqb.warn .aqh{color:var(--gs-warn);} .aqb.late .aqh{color:var(--gs-bad);} .aqb.done .aqh{color:var(--gs-ok);} .aqb.info .aqh{color:var(--gs-primary);}
+    .aqn{font-size:var(--gs-fs-xl);font-weight:600;line-height:1.2;} .aqn span{font-size:var(--gs-fs-xs);color:var(--gs-muted);margin-left:4px;} .aqs{font-size:var(--gs-fs-xs);flex:1;}
     .tdmoney h2{margin:0 0 4px;} .tdmoney .big{font-size:var(--gs-fs-xl);font-weight:600;color:var(--gs-ink);letter-spacing:.2px;line-height:1.2;}
     .tdmoney .sm{font-size:var(--gs-fs-sm);color:var(--gs-text);margin-top:2px;} .tdmoney .sm b{color:var(--gs-ink);}
 
@@ -396,7 +404,7 @@
       .side{background:var(--gs-surface);color:var(--gs-ink);border-right:1px solid var(--line);padding:16px 12px;gap:4px;}
       .main{padding:20px 26px;}
     }
-    @media (max-width:1200px) and (min-width:900px){ .tdflow{grid-template-columns:repeat(3,minmax(0,1fr));} }
+    @media (max-width:1200px) and (min-width:900px){ .tdflow{grid-template-columns:repeat(4,minmax(0,1fr));} .aq{grid-template-columns:repeat(2,minmax(0,1fr));} }
     @media (max-width:899px){
       .side{background:var(--gs-surface);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;}
       .side .sbrand{padding:0;flex:1;min-width:0;} .side .slogo{width:32px;height:32px;flex-basis:32px;}
@@ -424,6 +432,7 @@
       .tdf{padding:10px;border-radius:14px;} .tdf b{font-size:var(--gs-fs-xl);margin-top:4px;} .tdn{width:22px;height:22px;font-size:var(--gs-fs-xs);}
       .tdk{display:none;}
       .tdgrid{grid-template-columns:1fr;}
+      .aq{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;} .tdrow{flex-wrap:wrap;} .tdt{flex:1 1 calc(100% - 60px);} .tdamt{margin-left:50px;} .tdgo{margin-left:auto;}
     }
   </style>
   <!-- 2026-11-18 round 2: search, worker drawer, profile menu, toast, action bar, status colours, dark mode -->
@@ -522,7 +531,7 @@
     html[data-theme=dark] .td-lang,html[data-theme=dark] .td-count{background:#111827;border-color:#1e3a5f;color:#e5e7eb;} 
     html[data-theme=dark] .tdf b,html[data-theme=dark] .tdmoney .big,html[data-theme=dark] .tds .money,html[data-theme=dark] .tdmoney .sm b{color:#f3f4f6;} html[data-theme=dark] .tdmoney .sm{color:#cbd5e1;}
     html[data-theme=dark] .tdf.late b{color:#f87171;} html[data-theme=dark] .tdf.warn b{color:#fbbf24;} html[data-theme=dark] .tdf.done b{color:#34d399;}
-    html[data-theme=dark] .tdrow{color:#e5e7eb;} html[data-theme=dark] .tdrow:hover{background:#1f2937;}
+    html[data-theme=dark] .tdamt,html[data-theme=dark] .aqn{color:#f3f4f6;} html[data-theme=dark] .aqb{background:#1f2937;border-left-color:#374151;border-right-color:#374151;border-bottom-color:#374151;color:#e5e7eb;} html[data-theme=dark] .tdrow{color:#e5e7eb;} html[data-theme=dark] .tdrow:hover{background:#1f2937;}
     html[data-theme=dark] details.help>summary,html[data-theme=dark] details.help>.muted{background:#1f2937;border-color:#334155;color:#fdba74;}
     html[data-theme=dark] .srch-it.on{background:#1f2937;} html[data-theme=dark] .wlist{border-color:#1f2937;}
     html[data-theme=dark] code,html[data-theme=dark] .dsum,html[data-theme=dark] .pp-detail,html[data-theme=dark] .pp-step.open{background:#0f172a!important;}
@@ -1141,12 +1150,15 @@
     <div class="tdflow" id="tdFlow"></div>
     <div class="tdgrid">
       <div class="tdside">
-        <div class="card"><div class="row td-head"><h2 style="margin:0;" id="tdTodoH">Waiting for you</h2><span class="td-when" id="tdWhen"></span><button class="btn-light btn-small" id="tdRefresh">Refresh</button></div><div id="tdTodo"></div></div>
-        <div class="card tdmoney" id="tdMoney"></div>
+        <div class="card"><div class="row td-head"><h2 style="margin:0;" id="tdTodoH">What to do first</h2><span class="td-when" id="tdWhen"></span><button class="btn-light btn-small" id="tdRefresh">Refresh</button></div><div id="tdTodo"></div></div>
         <div class="card tdql hidden" id="tdQl"><div class="row td-head"><h2 style="margin:0;">★ Quick links</h2><button class="btn-light btn-small" id="tdQlAll" style="margin-left:auto;">সব link</button></div><div class="ql-pins" id="tdQlPins"></div></div>
       </div>
-      <div class="card"><h2 id="tdHealthH">System health</h2><div id="tdHealth"></div></div>
+      <div class="tdside">
+        <div class="card tdmoney" id="tdMoney"></div>
+        <div class="card"><h2 id="tdHealthH">System health</h2><div id="tdHealth"></div></div>
+      </div>
     </div>
+    <div class="card aq-card hidden" id="tdQueue"><div class="row td-head"><h2 style="margin:0;" id="tdQueueH">Action Queue</h2><span class="td-when" id="tdQueueSub"></span></div><div class="aq" id="tdQueueBody"></div></div>
   </section>
 
   <!-- ============ SUPERVISOR ACCOUNT REQUESTS (v213) ============ -->
@@ -2379,7 +2391,7 @@
 <script src="./js/admin-registers.js?v=20261128a"></script>
 <script src="./js/admin-iaytrk.js?v=20261212a"></script>
 <script src="./js/admin-report.js?v=20261210a"></script>
-<script src="./js/admin-pipeline.js?v=20261227h"></script>
+<script src="./js/admin-pipeline.js?v=20261228b"></script>
 <script src="./js/admin-portalmissing.js?v=20261116a"></script>
 <script src="./js/admin-dbver.js?v=20261227c"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>
@@ -2389,7 +2401,7 @@
 <script src="./js/admin-masterdata.js?v=20261129b"></script>
 <script src="./js/admin-kdusage.js?v=20261217d"></script>
 <script src="./js/admin-qlinks.js?v=20261219a"></script>
-<script src="./js/admin-shell.js?v=20261227b"></script>
+<script src="./js/admin-shell.js?v=20261228b"></script>
 <script src="./js/admin-search.js?v=20261215a"></script>
 <script src="./js/admin-simple.js?v=20261219q"></script>
 </body>

@@ -77,17 +77,32 @@
   window.AdminPipeline = {
     summary: function (g) {
       var mrs = SB.rpc('admin_pipeline_mrs', { p_gp_id: g }).then(function (x) { return x || null; }, function () { return null; });
-      var pay = loadPay(g);
+      var pay = loadPay(g), holds = loadHolds(g);
+      var blocked = SB.rpc('admin_wl_blocked', { p_gp_id: g }).then(function (x) { return x || []; }, function () { return null; });
       return SB.rpc('admin_pipeline', { p_gp_id: g }).then(function (d) {
-        return Promise.all([mrs, pay]).then(function (a) {
-          var r = a[0]; (d = d || {}).mrRep = r; d.pay = a[1];
+        return Promise.all([mrs, pay, holds, blocked]).then(function (a) {
+          var r = a[0]; (d = d || {}).mrRep = r; d.pay = a[1]; d.holds = a[2];
+          var bl = a[3];
           var m = model(d, 'all'), rep = m.rep, iay = m.iay;
           // Today page: the oldest "MR period ended" date, for "period শেষ N দিন আগে"
           var fillOldest = null;
           m.mrRows.forEach(function (x) { if ((x.s === 'fill_pending' || x.s === 'fill_today') && x.to && (!fillOldest || x.to < fillOldest)) fillOldest = x.to; });
           // v276: the MR-wise report is the main count of works with a WL pending; the portal's last read sits beside it
           var wlRows = m.mrRows.filter(function (x) { return x.s === 'wl_pending'; });
+          // 2026-12-28 Today page: On Hold, A/C held back, bank rejected, PBA MR fill
+          var amtOf = {}; m.send.items.forEach(function (x) { if (x.amt != null) amtOf[String(x.wl).toUpperCase()] = Number(x.amt); });
+          var holdAmt = sum(m.hold.held, function (x) { return amtOf[String(x.wl).toUpperCase()] != null ? amtOf[String(x.wl).toUpperCase()] : x.amt; });
+          var acSeen = {};
+          (bl || []).forEach(function (w) { (w.people || []).forEach(function (p) { if (!p.updated) acSeen[p.jc + '|' + p.ap] = 1; }); });
+          var pbaRows = m.mrRows.filter(function (x) { return (x.s === 'fill_pending' || x.s === 'fill_today') && isPba(x.code); });
           return {
+            hold: m.hold.missing ? null : m.hold.held.length, holdAmt: holdAmt,
+            sendFreeAmt: sum(m.send.items, function (x) { return x.hold ? 0 : x.amt; }),
+            ac: bl ? Object.keys(acSeen).length : null,
+            rej: m.pay.paid.length ? sum(m.pay.paid, function (x) { return x.n_rej; }) : null,
+            rejAmt: sum(m.pay.paid, function (x) { return x.amt_rej; }),
+            pbaFill: rep ? pbaRows.length : (iay.fill_due || 0),
+            ftoAt: m.pay.ftoAt || null,
             fill: rep ? m.cnt('fill_today') + m.cnt('fill_pending') : (iay.fill_due || 0), fillPbaOnly: !rep,
             fillToday: rep ? m.cnt('fill_today') : (iay.fill_today || 0), fillOldest: fillOldest,
             emb: rep ? m.cnt('emb') + m.cnt('verify') : null,
@@ -101,6 +116,12 @@
           };
         });
       });
+    },
+    // Today page buttons: open the pipeline page with this step's list showing
+    open: function (key, mode) {
+      pp.mode = mode || 'all'; pp.open = key; pp.holdView = 'held'; pp.scroll = key;
+      [].forEach.call($('ppMode').querySelectorAll('button'), function (x) { x.classList.toggle('on', x.dataset.m === pp.mode); });
+      window.AdminShell.go('pipeline');
     }
   };
   $('ppRefresh').addEventListener('click', load);
@@ -311,6 +332,7 @@
     drawRoute(bar, R);
     $('ppBarText').textContent = '';
     drawRegister(stepsBox, R, m);
+    if (pp.scroll) { var to = document.getElementById('pr-row-' + pp.scroll); pp.scroll = ''; if (to) to.scrollIntoView({ block: 'start' }); }
 
     // freshness
     var f = $('ppFresh'), lines = [];

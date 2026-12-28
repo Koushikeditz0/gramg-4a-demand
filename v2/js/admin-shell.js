@@ -248,7 +248,7 @@
     lang = l; store(LANG_KEY, l);
     [].forEach.call($('tdLang').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.dataset.l === l); });
     if (current === 'today') document.documentElement.lang = l;
-    $('tdTodoH').textContent = L('আপনার জন্য অপেক্ষা', 'Waiting for you');
+    $('tdTodoH').textContent = L('আজ আগে কী করবেন', 'What to do first');
     $('tdHealthH').textContent = L('System health', 'System health');
     $('tdRefresh').textContent = L('🔄 Refresh', '🔄 Refresh');
     if (tdLast) renderToday(tdLast.r, tdLast.opt); else if (current === 'today') loadToday();
@@ -309,21 +309,21 @@
   $('tdRefresh').addEventListener('click', loadToday);
 
   function heroTop() {
-    $('tdHello').textContent = L('আজ', 'Today');   // 2026-12-10 P1: page name, not a greeting
+    $('tdHello').textContent = L('আজ', 'Today') + ' · ' + gpName();   // 2026-12-10 P1: page name, not a greeting
     var d = new Date().toLocaleDateString(lang === 'bn' ? 'bn-IN' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-    $('tdSub').textContent = d + ' · ' + gpName();
+    $('tdSub').textContent = d + ' · ' + L('আগে কী দেখতে হবে', 'What needs attention first');
   }
   function renderLoading() {
     heroTop();
     $('tdUrgent').className = 'td-urgent'; $('tdUrgent').textContent = L('লোড হচ্ছে…', 'Loading…');
     $('tdCount').className = 'td-count hidden'; $('tdCount').dataset.n = ''; $('tdNet').classList.add('hidden');
     var F = $('tdFlow'); F.innerHTML = '';
-    for (var i = 1; i <= 6; i++) {
+    for (var i = 1; i <= 7; i++) {
       var c = el('div', null, 'tdf tdwait'); var top = el('div', null, 'tdtop'); top.appendChild(el('span', String(i), 'tdn')); c.appendChild(top);
       c.appendChild(el('b', '…')); c.appendChild(el('div', ' ', 'tdl')); c.appendChild(el('div', ' ', 'tds')); F.appendChild(c);
     }
     $('tdTodo').innerHTML = ''; $('tdTodo').appendChild(el('div', L('লোড হচ্ছে…', 'Loading…'), 'muted'));
-    $('tdHealth').innerHTML = ''; $('tdMoney').innerHTML = ''; $('tdMoney').classList.add('hidden');
+    $('tdHealth').innerHTML = ''; $('tdMoney').innerHTML = ''; $('tdMoney').classList.add('hidden'); $('tdQueue').classList.add('hidden');
   }
   function netBar(text) {
     var N = $('tdNet'); N.innerHTML = ''; N.classList.remove('hidden');
@@ -337,39 +337,41 @@
     $('tdTodo').innerHTML = ''; $('tdTodo').appendChild(el('div', L('Retry চাপুন।', 'Press Retry.'), 'muted'));
   }
 
-  // ① … ⑥ (key 1–6 opens the same page)
+  // ① … ⑦ (key 1–7 opens the same page)
   function buildFlow(D) {
     var p = D.pp || {}, has = !!D.pp;
     var f = [];
     var lsState = D.draft ? 'warn' : D.lists ? 'done' : 'idle';
     f.push({ key: 'lists', n: 1, val: D.sub, of: D.lists, unit: '', label: L('List submit হয়েছে', 'Lists submitted'),
              note: D.draft ? cnt(D.draft, 'draft list', 'draft list') : D.lists ? L('সব submit হয়েছে', 'all submitted') : L('এখনও কোনো list নেই', 'no list yet'), state: lsState, tab: 'dash' });
-    // v238: e-MB / AE verify comes before MR fill (normal works), so it is ② and MR fill is ③
-    f.push({ key: 'emb', n: 2, val: p.emb, unit: p.emb != null ? L('টা MR', p.emb === 1 ? 'MR' : 'MRs') : '', label: L('e-MB / AE verify', 'e-MB / AE verify'),
-             note: p.emb == null ? L('MR report লাগবে', 'needs MR report') : p.emb ? L('e-MB entry বা AE verify বাকি · তারপর MR fill', 'e-MB entry or AE verify left · then MR fill') : L('কিছু বাকি নেই', 'nothing left'),
-             state: p.emb ? 'warn' : 'idle', tab: 'pipeline' });
     var fillLate = has && p.fill > 0;
     var dl = p.fillOldest ? Math.floor((Date.now() - new Date(p.fillOldest + 'T23:59:59').getTime()) / 864e5) : null;
-    f.push({ key: 'fill', n: 3, val: has ? p.fill : null, unit: has ? L('টা MR', p.fill === 1 ? 'MR' : 'MRs') : '', label: L('MR fill বাকি', 'MR to fill'),
+    f.push({ key: 'fill', n: 2, val: has ? p.fill : null, unit: has ? L('টা MR', p.fill === 1 ? 'MR' : 'MRs') : '', label: L('MR fill বাকি', 'MR to fill'),
              note: !has ? L('pipeline তৈরি নয়', 'pipeline not ready') : !p.fill ? L('period শেষ হওয়া সব MR fill হয়েছে', 'all ended MRs are filled')
                : (dl != null && dl > 0 ? L('period শেষ ' + dl + ' দিন আগে', 'period ended ' + dl + (dl === 1 ? ' day' : ' days') + ' ago')
                  : p.fillToday ? L('period আজ শেষ', 'period ends today') : L('period শেষ', 'period ended')) + (p.fillPbaOnly ? ' · PBA' : ''),
-             state: fillLate ? 'late' : 'idle', tab: 'pipeline', days: dl });
+             state: fillLate ? 'late' : 'idle', tab: 'pipeline', step: 'fill', days: dl });
     function nf(n) { return n == null ? '—' : Number(n).toLocaleString('en-IN'); }
     var genVal = p.gen != null ? p.gen : p.genPortal;
     var genNote = p.gen != null
       ? L('MR-wise report · ' + nf(p.genPeriods) + ' WL (work + period)', 'MR-wise report · ' + nf(p.genPeriods) + ' WL (work + period)')
       : p.genPortal != null ? L('portal-এর শেষ পড়া', 'portal, last read') : L('K-Desk এখনও পড়েনি', 'K-Desk not read yet');
     if (p.gen != null && p.genPortal != null) genNote += ' · ' + L('portal-এ শেষ পড়া: ', 'portal last read: ') + nf(p.genPortal);
-    f.push({ key: 'gen', n: 4, val: genVal, unit: genVal != null ? L('টা work', genVal === 1 ? 'work' : 'works') : '', label: L('WL generate হয়নি', 'WL not generated'),
-             note: genNote, state: genVal ? 'warn' : 'idle', tab: 'pipeline' });
-    f.push({ key: 'send', n: 5, val: p.send, unit: p.send != null ? L('টা WL', p.send === 1 ? 'WL' : 'WLs') : '', label: L('Payment-এ পাঠানো বাকি', 'Send for payment'),
+    f.push({ key: 'gen', n: 3, val: genVal, unit: genVal != null ? L('টা work', genVal === 1 ? 'work' : 'works') : '', label: L('WL generate হয়নি', 'WL not generated'),
+             note: genNote, state: genVal ? 'warn' : 'idle', tab: 'pipeline', step: 'gen' });
+    f.push({ key: 'send', n: 4, val: p.send, unit: p.send != null ? L('টা WL', p.send === 1 ? 'WL' : 'WLs') : '', label: L('Payment-এ পাঠানো বাকি', 'Send for payment'),
              note: p.send == null ? L('K-Desk এখনও পড়েনি', 'K-Desk not read yet') : p.send ? (p.sendAmt ? { money: money(p.sendAmt) } : L('টাকা এখনও পড়া হয়নি', 'amount not read yet')) : L('কিছু বাকি নেই', 'nothing left'),
-             state: p.send ? 'warn' : 'idle', tab: 'pipeline' });
+             state: p.send ? 'warn' : 'idle', tab: 'pipeline', step: 'send' });
     var sentState = p.sent > 0 ? 'done' : p.send > 0 ? 'warn' : 'idle';
-    f.push({ key: 'sent', n: 6, val: has ? p.sent : null, unit: has ? L('টা WL', p.sent === 1 ? 'WL' : 'WLs') : '', label: L('পাঠানো হয়েছে · 7 দিন', 'Sent · 7 days'),
+    f.push({ key: 'sent', n: 5, val: has ? p.sent : null, unit: has ? L('টা WL', p.sent === 1 ? 'WL' : 'WLs') : '', label: L('পাঠানো হয়েছে · 7 দিন', 'Sent · 7 days'),
              note: p.sent ? { money: money(p.sentAmt) } : p.send > 0 ? L('7 দিনে কিছু পাঠানো হয়নি', 'nothing sent in 7 days') : L('K-Desk Send run-এর পরে দেখাবে', 'shows after a K-Desk Send run'),
-             state: sentState, tab: 'pipeline' });
+             state: sentState, tab: 'pipeline', step: 'sent' });
+    f.push({ key: 'rej', n: 6, val: has ? p.rej : null, unit: has && p.rej != null ? L('জন', p.rej === 1 ? 'worker' : 'workers') : '', label: L('Bank-এ Rejected', 'Bank rejected'),
+             note: !has || p.rej == null ? L('FTO data লাগবে', 'needs FTO data') : p.rej ? (p.rejAmt ? { money: money(p.rejAmt) } : L('এই বছরে', 'this FY')) : L('কিছু ফেরত আসেনি', 'nothing rejected'),
+             state: p.rej ? 'late' : 'idle', tab: 'pipeline', step: 'rej' });
+    f.push({ key: 'hold', n: 7, val: has ? p.hold : null, unit: has && p.hold != null ? L('টা WL', p.hold === 1 ? 'WL' : 'WLs') : '', label: 'On Hold',
+             note: !has || p.hold == null ? L('জানা নেই', 'unknown') : p.hold ? L('ABPS নেই', 'no ABPS') : L('কিছু আটকে নেই', 'nothing held'),
+             state: p.hold ? 'warn' : 'idle', tab: 'pipeline', step: 'hold' });
     return f;
   }
 
@@ -377,13 +379,13 @@
   function buildTodayTasks(D, flow) {
     var F = {}; flow.forEach(function (s) { F[s.key] = s; });
     var t = [];
-    function add(rank, state, icon, title, sub, tab) { t.push({ rank: rank, state: state, icon: icon, title: title, sub: sub, tab: tab }); }
+    function add(rank, state, icon, title, sub, tab, step) { t.push({ rank: rank, state: state, icon: icon, title: title, sub: sub, tab: tab, step: step }); }
     var fill = F.fill;
-    if (fill.val > 0) add(fill.days != null ? -fill.days : 0, 'late', '🧾', cnt(fill.val, 'MR fill বাকি', 'MR to fill', 'MRs to fill'), fill.note, 'pipeline');
+    if (fill.val > 0) add(fill.days != null ? -fill.days : 0, 'late', '🧾', cnt(fill.val, 'MR fill বাকি', 'MR to fill', 'MRs to fill'), fill.note, 'pipeline', 'fill');
     if (F.send.val > 0) add(10, 'warn', '💸', cnt(F.send.val, 'WL payment-এ পাঠানো বাকি', 'WL to send for payment', 'WLs to send for payment'),
-                            D.pp && D.pp.sendAmt ? money(D.pp.sendAmt) + ' · ' + L('Send Wagelist For Payment', 'Send Wagelist For Payment') : L('Send Wagelist For Payment', 'Send Wagelist For Payment'), 'pipeline');
-    if (F.gen.val > 0) add(11, 'warn', '📄', cnt(F.gen.val, 'work-এর WL generate হয়নি', 'work without a wage list', 'works without a wage list'), L('MR fill হয়েছে · Generate Wagelist', 'MR filled · Generate Wagelist'), 'pipeline');
-    if (F.emb.val > 0) add(12, 'warn', '📏', cnt(F.emb.val, 'MR-এ e-MB / AE verify বাকি', 'MR waiting for e-MB / AE verify', 'MRs waiting for e-MB / AE verify'), L('MR-wise report অনুযায়ী', 'from the MR-wise report'), 'pipeline');
+                            D.pp && D.pp.sendAmt ? money(D.pp.sendAmt) + ' · ' + L('Send Wagelist For Payment', 'Send Wagelist For Payment') : L('Send Wagelist For Payment', 'Send Wagelist For Payment'), 'pipeline', 'send');
+    if (F.gen.val > 0) add(11, 'warn', '📄', cnt(F.gen.val, 'work-এর WL generate হয়নি', 'work without a wage list', 'works without a wage list'), L('MR fill হয়েছে · Generate Wagelist', 'MR filled · Generate Wagelist'), 'pipeline', 'gen');
+    if (F.hold.val > 0) add(12, 'warn', '⏸', cnt(F.hold.val, 'WL On Hold (ABPS নেই)', 'WL on Hold (no ABPS)', 'WLs on Hold (no ABPS)'), D.pp.holdAmt ? money(D.pp.holdAmt) + ' ' + L('আটকে', 'stuck') : L('ABPS না হওয়া পর্যন্ত পাঠানো হবে না', 'not sent until ABPS is done'), 'pipeline', 'hold');
     // ① card already says "x/y submitted"; the row adds what the card does not
     if (D.draft) add(13, 'warn', '📝', cnt(D.draft, 'list এখনও submit হয়নি', 'list not submitted yet', 'lists not submitted yet'), L('Supervisor-কে submit করতে বলুন', 'Ask the supervisor to submit'), 'dash');
     if (D.marks) add(14, 'warn', '🗑', cnt(D.marks, 'Expired / Migrant mark', 'Expired / Migrant mark'), L('Accept বা Return করুন', 'Accept or Return'), 'marks');
@@ -415,10 +417,50 @@
                  help: L('Portal-এ Generate Wagelist page-টা K-Desk চালু রেখে একবার খুলুন। K-Desk শুধু list পড়ে, কিছু click করে না।', 'Open the Generate Wagelist page on the portal once with K-Desk on. K-Desk only reads the list.') });
       out.push({ label: L('K-Desk: Send for payment পড়া', 'K-Desk read Send for payment'), at: p.at.send, st: fresh(p.at.send, 1, 3), tab: 'pipeline',
                  help: L('Portal-এ Send Wagelist For Payment page-টা K-Desk চালু রেখে একবার খুলুন।', 'Open the Send Wagelist For Payment page on the portal once with K-Desk on.') });
+      if (p.ftoAt) out.push({ label: L('FTO report (Pi)', 'FTO report (Pi)'), at: p.ftoAt, st: fresh(p.ftoAt, 7, 14), tab: 'pipeline',
+                 help: L('Raspberry Pi-র payment report চলছে কিনা দেখুন।', 'Check that the payment report on the Raspberry Pi is running.') });
       out.push({ label: L('IAY Tracker report', 'IAY Tracker report'), at: p.at.iay, st: fresh(p.at.iay, 1, 3), tab: 'iay',
                  help: L('Pi-র script বা K-Desk দিয়ে IAY Tracker report আবার পাঠান।', 'Send the IAY Tracker report again (Pi script or K-Desk).') });
     }
     return out;
+  }
+
+  // Money that has not reached the worker: waiting to be sent (Hold not counted twice) + On Hold + bank rejected
+  function stuck(p) { return p ? (Number(p.sendFreeAmt) || 0) + (Number(p.holdAmt) || 0) + (Number(p.rejAmt) || 0) : 0; }
+  function renderMoney(p) {
+    var M = $('tdMoney'); M.innerHTML = '';
+    var show = !!p && (stuck(p) > 0 || p.send > 0 || p.sent > 0);
+    M.classList.toggle('hidden', !show);
+    if (!show) return;
+    M.appendChild(el('h2', L('💰 আটকানো টাকার হিসাব', '💰 Money stuck')));
+    M.appendChild(el('div', stuck(p) ? money(stuck(p)) : '—', 'big'));
+    function line(label, amt, count) {
+      var d = el('div', null, 'sm'); d.appendChild(document.createTextNode(label + ': ')); d.appendChild(el('b', amt ? money(amt) : '—'));
+      if (count) d.appendChild(document.createTextNode(' · ' + count)); M.appendChild(d);
+    }
+    if (p.send != null) line(L('Send বাকি', 'To send'), p.sendFreeAmt, cnt(Math.max(0, p.send - (p.hold || 0)), 'WL', 'WL'));
+    if (p.hold) line('On Hold', p.holdAmt, cnt(p.hold, 'WL', 'WL'));
+    if (p.rej) line(L('Bank-এ Rejected (এই বছর)', 'Bank rejected (this FY)'), p.rejAmt, cnt(p.rej, 'জন', 'worker'));
+    var s2 = el('div', null, 'sm'); s2.appendChild(document.createTextNode(L('গত 7 দিনে পাঠানো: ', 'Sent in the last 7 days: '))); s2.appendChild(el('b', money(p.sentAmt) + ' · ' + cnt(p.sent || 0, 'WL', 'WL'))); M.appendChild(s2);
+  }
+  function renderQueue(p) {
+    var box = $('tdQueue'), G = $('tdQueueBody'); G.innerHTML = '';
+    box.classList.toggle('hidden', !p);
+    if (!p) return;
+    $('tdQueueH').textContent = 'Action Queue';
+    $('tdQueueSub').textContent = L('কারণ অনুযায়ী ভাগ', 'Grouped by reason');
+    [{ t: 'On Hold', tag: L('ABPS নেই', 'No ABPS'), n: p.hold, unit: 'WL', amt: p.holdAmt, sub: L('ABPS না হওয়া পর্যন্ত Send হবে না', 'Not sent until ABPS is done'), btn: L('Hold list খুলুন', 'Open Hold list'), step: 'hold', st: 'warn' },
+     { t: L('A/C সমস্যা', 'A/C issue'), tag: L('WL আটকে', 'WL held'), n: p.ac, unit: L('জন', 'workers'), sub: L('Account-এর জন্য wage list হয়নি', 'Held back for accounts, no wage list'), btn: L('Worker list খুলুন', 'Open worker list'), step: 'gen', st: 'late' },
+     { t: L('Bank-এ Rejected', 'Bank rejected'), tag: 'FTO', n: p.rej, unit: L('জন', 'workers'), amt: p.rejAmt, sub: L('Account ঠিক করে আবার পাঠাতে হবে (এই বছর)', 'Fix the account and send again (this FY)'), btn: L('Rejected list খুলুন', 'Open rejected list'), step: 'rej', st: 'late' },
+     { t: 'PBA (IAY)', tag: 'MR fill', n: p.pbaFill, unit: 'MR', sub: L('ঘরের কাজের MR fill বাকি', 'House work MR fill pending'), btn: L('PBA list খুলুন', 'Open PBA list'), step: 'fill', mode: 'pba', st: 'info' }
+    ].forEach(function (q) {
+      var c = el('div', null, 'aqb ' + (q.n ? q.st : 'done'));
+      var h = el('div', null, 'aqh'); h.appendChild(el('span', q.t)); h.appendChild(el('span', q.tag)); c.appendChild(h);
+      var n = el('div', q.n == null ? '—' : num(q.n), 'aqn'); if (q.n != null) n.appendChild(el('span', q.unit + (q.amt ? ' · ' + money(q.amt) : ''))); c.appendChild(n);
+      c.appendChild(el('div', q.n == null ? L('এখনও data নেই', 'no data yet') : q.n ? q.sub : L('✓ কিছু নেই', '✓ Nothing'), 'aqs'));
+      if (q.n) { var b = el('button', q.btn + ' →', 'btn-light btn-small'); b.type = 'button'; b.addEventListener('click', function () { openStep({ tab: 'pipeline', step: q.step, mode: q.mode }); }); c.appendChild(b); }
+      G.appendChild(c);
+    });
   }
 
   function renderToday(r, opt) {
@@ -451,7 +493,7 @@
     flow.forEach(function (s) {
       var c = el('button', null, 'tdf ' + s.state); c.type = 'button'; c.dataset.state = s.state;
       c.title = L('চাপুন বা কি-বোর্ডে ' + s.n + ' টিপুন', 'Click or press ' + s.n);
-      var top = el('div', null, 'tdtop'); top.appendChild(el('span', String(s.n), 'tdn')); top.appendChild(el('span', s.val == null ? '' : stTxt(s.state), 'tdst')); c.appendChild(top);
+      var top = el('div', null, 'tdtop'); top.appendChild(el('span', s.key === 'hold' ? '!' : String(s.n), 'tdn')); top.appendChild(el('span', s.val == null ? '' : stTxt(s.state), 'tdst')); c.appendChild(top);
       var b = el('b', s.val == null ? '—' : num(s.val));
       if (s.of != null) b.appendChild(el('small', '/' + num(s.of)));
       if (s.unit && s.val != null) b.appendChild(el('span', s.unit, 'u'));
@@ -466,7 +508,7 @@
         d.textContent = (x > 0 ? '▲' : '▼') + Math.abs(x) + ' ' + L('গতকালের তুলনায়', 'vs yesterday');
       }
       c.appendChild(d);
-      c.addEventListener('click', function () { go(s.tab); });
+      c.addEventListener('click', function () { openStep(s); });
       Fx.appendChild(c);
     });
     todayFlow = flow;
@@ -478,9 +520,12 @@
       var row = el('button', null, 'tdrow ' + x.state); row.type = 'button';
       row.appendChild(el('span', x.icon, 'tde'));
       var t = el('span', null, 'tdt'); t.appendChild(el('b', x.title)); t.appendChild(el('small', x.sub)); row.appendChild(t);
+      if (x.step === 'send' && D.pp && D.pp.sendAmt) row.appendChild(el('span', money(D.pp.sendAmt), 'tdamt'));
+      else if (x.step === 'hold' && D.pp.holdAmt) row.appendChild(el('span', money(D.pp.holdAmt), 'tdamt'));
       row.appendChild(el('span', stTxt(x.state), 'tdtag'));
-      row.appendChild(el('span', L('খুলুন', 'Open'), 'tdgo'));
-      row.addEventListener('click', function () { go(x.tab); });
+      var GO = { fill: L('MR list খুলুন', 'Open MR list'), send: L('Send list খুলুন', 'Open Send list'), gen: L('WL list খুলুন', 'Open WL list'), hold: L('Hold list খুলুন', 'Open Hold list') };
+      row.appendChild(el('span', (GO[x.step] || (x.tab === 'sreq' ? L('Request দেখুন', 'See requests') : L('খুলুন', 'Open'))) + ' →', 'tdgo'));
+      row.addEventListener('click', function () { openStep(x); });
       T.appendChild(row);
     });
 
@@ -490,7 +535,9 @@
     C.textContent = tasks.length ? L('আজ ' + tasks.length + 'টা কাজ বাকি', tasks.length + (tasks.length === 1 ? ' task' : ' tasks') + ' left today') : L('✓ সব কাজ শেষ', '✓ All done');
     C.dataset.n = String(tasks.length);
     var U = $('tdUrgent'); U.className = 'td-urgent ' + (top1 ? top1.state : 'done');
-    U.textContent = top1 ? ICON[top1.state] + ' ' + L('সবচেয়ে জরুরি: ', 'Most urgent: ') + top1.title + (top1.state === 'late' ? ' — ' + top1.sub : '')
+    var money0 = stuck(pp);
+    U.textContent = money0 > 0 ? '⚠ ' + money(money0) + L(' আটকে আছে', ' stuck') + (pp.send ? ' — ' + cnt(pp.send, 'WL Send বাকি', 'WL to send', 'WLs to send') : '')
+                  : top1 ? ICON[top1.state] + ' ' + L('সবচেয়ে জরুরি: ', 'Most urgent: ') + top1.title + (top1.state === 'late' ? ' — ' + top1.sub : '')
                          : L('আজ কোনো কাজ বাকি নেই ✓', 'Nothing is waiting today ✓');
 
     // System health
@@ -511,31 +558,27 @@
       row.addEventListener('click', function () { help.classList.toggle('hidden'); });
     });
 
-    // Money waiting (also fills the space under System health)
-    var M = $('tdMoney'); M.innerHTML = '';
-    var p = pp || {};
-    var showM = !!pp && p.send != null && (p.send > 0 || p.sent > 0);
-    M.classList.toggle('hidden', !showM);
-    if (showM) {
-      M.appendChild(el('h2', L('💰 Payment-এর অপেক্ষায়', '💰 Waiting for payment')));
-      M.appendChild(el('div', p.sendAmt || !p.send ? money(p.sendAmt) : '—', 'big'));
-      var s1 = el('div', null, 'sm'); s1.appendChild(el('b', cnt(p.send, 'WL', 'WL'))); s1.appendChild(document.createTextNode(' · ' + L('Send for payment বাকি', 'not sent for payment yet'))); M.appendChild(s1);
-      var s2 = el('div', null, 'sm'); s2.appendChild(document.createTextNode(L('গত 7 দিনে পাঠানো: ', 'Sent in the last 7 days: '))); s2.appendChild(el('b', money(p.sentAmt) + ' · ' + cnt(p.sent || 0, 'WL', 'WL'))); M.appendChild(s2);
-    }
+    renderMoney(pp);
+    renderQueue(pp);
   }
 
-  // keys 1–6 on the Today page open that step's page (not while typing)
+  function openStep(s) {
+    if (s.step && window.AdminPipeline && window.AdminPipeline.open) window.AdminPipeline.open(s.step, s.mode);
+    else go(s.tab);
+  }
+
+  // keys 1–7 on the Today page open that step's page (not while typing)
   var todayFlow = [];
   document.addEventListener('keydown', function (e) {
     if (current !== 'today' || e.ctrlKey || e.metaKey || e.altKey) return;
     var t = e.target, tg = t && t.tagName;
     if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || (t && t.isContentEditable)) return;
     if (document.querySelector('.modal.show,.ask.show,.wdrawer.show,#srchBox:not(.hidden)')) return;
-    var k = Number(e.key); if (!(k >= 1 && k <= 6) || !todayFlow[k - 1]) return;
-    e.preventDefault(); go(todayFlow[k - 1].tab);
+    var k = Number(e.key); if (!(k >= 1 && k <= 7) || !todayFlow[k - 1]) return;
+    e.preventDefault(); openStep(todayFlow[k - 1]);
   });
   [].forEach.call($('tdLang').querySelectorAll('button'), function (b) { b.classList.toggle('on', b.dataset.l === lang); });
-  $('tdTodoH').textContent = L('আপনার জন্য অপেক্ষা', 'Waiting for you');
+  $('tdTodoH').textContent = L('আজ আগে কী করবেন', 'What to do first');
 
   /* ------------------------------ start page ------------------------------ */
   // Today shows at once; a page named in the URL (#photos …) opens when the GP list has loaded

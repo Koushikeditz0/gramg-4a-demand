@@ -1,12 +1,12 @@
 {
-  "version": "2.29.0",
-  "date": "27/12/2026",
-  "url": "K-Desk_Suite_v2.29.0.zip",
+  "version": "2.30.0",
+  "date": "28/12/2026",
+  "url": "K-Desk_Suite_v2.30.0.zip",
   "min_version": "",
   "notes": [
-    "Gram Setu থেকে tick করা wage list payment-এ পাঠানো যায় (Send Wagelist → Admin job)",
-    "Portal slow/খারাপ হলে Generate Wagelist, Send আর Revert আবার চেষ্টা করে",
-    "Account-এর জন্য আটকানো work Gram Setu-র pending list-এ mark হয়",
-    "PBA wage list একসাথে Revert করার button"
+    "Payment only: নতুন সহজ design, count card আর Retry failed button",
+    "Generate আর Send Wage List panel Work Demand-এর মতো design-এ",
+    "Send Wage List-এ All / Non-PBA / PBA button আর সবসময় count card",
+    "Key ছাড়া নতুন PC-তে ৩ দিনের Trial এখন Koushik Approve করলে চালু হয়"
   ]
 }

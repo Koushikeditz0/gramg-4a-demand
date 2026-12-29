@@ -146,7 +146,7 @@
   function td(tr, text, cls) { var c = el('td', text, cls); tr.appendChild(c); return c; }
   function numCell(tr, v, bad) {
     var c = td(tr, n(v), v ? '' : 'z');
-    if (bad) c.appendChild(el('span', n(bad) + ' failed', 'fail'));
+    if (bad) c.appendChild(el('span', n(bad) + ' not done', 'fail'));
   }
   function verOf(devs) { var v = devs.map(function (x) { return x.ver || ''; }).sort(function (a, b) { return b.localeCompare(a, undefined, { numeric: true }); }); return v[0] || ''; }
   function uniq(a) { return a.filter(function (x, i) { return x && a.indexOf(x) === i; }); }
@@ -167,8 +167,8 @@
     });
     var all = ku.gps.filter(function (g) { return g.total || g.inGs; }).length;
     [['GPs using K-Desk (' + rangeLabel() + ')', n(using) + ' of ' + n(all), quiet ? quiet + ' Gram Setu GP' + (quiet > 1 ? 's' : '') + ' with no K-Desk work' : 'Every GP used K-Desk', 'warn'],
-     ['Demand entries', n(tot.dem), totBad.dem ? n(totBad.dem) + ' failed' : 'none failed'],
-     ['Allocation entries', n((tot.alc || 0) + (tot.sup || 0)), (totBad.alc || totBad.sup) ? n((totBad.alc || 0) + (totBad.sup || 0)) + ' failed' : 'none failed'],
+     ['Demand entries', n(tot.dem), totBad.dem ? n(totBad.dem) + ' not done' : 'all done'],
+     ['Allocation entries', n((tot.alc || 0) + (tot.sup || 0)), (totBad.alc || totBad.sup) ? n((totBad.alc || 0) + (totBad.sup || 0)) + ' not done' : 'all done'],
      ['MR Attendance + Payment', n((tot.att || 0) + (tot.pay || 0)), 'Wage lists made: ' + n(tot.gwl)]
     ].forEach(function (x) {
       var d = el('div', null, 'stat' + (x[3] ? ' ' + x[3] : '')); d.appendChild(el('div', x[1], 'n')); d.appendChild(el('div', x[0], 'l')); d.appendChild(el('div', x[2], 's')); stats.appendChild(d);
@@ -338,7 +338,7 @@
     loading('Preparing Excel...');
     loadXlsx().then(function () {
       loading('');
-      var r = range(), a = [['GP', 'GP code', 'In Gram Setu'].concat(COLS.map(function (c) { return c.t; }), COLS.map(function (c) { return c.t + ' failed'; }), ['Last used', 'PCs', 'Version'])];
+      var r = range(), a = [['GP', 'GP code', 'In Gram Setu'].concat(COLS.map(function (c) { return c.t; }), COLS.map(function (c) { return c.t + ' not done'; }), ['Last used', 'PCs', 'Version'])];
       ku.gps.forEach(function (g) {
         a.push([g.name, g.code === '?' ? '?' : 'WB-' + pad(g.code), g.inGs ? 'Yes' : 'No'].concat(COLS.map(function (c) { return g.c[c.k] || 0; }), COLS.map(function (c) { return g.bad[c.k] || 0; }),
           [g.last ? new Date(g.last).toLocaleString('en-GB') : '', g.devs.length, verOf(g.devs)]));

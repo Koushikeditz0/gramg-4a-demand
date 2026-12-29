@@ -76,4 +76,6 @@ end $function$;
 revoke all on function public.admin_kdesk_pc_set(text, text) from public, anon;
 grant execute on function public.admin_kdesk_pc_set(text, text) to authenticated;
 
+select private.schema_mark(279, 'K-Desk PC approval');
+
 commit;

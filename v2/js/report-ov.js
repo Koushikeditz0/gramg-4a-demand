@@ -4,12 +4,9 @@
 (function () {
   'use strict';
   var SB = window.GramgSB;
-  function $(id) { return document.getElementById(id); }
-  function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
-  function n(x) { return Number(x || 0).toLocaleString('en-IN'); }
-  function rs(x) { x = Number(x || 0); if (!x) return '₹0'; return x >= 1e7 ? '₹' + (x / 1e7).toFixed(2) + ' Cr' : x >= 1e5 ? '₹' + (x / 1e5).toFixed(2) + ' L' : '₹' + n(Math.round(x)); }
-  function pct(a, b) { return b ? Math.round(a * 100 / b) : 0; }
-  function objs(d) { var f = d.fields || []; return (d.rows || []).map(function (r) { var o = {}; f.forEach(function (k, i) { o[k] = r[i]; }); return o; }); }
+  var U = window.ReportUtils;
+  var $ = U.$, el = U.el, n = U.n, pct = U.pct, objs = U.objs;
+  function rs(x) { return U.rs(x, '₹0'); }
   function pdate(s) {
     s = String(s || '').trim(); var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
     if (m) return new Date(+m[1], +m[2] - 1, +m[3]);

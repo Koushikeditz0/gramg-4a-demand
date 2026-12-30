@@ -5,16 +5,8 @@
 (function () {
   'use strict';
   var SB = window.GramgSB;
-  function $(id) { return document.getElementById(id); }
-  function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
-  function n(x) { return Number(x || 0).toLocaleString('en-IN'); }
-  function rs(x) { x = Number(x || 0); if (!x) return '—'; return x >= 100000 ? '₹' + (x / 100000).toFixed(2) + ' L' : '₹' + n(Math.round(x)); }
-  function dmy(d) { if (!d) return ''; var p = String(d).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : d; }
-  function when(ts) {
-    if (!ts) return 'never';
-    return new Date(ts).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
-  }
-  function objs(d) { var f = d.fields || []; return (d.rows || []).map(function (r) { var o = {}; f.forEach(function (k, i) { o[k] = r[i]; }); return o; }); }
+  var U = window.ReportUtils;
+  var $ = U.$, el = U.el, n = U.n, rs = U.rs, dmy = U.dmy, when = U.whenShort, objs = U.objs;
 
   var STAGES = [['all', 'All pending'], ['fill', 'MR fill'], ['wl', 'Wage list'], ['sign1', '1st sign'], ['sign2', '2nd sign'], ['other', 'Other'], ['done', 'Paid (FTO signed)']];
   var LABEL = { fill: 'MR fill pending', wl: 'WL pending', sign1: '1st sign pending', sign2: '2nd sign pending', other: 'Pending', done: 'FTO signed' };

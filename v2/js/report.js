@@ -6,22 +6,10 @@
   // a read with no answer after 6 s is sent once more (lossy connection), first answer wins (sb-client.js)
   if (SB && SB.quickRetry) SB.quickRetry(['register_session', 'report_context', 'report_home', 'report_mrs', 'report_works',
     'report_caste', 'report_ekyc', 'report_notes']);
-  function $(id) { return document.getElementById(id); }
-  function el(tag, text, cls) { var e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+  var U = window.ReportUtils;
+  var $ = U.$, el = U.el, n = U.n, rs = U.rs, pct = U.pct, dmy = U.dmy, when = U.when;
   function read(k) { try { return localStorage.getItem(k) || ''; } catch (_e) { return ''; } }
   function store(k, v) { try { localStorage.setItem(k, v); } catch (_e) { /* convenience only */ } }
-  function n(x) { return Number(x || 0).toLocaleString('en-IN'); }
-  function rs(x) { x = Number(x || 0); if (!x) return '—'; return x >= 100000 ? '₹' + (x / 100000).toFixed(2) + ' L' : '₹' + n(Math.round(x)); }
-  function pct(a, b) { return b ? Math.round(a * 100 / b) : 0; }
-  function dmy(d) { if (!d) return ''; var p = String(d).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : d; }
-  function when(ts) {
-    if (!ts) return 'Never';
-    var d = new Date(ts), now = new Date(), days = Math.floor((now - d) / 864e5);
-    var t = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
-    if (days < 1 && d.getDate() === now.getDate()) return 'Today ' + t;
-    if (days < 2) return 'Yesterday ' + t;
-    return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' }) + ' ' + t;
-  }
   function daysLate(to, today) { if (!to || !today) return 0; return Math.round((new Date(today) - new Date(to)) / 864e5); }
 
   var S = { ctx: null, home: [], gp: null, page: 'home', viewerMode: read('gramg2.rViewer') === '1',

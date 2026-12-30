@@ -6,6 +6,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var token = (location.hash.match(/k=([0-9a-f]{32})/) || location.search.match(/k=([0-9a-f]{32})/) || [])[1] || '';
   var data = null, pd = null, GPK = 'gramg2.iayPub.gp';
+  // PBA Mandays Status is switched off for now (30 Dec 2026). Set SHOW_PD = true to bring the table back — nothing else to change.
+  var SHOW_PD = false;
+  if (!SHOW_PD) { var pc0 = $('pdCard'); if (pc0) pc0.style.display = 'none'; }
 
   function fail(msg) { $('msg').innerHTML = ''; var d = document.createElement('div'); d.className = 'card err'; d.textContent = msg; $('msg').appendChild(d); }
   function load() {
@@ -26,7 +29,7 @@
       s.value = j.gps.some(function (g) { return g.jc_prefix === keep; }) ? keep : '';
       render();
       nmms();
-      return loadPd();
+      return SHOW_PD ? loadPd() : null;
     }).catch(function (e) { fail(e.message === 'Failed to fetch' ? 'No internet connection. Try again.' : e.message); });
   }
   // ---------- PBA Mandays Status (SQL v205 iay_public_pd) — plain table, no links ----------

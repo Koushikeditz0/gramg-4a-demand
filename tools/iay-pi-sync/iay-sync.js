@@ -17,6 +17,9 @@ const DEF_R612 = 'https://vbgramgrep.dord.gov.in/VBGRAMG/dynamic_work_details.as
 const CFG = {
   key: env('SYNC_KEY'),
   every: Math.max(15, +env('INTERVAL_MIN', '60') || 60),          // minutes between runs (min 15)
+  conc: Math.max(1, +env('PAGE_CONCURRENCY', '3') || 3),          // MR pages read at the same time (was 6: the portal cut connections)
+  shrink: Math.min(0.9, Math.max(0.01, (+env('SHRINK_PCT', '5') || 5) / 100)),   // a GP whose work list got this much smaller is NOT sent
+  allowShrink: /^(1|true|yes)$/i.test(env('ALLOW_SHRINK', '')),
   retry: Math.max(5, +env('RETRY_MIN', '10') || 10),              // minutes before GPs that failed to read are tried again
   hours: env('ACTIVE_HOURS', '6-23'),                              // run only between these hours (IST)
   gps: env('GPS').split(',').map(s => s.trim().toUpperCase()).filter(Boolean),   // empty = whole block
@@ -353,6 +356,10 @@ function saveStatus() { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs
 // Wagelist No. already read from muster rolls (see vbr-core run): kept across runs in data/wl-cache.json
 const WLC_FILE = () => path.join(CFG.dataDir, 'wl-cache.json');
 const wlCache = (() => { try { return JSON.parse(fs.readFileSync(WLC_FILE(), 'utf8')); } catch (e) { return {}; } })();
+// Works sent to the Tracker last time, per GP. A sync replaces the GP's work list, so a half-read portal (R6.12 / names failed) would delete works.
+const WC_FILE = () => path.join(CFG.dataDir, 'works-count.json');
+const lastWorks = (() => { try { return JSON.parse(fs.readFileSync(WC_FILE(), 'utf8')); } catch (e) { return {}; } })();
+const saveWorks = () => { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(WC_FILE(), JSON.stringify(lastWorks)); } catch (e) {} };
 const saveWlc = () => { try { fs.mkdirSync(CFG.dataDir, { recursive: true }); fs.writeFileSync(WLC_FILE(), JSON.stringify(wlCache)); } catch (e) {} };
 // GPs whose portal pages failed in the last run (portal 502/503): tried again after RETRY_MIN, not after a full hour
 let retryGps = [];
@@ -360,7 +367,7 @@ async function runOnce(onlyGps) {
   status.lastStart = new Date().toISOString(); status.ok = []; status.failed = []; status.error = null;
   const only = onlyGps && onlyGps.length ? onlyGps : CFG.gps.length ? CFG.gps : null;
   log('▶ Reading portal reports' + (only ? ' for ' + only.join(', ') : ' (whole block)') + (onlyGps && onlyGps.length ? ' (retry)' : '') + '…');
-  const res = await VBR.run({ r42Url: CFG.r42, r44Url: CFG.r44, only, log: m => log('  ' + m), wlCache });
+  const res = await VBR.run({ r42Url: CFG.r42, r44Url: CFG.r44, only, log: m => log('  ' + m), wlCache, conc: CFG.conc });
   saveWlc();
   res.rows.forEach(liveStage);
   const blk = (String(res.block).match(/Block\s*:\s*(.+)$/i) || [])[1] || '';
@@ -388,7 +395,13 @@ async function runOnce(onlyGps) {
       const p = payload(iayWorks(gp, res.rows, meta, emp));
       if (!p.prefix || !p.works.length) { log(`  – ${gp}: no IAY works`); continue; }
       if (CFG.dry) { log(`  (dry run) ${gp}: ${p.works.length} works, ${p.mrs.length} MR`); status.ok.push(gp); continue; }
+      const prev = +lastWorks[gp] || 0;
+      if (!CFG.allowShrink && prev && p.works.length < prev * (1 - CFG.shrink)) {
+        log(`  ⛔ ${gp}: NOT sent — work list shrank ${prev} → ${p.works.length} (the portal was probably read only in part). Old data kept; will retry. If this is real, set ALLOW_SHRINK=1.`);
+        status.failed.push({ gp, error: `work list shrank ${prev} → ${p.works.length}` }); retryGps.push(gp); continue;
+      }
       const r = await send(gp, p);
+      lastWorks[gp] = p.works.length; saveWorks();
       log(`  📡 ${gp}: Tracker updated (${r.works} works, ${r.mrs} MR)`); status.ok.push(gp);
     } catch (e) {
       log(`  ❌ ${gp}: ${e.message}`); status.failed.push({ gp, error: e.message });

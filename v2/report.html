@@ -172,6 +172,15 @@
       .card{padding:16px;} .topin{padding:8px 12px 0;} .nav{padding:0 12px;} .body{padding:0 12px;}
       .tt small{display:none;} #logout,#asViewer{display:none;} .gpsel{max-width:150px;} .tt{min-width:72px;}
     }
+    .ovbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;}
+    .ovbar .ovsub{margin:0;}
+    .ovacts{display:flex;gap:8px;flex-wrap:wrap;}
+    @media print{
+      html,body,html:not(.embed) body{padding:0!important;background:#fff!important;color:#000!important;}
+      .top,.pagebar,.ovacts,.where,.lock,.status,.loading,.btn,.lnk{display:none!important;}
+      .body{padding:0!important;} .wrap{max-width:none!important;padding:0!important;}
+      .card,.stat{box-shadow:none!important;break-inside:avoid;}
+    }
   </style>
 </head>
 <body>
@@ -202,7 +211,13 @@
 
   <!-- Overview (js/report-ov.js): numbers for the year; today's to-do lives on the Admin Today page -->
   <section id="p-home">
-    <div class="ovsub" id="ovSub"></div>
+    <div class="ovbar">
+      <div class="ovsub" id="ovSub"></div>
+      <div class="ovacts">
+        <button class="btn sm" id="ovCopy" type="button" title="Copy a short summary for WhatsApp">Copy summary</button>
+        <button class="btn sm" id="ovPrint" type="button" title="Print or save as PDF">Print / PDF</button>
+      </div>
+    </div>
     <div class="stats" id="ovStats"></div>
     <div class="cols2">
       <div class="card" id="ovMoney"></div>
@@ -325,6 +340,6 @@
 <script src="./js/sb-client.js?v=20261202a"></script>
 <script src="./js/report.js?v=20261210b"></script>
 <script src="./js/report-pay.js?v=20261226a"></script>
-<script src="./js/report-ov.js?v=20261226a"></script>
+<script src="./js/report-ov.js?v=20261230a"></script>
 </body>
 </html>

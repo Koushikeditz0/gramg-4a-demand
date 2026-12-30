@@ -196,5 +196,39 @@
     } else drawGps([]);
   }
 
+  function summaryText() {
+    var C = O.C || {}, gps = C.gps || [], single = !!C.gp;
+    var g = single ? gps.filter(function (x) { return x.id === C.gp; })[0] : null;
+    var scope = g ? g.name : (gps.length > 1 ? 'All GPs (' + gps.length + ')' : 'Report');
+    var lines = ['Gram Setu Report · ' + scope, FY_LABEL + (C.kind === 'pba' ? ' · PBA works only' : C.kind === 'other' ? ' · Other works' : '')];
+    var cards = $('ovStats') ? $('ovStats').querySelectorAll('.stat') : [];
+    [].forEach.call(cards, function (c) {
+      var k = c.querySelector('span'), v = c.querySelector('b'), s = c.querySelector('em');
+      if (k && v) lines.push('• ' + k.textContent + ': ' + v.textContent + (s && s.textContent ? ' (' + s.textContent + ')' : ''));
+    });
+    return lines.join('\n');
+  }
+  function copyText(txt, done) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done, function () { fallbackCopy(txt, done); });
+    } else fallbackCopy(txt, done);
+  }
+  function fallbackCopy(txt, done) {
+    var ta = document.createElement('textarea');
+    ta.value = txt; ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (_e) { /* ignore */ }
+    ta.remove(); done();
+  }
+  if ($('ovCopy')) $('ovCopy').addEventListener('click', function () {
+    var b = $('ovCopy'), old = b.textContent;
+    copyText(summaryText(), function () {
+      b.textContent = 'Copied ✓';
+      setTimeout(function () { b.textContent = old; }, 1600);
+    });
+  });
+  if ($('ovPrint')) $('ovPrint').addEventListener('click', function () { window.print(); });
+
   window.ReportOv = { show: show };
 })();

@@ -132,6 +132,10 @@
     if (w.keep_active) tags.appendChild(tag('Kept active', 'info'));
     dr.appendChild(tags);
 
+    var jcSec = sec('Job Card Register');
+    jcSec.appendChild(el('div', 'Loading…', 'muted'));
+    loadJcDrawer(jcSec, w.job_card_no);
+
     var a = d.account, s = sec('Bank account');
     if (a) { kv(s, 'A/c', a.account_no); kv(s, 'IFSC', a.ifsc); if (a.bank) kv(s, 'Bank', a.bank); kv(s, 'From', (a.source || '') + (a.updated_at ? ' · ' + day(a.updated_at) : '')); }
     else s.appendChild(el('div', 'No account in the data.', 'muted wwarn'));
@@ -174,5 +178,90 @@
     kv(s, 'Added', day(w.created_at)); kv(s, 'Last change', day(w.updated_at));
     if (!w.active) kv(s, 'Inactive since', day(w.inactive_at), 'bad');
     dr.appendChild(el('div', 'MR / wage list per worker is not in Gram Setu yet: the MR report is per work.', 'muted wfoot'));
+  }
+
+  /* ------------------------------ Job Card Register inside Ctrl+K drawer (SQL v282) ------------------------------ */
+  var JC_RELS = ['Self', 'Spouse', 'Relative', 'Others'];
+  function jcFmtDmy(d) {
+    if (!d) return '';
+    var p = String(d).slice(0, 10).split('-');
+    return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : d;
+  }
+  function loadJcDrawer(box, jcNo) {
+    if (!jcNo || !gp()) { box.innerHTML = ''; box.appendChild(el('h4', 'Job Card Register')); box.appendChild(el('div', 'No Job Card number.', 'muted')); return; }
+    SB.rpc('admin_jc_register_lookup', { p_gp_id: gp(), p_q: jcNo }).then(function (cards) {
+      box.innerHTML = '';
+      box.appendChild(el('h4', 'Job Card Register'));
+      var card = (cards || []).filter(function (x) { return String(x.job_card_no || '').toUpperCase() === String(jcNo).toUpperCase(); })[0] || (cards || [])[0];
+      if (!card) { box.appendChild(el('div', 'Not in Job Card Register yet. Sync from K-Desk.', 'muted')); return; }
+      if (card.head_name) kv(box, 'Head', card.head_name);
+      if (card.caste) kv(box, 'Caste', card.caste);
+      if (card.issue_date) kv(box, 'Issued', jcFmtDmy(card.issue_date));
+      if (card.verified_date) kv(box, 'Verified', jcFmtDmy(card.verified_date));
+      kv(box, 'Card status', card.is_deleted ? ('Deleted' + (card.deleted_date ? ' · ' + jcFmtDmy(card.deleted_date) : '')) : 'Active', card.is_deleted ? 'bad' : 'ok');
+
+      var activeCount = (card.members || []).filter(function (m) { return !m.is_deleted; }).length;
+      (card.members || []).forEach(function (m) {
+        var wrap = el('div', null, 'wlist');
+        wrap.style.flexDirection = 'column';
+        wrap.style.alignItems = 'stretch';
+        wrap.style.gap = '4px';
+        var top = el('div');
+        top.appendChild(el('b', m.name + (m.is_deleted ? ' (Deleted)' : '')));
+        var meta = [
+          m.father_name ? 'C/o ' + m.father_name : '',
+          [m.gender, m.age ? m.age + 'y' : ''].filter(Boolean).join('/'),
+          m.entry_kind === 'new_jc' ? 'New JC' : m.entry_kind === 'add_applicant' ? 'Add Applicant' : ''
+        ].filter(Boolean).join(' · ');
+        if (meta) top.appendChild(el('small', meta));
+        wrap.appendChild(top);
+        if (m.is_deleted) {
+          wrap.appendChild(el('small', 'Deleted' + (m.deleted_date ? ' on ' + jcFmtDmy(m.deleted_date) : '') + (m.deleted_reason ? ' · ' + m.deleted_reason : ''), 'bad'));
+        } else {
+          var row = el('div');
+          row.style.cssText = 'display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-top:2px;';
+          var inp = document.createElement('input');
+          inp.type = 'tel'; inp.maxLength = 10; inp.placeholder = '10-digit mobile'; inp.value = m.mobile_no || '';
+          inp.style.cssText = 'flex:1 1 115px;min-width:110px;border:1px solid #cbd5e1;border-radius:8px;padding:4px 7px;font:600 12px inherit;';
+          var rel = document.createElement('select');
+          rel.setAttribute('aria-label', 'Mobile No. Belongs to');
+          rel.style.cssText = 'border:1px solid #cbd5e1;border-radius:8px;padding:4px 6px;font:500 12px inherit;';
+          var o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Belongs to…'; rel.appendChild(o0);
+          JC_RELS.forEach(function (v) { var o = document.createElement('option'); o.value = v; o.textContent = v; if (m.mobile_belongs_to === v) o.selected = true; rel.appendChild(o); });
+          var bSave = el('button', 'Save', 'btn-small'); bSave.type = 'button';
+          var bFam = activeCount > 1 ? el('button', 'Family', 'btn-light btn-small') : null;
+          if (bFam) bFam.type = 'button';
+          var msg = el('small', m.mobile_src ? ('Source: ' + m.mobile_src) : '', 'muted');
+          function doSave(fam) {
+            bSave.disabled = true; if (bFam) bFam.disabled = true;
+            msg.textContent = 'Saving…'; msg.className = 'muted';
+            var raw = (inp.value || '').trim();
+            SB.rpc('admin_jc_set_mobile', {
+              p_member_id: m.id, p_mobile: raw, p_apply_family: !!fam, p_belongs_to: raw ? (rel.value || null) : null
+            }).then(function (res) {
+              bSave.disabled = false; if (bFam) bFam.disabled = false;
+              msg.textContent = res && res.mobile_no ? ('Saved' + (fam && res.rows > 1 ? ' (' + res.rows + ' active)' : '') + (res.mobile_belongs_to ? ' · ' + res.mobile_belongs_to : '')) : 'Cleared';
+              msg.className = 'ok';
+              if (fam) loadJcDrawer(box, jcNo);
+            }, function (e) {
+              bSave.disabled = false; if (bFam) bFam.disabled = false;
+              msg.textContent = (e && (e.hint || e.message || e.code)) || 'Could not save';
+              msg.className = 'bad';
+            });
+          }
+          bSave.addEventListener('click', function () { doSave(false); });
+          row.appendChild(inp); row.appendChild(rel); row.appendChild(bSave);
+          if (bFam) { bFam.addEventListener('click', function () { doSave(true); }); row.appendChild(bFam); }
+          wrap.appendChild(row);
+          wrap.appendChild(msg);
+        }
+        box.appendChild(wrap);
+      });
+    }, function (e) {
+      box.innerHTML = '';
+      box.appendChild(el('h4', 'Job Card Register'));
+      var s = ((e && e.code) || '') + ' ' + ((e && e.message) || '');
+      box.appendChild(el('div', /jc_register|PGRST202|Could not find/i.test(s) ? 'Run SQL v282 in Supabase to enable.' : 'Could not load register.', 'muted'));
+    });
   }
 })();

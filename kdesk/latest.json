@@ -1,12 +1,12 @@
 {
-  "version": "2.30.0",
-  "date": "28/12/2026",
-  "url": "K-Desk_Suite_v2.30.0.zip",
+  "version": "2.31.0",
+  "date": "31/12/2026",
+  "url": "K-Desk_Suite_v2.31.0.zip",
   "min_version": "",
   "notes": [
-    "Payment only: নতুন সহজ design, count card আর Retry failed button",
-    "Generate আর Send Wage List panel Work Demand-এর মতো design-এ",
-    "Send Wage List-এ All / Non-PBA / PBA button আর সবসময় count card",
-    "Key ছাড়া নতুন PC-তে ৩ দিনের Trial এখন Koushik Approve করলে চালু হয়"
+    "নতুন Mobile Sync: UpdAppMobileNo.aspx থেকে সব মোবাইল Gram Setu-তে পড়ে (admin/viewer edit overwrite হয় না)",
+    "Pre-fill pending: Gram Setu-তে edit করা নম্বর বর্তমান পেজে fill ও tick করে দেয় (আপনি Update চাপবেন)",
+    "Job Card Register Sync: বড় রেজিস্টার পেজে দ্রুত বাটন দেখাবে, wlcaste toggle off থাকলেও চলবে",
+    "Baseline fix: প্রথম sync-এর সব chunk এখন Baseline হিসেবে থাকে"
   ]
 }

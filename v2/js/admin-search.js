@@ -259,8 +259,12 @@
         var pill = el('button', null, 'jcd-mob ' + (m.mobile_no ? 'has' : 'none')); pill.type = 'button';
         function paintPill(no, rel, src) {
           pill.className = 'jcd-mob ' + (no ? 'has' : 'none');
-          pill.textContent = no ? ('📞 ' + no + (rel ? ' · ' + rel : '') + (src === 'mis' ? ' · MIS' : '') + '  ✎') : '+ Add mobile';
-          pill.title = no ? 'Edit mobile' : 'Add mobile';
+          pill.innerHTML = '';
+          if (!no) { pill.textContent = '+ Add mobile'; pill.title = 'Add mobile'; return; }
+          pill.appendChild(el('span', '📞 ' + no + ' ✎', 'jcd-mno'));
+          var sub = [rel || '', src === 'mis' ? 'MIS' : ''].filter(Boolean).join(' · ');
+          if (sub) pill.appendChild(el('small', sub));
+          pill.title = 'Edit mobile' + (sub ? ' (' + sub + ')' : '');
         }
         paintPill(m.mobile_no, m.mobile_belongs_to, m.mobile_src);
         line.appendChild(pill);

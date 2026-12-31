@@ -8,13 +8,13 @@
 -- Security & Privacy:
 --   • NO bank account / IFSC / Aadhaar / photo stored here.
 --   • Viewers (report_jc_register_lookup): lookup ONLY (by JC No / name / mobile),
---     read-only, includes mobile_no. Viewers NEVER see New JC / Add Applicant /
---     Deleted summary counts or jc_register_events.
---   • Admin / GP Admin: full summary, Changes Log, and Mobile Edit.
+--     includes mobile_no, AND may edit mobile_no (report_jc_set_mobile, src='viewer').
+--     Viewers NEVER see New JC / Add Applicant / Deleted summary counts or jc_register_events.
+--   • Admin / GP Admin: full summary, Changes Log, and Mobile Edit (src='admin').
 --   • Mobile rule: per member; same mobile allowed across members of the SAME
 --     Job Card; BLOCKED across DIFFERENT Job Cards (active members only).
 --     When a member is deleted, mobile_no is automatically cleared (NULL).
---   • MIS mobile numbers only fill blank rows — never overwrite 'admin' numbers.
+--   • MIS mobile numbers only fill blank rows — never overwrite 'admin' or 'viewer' numbers.
 --
 -- Run once in Supabase → SQL Editor. Safe to run again.
 -- =====================================================================
@@ -62,7 +62,7 @@ create table if not exists public.jc_register_members (
   minority          boolean not null default false,
   verified_date     date,
   mobile_no         text check (mobile_no is null or mobile_no ~ '^[6-9][0-9]{9}$'),
-  mobile_src        text check (mobile_src is null or mobile_src in ('mis', 'admin')),
+  mobile_src        text check (mobile_src is null or mobile_src in ('mis', 'admin', 'viewer')),
   mobile_updated_at timestamptz,
   mobile_updated_by uuid,
   entry_kind        text not null default 'baseline' check (entry_kind in ('baseline', 'new_jc', 'add_applicant')),
@@ -280,7 +280,7 @@ begin
              minority          = v_min,
              verified_date     = coalesce(v_verified, verified_date),
              -- Deleted member: auto-clear mobile so number is freed for reuse
-             -- Active member: MIS only fills blank mobile_no (never overwrites 'admin')
+             -- Active member: MIS only fills blank mobile_no (never overwrites 'admin' or 'viewer')
              mobile_no         = case when v_del then null when mobile_no is null and v_mob is not null then v_mob else mobile_no end,
              mobile_src        = case when v_del then null when mobile_no is null and v_mob is not null then 'mis' else mobile_src end,
              mobile_updated_at = case when v_del then null when mobile_no is null and v_mob is not null then now() else mobile_updated_at end,
@@ -430,23 +430,23 @@ begin
   ), '[]'::jsonb);
 end $$;
 
--- ---------- 7) Admin Mobile Number Save (1 number = 1 Job Card; same family OK) ----------
-create or replace function public.admin_jc_set_mobile(
+-- ---------- 7) Mobile Number Save (Admin + Viewer; 1 number = 1 Job Card; same family OK) ----------
+create or replace function private.jc_set_mobile_impl(
   p_member_id bigint,
   p_mobile text,
-  p_apply_family boolean default false
+  p_apply_family boolean,
+  p_uid uuid,
+  p_src text
 )
 returns jsonb language plpgsql security definer set search_path to '' as $$
 declare
   v_m public.jc_register_members%rowtype;
-  v_uid uuid;
   v_clean text;
   v_conflict text;
   v_n int := 0;
 begin
   select * into v_m from public.jc_register_members where id = p_member_id;
   if not found then raise exception 'NOT_FOUND' using errcode = '22023'; end if;
-  v_uid := private.require_admin_gp(v_m.gp_id);
 
   if btrim(coalesce(p_mobile, '')) = '' then
     v_clean := null;
@@ -474,35 +474,65 @@ begin
   if p_apply_family then
     update public.jc_register_members
        set mobile_no = v_clean,
-           mobile_src = case when v_clean is null then null else 'admin' end,
+           mobile_src = case when v_clean is null then null else p_src end,
            mobile_updated_at = now(),
-           mobile_updated_by = v_uid,
+           mobile_updated_by = p_uid,
            updated_at = now()
      where gp_id = v_m.gp_id and jc_key = v_m.jc_key and not is_deleted;
     get diagnostics v_n = row_count;
   else
     update public.jc_register_members
        set mobile_no = v_clean,
-           mobile_src = case when v_clean is null then null else 'admin' end,
+           mobile_src = case when v_clean is null then null else p_src end,
            mobile_updated_at = now(),
-           mobile_updated_by = v_uid,
+           mobile_updated_by = p_uid,
            updated_at = now()
      where id = v_m.id;
     get diagnostics v_n = row_count;
   end if;
 
   insert into public.audit_logs (actor_id, gp_id, action, entity, entity_id, details)
-  values (v_uid, v_m.gp_id, 'jc_mobile_updated', 'jc_register_members', v_m.job_card_no,
-          jsonb_build_object('member', v_m.member_name, 'old', v_m.mobile_no, 'new', v_clean, 'family', p_apply_family, 'rows', v_n));
+  values (p_uid, v_m.gp_id, 'jc_mobile_updated', 'jc_register_members', v_m.job_card_no,
+          jsonb_build_object('member', v_m.member_name, 'old', v_m.mobile_no, 'new', v_clean, 'family', p_apply_family, 'rows', v_n, 'src', p_src));
 
-  return jsonb_build_object('ok', true, 'mobile_no', v_clean, 'rows', v_n);
+  return jsonb_build_object('ok', true, 'mobile_no', v_clean, 'rows', v_n, 'mobile_src', case when v_clean is null then null else p_src end);
+end $$;
+
+create or replace function public.admin_jc_set_mobile(
+  p_member_id bigint,
+  p_mobile text,
+  p_apply_family boolean default false
+)
+returns jsonb language plpgsql security definer set search_path to '' as $$
+declare v_gp smallint; v_uid uuid;
+begin
+  select gp_id into v_gp from public.jc_register_members where id = p_member_id;
+  if v_gp is null then raise exception 'NOT_FOUND' using errcode = '22023'; end if;
+  v_uid := private.require_admin_gp(v_gp);
+  return private.jc_set_mobile_impl(p_member_id, p_mobile, coalesce(p_apply_family, false), v_uid, 'admin');
+end $$;
+
+create or replace function public.report_jc_set_mobile(
+  p_member_id bigint,
+  p_mobile text,
+  p_apply_family boolean default false
+)
+returns jsonb language plpgsql security definer set search_path to '' as $$
+declare v_gp smallint; v_uid uuid; v_src text;
+begin
+  select gp_id into v_gp from public.jc_register_members where id = p_member_id;
+  if v_gp is null then raise exception 'NOT_FOUND' using errcode = '22023'; end if;
+  v_uid := private.require_report_gp(v_gp);
+  v_src := case when private.report_is_admin() then 'admin' else 'viewer' end;
+  return private.jc_set_mobile_impl(p_member_id, p_mobile, coalesce(p_apply_family, false), v_uid, v_src);
 end $$;
 
 -- ---------- 8) Grants ----------
-revoke all on function private.jc_parse_dmy(text), private.jc_clean_mobile(text), private.jc_register_lookup_rows(smallint, text) from public, anon, authenticated;
+revoke all on function private.jc_parse_dmy(text), private.jc_clean_mobile(text), private.jc_register_lookup_rows(smallint, text), private.jc_set_mobile_impl(bigint, text, boolean, uuid, text) from public, anon, authenticated;
 revoke all on function
   public.kdesk_jc_register_sync(jsonb, uuid, boolean),
   public.report_jc_register_lookup(smallint, text),
+  public.report_jc_set_mobile(bigint, text, boolean),
   public.admin_jc_register_lookup(smallint, text),
   public.admin_jc_register_summary(smallint),
   public.admin_jc_register_changes(smallint, text, int),
@@ -511,6 +541,7 @@ from public, anon;
 grant execute on function
   public.kdesk_jc_register_sync(jsonb, uuid, boolean),
   public.report_jc_register_lookup(smallint, text),
+  public.report_jc_set_mobile(bigint, text, boolean),
   public.admin_jc_register_lookup(smallint, text),
   public.admin_jc_register_summary(smallint),
   public.admin_jc_register_changes(smallint, text, int),

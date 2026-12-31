@@ -36,7 +36,7 @@
   // 2026-12-10: shown inside the Admin panel (admin-report.js) → the Admin's sidebar + GP picker drive this page
   var EMBED = document.documentElement.classList.contains('embed');
   var QS = {}; location.search.replace(/^\?/, '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) QS[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || ''); });
-  var PAGES = ['home', 'pipe', 'pay', 'works', 'reg', 'caste', 'ekyc', 'notes'];
+  var PAGES = ['home', 'pipe', 'pay', 'works', 'reg', 'jc', 'caste', 'ekyc', 'notes'];
   function tellParent(msg) { if (EMBED && window.parent !== window) try { window.parent.postMessage(msg, location.origin); } catch (_e) { /* ignore */ } }
   window.addEventListener('message', function (e) {
     if (!EMBED || e.origin !== location.origin || e.source !== window.parent || !e.data || e.data.type !== 'GS_REP') return;
@@ -144,6 +144,7 @@
     else if (S.page === 'pipe') loadMrs();
     else if (S.page === 'works') loadWorks();
     else if (S.page === 'reg') loadReg();
+    else if (S.page === 'jc' && window.ReportJc) window.ReportJc.show({ gp: S.gp, isAdmin: isAdmin(), status: status, loading: loading, errText: errText });
     else if (S.page === 'pay' && window.ReportPay) window.ReportPay.show({ gp: S.gp, prefix: gpPrefix(), name: gpName(), status: status, loading: loading, csv: csv, errText: errText });
     else if (S.page === 'caste') loadCaste();
     else if (S.page === 'ekyc') loadEkyc();

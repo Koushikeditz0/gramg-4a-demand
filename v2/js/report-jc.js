@@ -78,6 +78,10 @@
     if (evs.new_jc) row.appendChild(el('span', 'New JC: ' + n(evs.new_jc), 'tag done'));
     if (evs.add_applicant) row.appendChild(el('span', 'Add Applicant: ' + n(evs.add_applicant), 'tag today'));
     if (evs.deleted_member) row.appendChild(el('span', 'Deleted: ' + n(evs.deleted_member), 'tag late'));
+    if (sum.pending_details) row.appendChild(el('span', n(sum.pending_details) + ' new from ABPS (needs details sync)', 'tag late'));
+    if (sum.mobile_mis) row.appendChild(el('span', 'MIS mobiles: ' + n(sum.mobile_mis), 'tag pba'));
+    if (sum.mobile_gramsetu) row.appendChild(el('span', 'Gram Setu edits: ' + n(sum.mobile_gramsetu), 'tag done'));
+    if (sum.mobile_pending_push) row.appendChild(el('span', n(sum.mobile_pending_push) + ' pending push to MIS', 'tag today'));
     if (row.childNodes.length) sumEl.appendChild(row);
   }
 
@@ -218,6 +222,7 @@
         badges.appendChild(el('span', m.is_deleted ? 'Deleted' : 'Active', m.is_deleted ? 'tag late' : 'tag done'));
         if (m.entry_kind === 'new_jc') badges.appendChild(el('span', 'New JC', 'tag done'));
         else if (m.entry_kind === 'add_applicant') badges.appendChild(el('span', 'Add Applicant', 'tag today'));
+        if (m.details_pending) badges.appendChild(el('span', 'Pending details', 'tag late'));
         if (m.disabled) badges.appendChild(el('span', 'Disabled', 'tag'));
         if (m.minority) badges.appendChild(el('span', 'Minority', 'tag'));
         if (m.mobile_src) badges.appendChild(el('span', srcLabel(m.mobile_src), 'tag pba'));

@@ -469,7 +469,7 @@
           p_gp_id: ST.gp,
           p_rows: part,
           p_run_id: runId,
-          p_is_baseline: false
+          p_is_baseline: !!tot.baseline
         }).then(function (res) {
           res = res || {};
           tot.cards += Number(res.cards_added || 0);

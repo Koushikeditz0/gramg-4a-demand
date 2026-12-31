@@ -230,12 +230,33 @@
   function shownWorks() { var q = $('mwFind').value.trim().toLowerCase(); return ms.works.filter(function (w) { return !q || (w.name + ' ' + (w.code || '')).toLowerCase().indexOf(q) >= 0; }); }
   // A portal mate ID (K-Desk Mate sync) has "/" in it: S-WB-08-005-014-011/1259172
   function isPortal(x) { return String(x.sup_id || '').indexOf('/') >= 0; }
+  function tagsOf(x) { return Array.isArray(x && x.sansad_tags) ? x.sansad_tags.filter(Boolean) : []; }
   function shownSups() {
     var q = $('msFind').value.trim().toLowerCase();
     return ms.sups.filter(function (x) {
       if (supFilter === 'portal' && !isPortal(x)) return false;
       if (supFilter === 'typed' && isPortal(x)) return false;
-      return !q || (x.name + ' ' + x.sup_id).toLowerCase().indexOf(q) >= 0;
+      if (supFilter === 'untagged' && tagsOf(x).length) return false;
+      var hay = (x.name + ' ' + x.sup_id + ' ' + tagsOf(x).join(' ')).toLowerCase();
+      return !q || hay.indexOf(q) >= 0;
+    });
+  }
+  function editTags(s) {
+    var cur = tagsOf(s).join(', ');
+    var raw = window.prompt('Sansad / Booth tag for "' + s.name + '" (comma separated, e.g. S-01, S-02 or BOOTH-3). Leave blank to clear:', cur);
+    if (raw === null) return;
+    var tags = raw.split(',').map(function (x) { return x.trim().toUpperCase(); }).filter(Boolean);
+    loading('Saving tag...');
+    SB.rpc('admin_supervisor_set_sansad', { p_id: s.id, p_tags: tags }).then(function (r) {
+      loading('');
+      s.sansad_tags = (r && Array.isArray(r.sansad_tags)) ? r.sansad_tags : tags;
+      status('✓ Updated Sansad / Booth tag for ' + s.name + '.', 'ok');
+      renderSups();
+    }, function (e) {
+      loading('');
+      if (e && (e.status === 404 || /admin_supervisor_set_sansad/.test(e.message || ''))) {
+        status('Run supabase/2026-12-31_supervisor_sansad_v281.sql in Supabase → SQL Editor first.', 'err');
+      } else if (!e || !e.authLost) status(errText(e), 'err');
     });
   }
   function renderWorks() {
@@ -262,16 +283,24 @@
     var body = $('msBody'); body.innerHTML = '';
     var have = new Set(ms.sups.map(function (x) { return x.id; })); pick.s.forEach(function (id) { if (!have.has(id)) pick.s.delete(id); });
     var nP = ms.sups.filter(isPortal).length;
+    var nU = ms.sups.filter(function (x) { return !tagsOf(x).length; }).length;
     [].forEach.call($('msFilters').querySelectorAll('button'), function (b) {
-      var n = b.dataset.f === 'all' ? ms.sups.length : b.dataset.f === 'portal' ? nP : ms.sups.length - nP;
+      var n = b.dataset.f === 'all' ? ms.sups.length : b.dataset.f === 'portal' ? nP : b.dataset.f === 'untagged' ? nU : ms.sups.length - nP;
       b.textContent = b.textContent.replace(/\s*\(\d+\)$/, '') + ' (' + n + ')';
     });
     var rows = shownSups();
-    if (!rows.length) { var tr0 = el('tr'); var c0 = td(tr0, ms.sups.length ? 'No match.' : 'No supervisors yet — the phone app shows the typing boxes.', ''); c0.colSpan = 6; body.appendChild(tr0); paintDel(); return; }
+    if (!rows.length) { var tr0 = el('tr'); var c0 = td(tr0, ms.sups.length ? 'No match.' : 'No supervisors yet — the phone app shows the typing boxes.', ''); c0.colSpan = 7; body.appendChild(tr0); paintDel(); return; }
     rows.forEach(function (s, i) {
       var tr = el('tr');
       td(tr, null, '').appendChild(pickBox('s', s.id));
-      td(tr, String(i + 1), '#'); td(tr, s.name, 'Name'); td(tr, s.sup_id, 'ID', 'mono');
+      td(tr, String(i + 1), '#'); td(tr, s.name, 'Name');
+      var tc = td(tr, null, 'Sansad / Booth'), wrap = el('span', null, 'stags'), tags = tagsOf(s);
+      tags.forEach(function (tg) { wrap.appendChild(el('span', tg, 'stag')); });
+      var tb = el('button', tags.length ? '✎' : '+ Tag', 'btn-light btn-small stag-btn');
+      tb.type = 'button'; tb.title = 'Assign Sansad / Booth tag';
+      tb.onclick = function () { editTags(s); };
+      wrap.appendChild(tb); tc.appendChild(wrap);
+      td(tr, s.sup_id, 'ID', 'mono');
       td(tr, isPortal(s) ? '🔄 Portal' : '✍ Typed', 'Source', isPortal(s) ? 'kdline' : 'muted');
       td(tr, null, '').appendChild(delBtn(function () {
         ask('Delete supervisor "' + s.name + ' (' + s.sup_id + ')" from the list? Lists that already name them stay as they are.', 'Delete').then(function (ok) {

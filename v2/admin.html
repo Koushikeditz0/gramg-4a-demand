@@ -85,6 +85,9 @@
     .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;}
     .chip{font-size:var(--gs-fs-xs);background:var(--gs-ok-soft);color:var(--gs-ok);border-radius:6px;padding:2px 6px;}
     .chip.ign{background:var(--gs-bg);color:var(--gs-muted);text-decoration:line-through;}
+    .stags{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;vertical-align:middle;}
+    .stag{font-size:var(--gs-fs-xs);font-weight:700;background:var(--gs-accent-soft);color:var(--gs-accent);border-radius:999px;padding:1px 8px;white-space:nowrap;}
+    .stag-btn{padding:2px 8px;font-size:var(--gs-fs-xs);border-radius:999px;}
     ol.steps{font-size:var(--gs-fs-xs);line-height:1.6;padding-left:18px;margin:6px 0;}
     code{background:var(--gs-bg);border-radius:6px;padding:1px 4px;font-size:var(--gs-fs-xs);}
     input[type=date],input[type=number]{width:100%;border:1px solid var(--gs-line);background:var(--gs-surface);border-radius:10px;padding:8px 10px;font-size:var(--gs-fs-md);}
@@ -1226,11 +1229,11 @@
       </div>
       <div class="row" style="margin-top:8px;"><button class="btn-primary" id="msSave">Save supervisors</button><span class="muted" id="msParsed"></span></div>
       <div id="msResult" class="muted" style="margin-top:6px;white-space:pre-wrap;"></div>
-      <input type="search" id="msFind" placeholder="Search supervisors (name or ID)" style="margin-top:10px;width:100%;border:1px solid var(--gs-line);border-radius:10px;padding:8px;">
-      <div class="filters" id="msFilters" style="margin-top:6px;"><button data-f="all" class="active">All</button><button data-f="portal">From portal sync</button><button data-f="typed">Typed by hand</button></div>
+      <input type="search" id="msFind" placeholder="Search supervisors (name, ID or Sansad/Booth like S-01)" style="margin-top:10px;width:100%;border:1px solid var(--gs-line);border-radius:10px;padding:8px;">
+      <div class="filters" id="msFilters" style="margin-top:6px;"><button data-f="all" class="active">All</button><button data-f="portal">From portal sync</button><button data-f="typed">Typed by hand</button><button data-f="untagged">Untagged</button></div>
       <div class="row ms-bar"><button class="btn-light btn-small" id="msAll">Select all shown</button><button class="btn-danger btn-small" id="msDel" disabled>Delete selected (0)</button></div>
       <div class="table-wrap stack" style="margin-top:6px;max-height:60vh;"><table>
-        <thead><tr><th></th><th>#</th><th>Name</th><th>ID</th><th>Source</th><th></th></tr></thead>
+        <thead><tr><th></th><th>#</th><th>Name</th><th>Sansad / Booth</th><th>ID</th><th>Source</th><th></th></tr></thead>
         <tbody id="msBody"></tbody></table></div>
     </div>
     <div class="card" id="vnCard">
@@ -2386,7 +2389,7 @@
 <script src="./js/import-map.js?v=20261215a"></script>
 <script src="./js/iay-dash.js?v=20261213a"></script>
 <script src="./js/admin.js?v=20261226e"></script>
-<script src="./js/admin-masters.js?v=20261107e"></script>
+<script src="./js/admin-masters.js?v=20261231a"></script>
 <script src="./js/admin-villages.js?v=20261210p1"></script>
 <script src="./js/vendor/qrcode-1.4.4.js"></script>
 <script src="./js/admin-signup.js?v=20261114a"></script>

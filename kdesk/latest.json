@@ -1,11 +1,12 @@
 {
-  "version": "2.31.2",
+  "version": "2.32.0",
   "date": "31/12/2026",
-  "url": "K-Desk_Suite_v2.31.2.zip",
+  "url": "K-Desk_Suite_v2.32.0.zip",
   "min_version": "",
   "notes": [
-    "Fix: প্রথম village শেষের পর পরের village-গুলো এখন Page 1 থেকে সব page পড়বে (clean baseDoc + Page 1 reset)",
-    "Active page নম্বর সরাসরি pager থেকে পড়া হয়, কোনো page বাদ পড়বে না",
-    "Progress লাইনে 'আগেই ছিল' count যোগ করা হয়েছে"
+    "Mobile Sync now 100% English, matching K-Desk Demand/Allocation panel design & stat tiles",
+    "Movable panel header remembers position across reloads and postbacks",
+    "New Push (GS → MIS) tab: Load Pending, Find (Edit/Override), Find (Add) via Family ID search",
+    "Read (MIS → GS) keeps clean Page-1 village reset & per-village breakdown"
   ]
 }

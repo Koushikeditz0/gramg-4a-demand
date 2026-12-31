@@ -131,7 +131,7 @@ const VBR = (() => {
     return 'Wagelist Pending';
   }
 
-  async function run({ r42Url, r44Url, only = null, log = console.log, wlCache = null }) {
+  async function run({ r42Url, r44Url, only = null, log = console.log, wlCache = null, conc = 3 }) {
     log('Reading block pages…');
     const { block, gps } = await readBlock(r42Url, r44Url);
     const list = gps.filter(g => !only || only.includes(g.gp));
@@ -177,7 +177,7 @@ const VBR = (() => {
       const todo = need.filter(([o]) => { const v = wlCache && wlCache[wkey(o)]; if (v) { o.wlNo = v; return false; } return true; });
       if (need.length) log(`${g.gp}: Wagelist No. for ${need.length} MR(s) — ${need.length - todo.length} saved earlier, ${todo.length} to read from muster rolls…`);
       if (todo.length) {
-        await pool(todo, 6, async ([o, u]) => {
+        await pool(todo, Math.max(1, conc | 0), async ([o, u]) => {
           try {
             const d = await getDoc(u);
             const s = [...new Set((d.body.textContent.match(/\d{10}WL\d+/g) || []))];

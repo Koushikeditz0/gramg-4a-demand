@@ -65,21 +65,60 @@
     return e;
   }
 
+  // ---------------- language (EN / BN) ----------------
+  var LANG_KEY = 'gramg2.rLang', lang = 'en';
+  try { if (localStorage.getItem(LANG_KEY) === 'bn') lang = 'bn'; } catch (_e) { /* ignore */ }
+  function L(bn, en) { return lang === 'bn' ? bn : en; }
+  function syncLangUI() {
+    var box = $('ovLang');
+    if (box) [].forEach.call(box.querySelectorAll('button'), function (b) { b.classList.toggle('on', b.dataset.l === lang); });
+    if ($('ovCopy')) $('ovCopy').textContent = L('সামারি কপি', 'Copy summary');
+    if ($('ovPrint')) $('ovPrint').textContent = L('প্রিন্ট / PDF', 'Print / PDF');
+  }
+
   // ---------------- draw ----------------
-  function stat(label, value, sub, main) {
-    var d = el('div', null, 'stat' + (main ? ' main' : '')); d.appendChild(el('span', label)); d.appendChild(el('b', value)); if (sub) d.appendChild(el('em', sub)); return d;
+  function drawFresh(at) {
+    var box = $('ovFresh'), txt = $('ovFreshTxt');
+    if (!box || !txt) return;
+    var a = ago(at);
+    box.classList.remove('hidden', 'warn', 'bad');
+    if (!at) {
+      box.classList.add('bad');
+      txt.textContent = L('সর্বশেষ আপডেট: এখনো ডেটা আসেনি', 'Last updated: no data yet');
+      return;
+    }
+    if (a.c === 'w') box.classList.add('warn');
+    else if (a.c === 'x') box.classList.add('bad');
+    txt.textContent = L('সর্বশেষ আপডেট: ', 'Last updated: ') + a.t + (a.c === '' ? L(' · সব তথ্য হালনাগাদ', ' · Up to date') : a.c === 'w' ? L(' · পুরোনো হতে পারে', ' · Check freshness') : L(' · ডেটা অনেক পুরোনো', ' · Data may be stale'));
+  }
+  function stat(label, value, sub, main, tab) {
+    var d = el('div', null, 'stat' + (main ? ' main' : '') + (tab ? ' click' : ''));
+    d.appendChild(el('span', label));
+    d.appendChild(el('b', value));
+    if (sub) d.appendChild(el('em', sub));
+    if (tab) {
+      d.appendChild(el('span', L('খুলুন →', 'Open →'), 'go'));
+      d.setAttribute('role', 'button');
+      d.setAttribute('tabindex', '0');
+      d.addEventListener('click', function () { if (O.C && O.C.go) O.C.go(tab); });
+      d.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); if (O.C && O.C.go) O.C.go(tab); } });
+    }
+    return d;
   }
   function drawStats(t, ek) {
     var s = $('ovStats'); s.innerHTML = '';
-    s.appendChild(stat('Paid this FY', t.ok ? rs(t.paid) : '—', t.ok ? 'Booked ' + rs(t.booked) + ' this FY' : 'Work Register not ready', true));
-    s.appendChild(stat('Mandays this FY', t.ok ? n(t.md) : '—', 'Work Register'));
-    s.appendChild(stat('Works completed', t.ok ? n(t.done) : '—', 'Finished this FY'));
-    s.appendChild(stat('Workers ready', ek.w ? pct(ek.r, ek.w) + '%' : '—', ek.w ? n(ek.r) + ' of ' + n(ek.w) + ' · eKYC + ABPS' : 'eKYC + ABPS'));
+    var pend = t.ok ? Math.max(0, (t.booked || 0) - (t.paid || 0)) : 0;
+    var paidSub = !t.ok ? L('Work Register প্রস্তুত নয়', 'Work Register not ready')
+      : L('বুকড ', 'Booked ') + rs(t.booked) + ' · ' + L('বাকি ', 'Pending ') + rs(pend);
+    s.appendChild(stat(L('মোট খরচ (Paid)', 'Spent / Paid (FY)'), t.ok ? rs(t.paid) : '—', paidSub, true, 'reg'));
+    s.appendChild(stat(L('মোট কর্মদিবস', 'Mandays this FY'), t.ok ? n(t.md) : '—', 'Work Register', false, 'reg'));
+    s.appendChild(stat(L('সম্পন্ন কাজ', 'Works completed'), t.ok ? n(t.done) : '—', L('এই বছর শেষ', 'Finished this FY'), false, 'reg'));
+    s.appendChild(stat(L('কাজের জন্য প্রস্তুত', 'Workers ready'), ek.w ? pct(ek.r, ek.w) + '%' : '—', ek.w ? n(ek.r) + ' / ' + n(ek.w) + ' · eKYC + ABPS' : 'eKYC + ABPS', false, 'ekyc'));
   }
   function drawMoney(t, at, single) {
     var b = $('ovMoney'); b.innerHTML = '';
-    head(b, 'Where the money went', t.ok ? at : undefined, 'Work Register');
-    if (!t.ok) { b.appendChild(el('div', 'Work Register data has not arrived yet. The Raspberry Pi sends it every night.', 'mut')); return; }
+    head(b, L('কোথায় কত টাকা খরচ হয়েছে', 'Where the money went'), t.ok ? at : undefined, 'Work Register');
+    if (!t.ok) { b.appendChild(el('div', L('Work Register ডেটা এখনো আসেনি। Raspberry Pi প্রতি রাতে পাঠায়।', 'Work Register data has not arrived yet. The Raspberry Pi sends it every night.'), 'mut')); return; }
     var cats = Object.keys(t.cats).map(function (k) { var x = t.cats[k]; return { k: k, paid: x.paid, booked: Math.max(x.booked, x.paid), over: x.over }; })
       .filter(function (x) { return x.booked > 0; }).sort(function (a, c) { return c.booked - a.booked; });
     if (!cats.length) { b.appendChild(el('div', 'Nothing booked this FY yet.', 'mut')); return; }
@@ -154,17 +193,19 @@
 
   function show(C) {
     O.C = C; var my = ++O.seq;
+    syncLangUI();
     var gps = C.gps, single = !!C.gp;
     var list = single ? gps.filter(function (g) { return g.id === C.gp; }) : gps;
-    $('ovSub').textContent = FY_LABEL + ' · numbers for the year' + (C.kind === 'pba' ? ' · PBA works only' : C.kind === 'other' ? ' · other works (no PBA)' : '');
+    $('ovSub').textContent = FY_LABEL + ' · ' + L('এক নজরে সারা বছরের হিসাব', 'numbers for the year') + (C.kind === 'pba' ? L(' · শুধু PBA কাজ', ' · PBA works only') : C.kind === 'other' ? L(' · অন্য কাজ (PBA ছাড়া)', ' · other works (no PBA)') : '');
     $('ovWhere').classList.toggle('hidden', !C.embed);
+    if ($('ovFresh')) $('ovFresh').classList.add('hidden');
     var homeBy = {}; (C.home || []).forEach(function (h) { homeBy[h.id] = h; });
     var ek = ekOf(list.map(function (g) { return homeBy[g.id] || {}; }));
     drawStats({ ok: false }, ek);
-    $('ovMoney').innerHTML = '<h3>Where the money went</h3><div class="mut">Loading…</div>';
+    $('ovMoney').innerHTML = '<h3>' + L('কোথায় কত টাকা খরচ হয়েছে', 'Where the money went') + '</h3><div class="mut">' + L('লোড হচ্ছে…', 'Loading…') + '</div>';
     $('ovMoney').parentNode.classList.toggle('one', !single);
     $('ovPay').classList.add('hidden');   // 2026-12-26: Payment speed came from Muster Track, dropped
-    ['ovCaste'].forEach(function (id) { $(id).classList.toggle('hidden', !single); $(id).innerHTML = '<div class="mut">Loading…</div>'; });
+    ['ovCaste'].forEach(function (id) { $(id).classList.toggle('hidden', !single); $(id).innerHTML = '<div class="mut">' + L('লোড হচ্ছে…', 'Loading…') + '</div>'; });
 
     Promise.all(list.map(function (g) { return g.jc_prefix ? getReg(g.jc_prefix) : Promise.resolve({ err: 'NO_PREFIX' }); })).then(function (regs) {
       if (my !== O.seq) return;
@@ -175,6 +216,7 @@
         Object.keys(t.cats).forEach(function (k) { var a = all.cats[k] || (all.cats[k] = { paid: 0, booked: 0, over: 0 }); a.paid += t.cats[k].paid; a.booked += t.cats[k].booked; a.over += t.cats[k].over; });
         if (R.at && (!at || R.at < at)) at = R.at;                 // oldest GP decides the dot
       });
+      drawFresh(at);
       drawStats(all, ek); drawMoney(all, at, single);
     });
     if (single) {
@@ -196,8 +238,8 @@
   function summaryText() {
     var C = O.C || {}, gps = C.gps || [], single = !!C.gp;
     var g = single ? gps.filter(function (x) { return x.id === C.gp; })[0] : null;
-    var scope = g ? g.name : (gps.length > 1 ? 'All GPs (' + gps.length + ')' : 'Report');
-    var lines = ['Gram Setu Report · ' + scope, FY_LABEL + (C.kind === 'pba' ? ' · PBA works only' : C.kind === 'other' ? ' · Other works' : '')];
+    var scope = g ? g.name : (gps.length > 1 ? L('সব GP (' + gps.length + ')', 'All GPs (' + gps.length + ')') : L('রিপোর্ট', 'Report'));
+    var lines = [L('গ্রাম সেতু রিপোর্ট · ', 'Gram Setu Report · ') + scope, FY_LABEL + (C.kind === 'pba' ? L(' · শুধু PBA কাজ', ' · PBA works only') : C.kind === 'other' ? L(' · অন্য কাজ', ' · Other works') : '')];
     var cards = $('ovStats') ? $('ovStats').querySelectorAll('.stat') : [];
     [].forEach.call(cards, function (c) {
       var k = c.querySelector('span'), v = c.querySelector('b'), s = c.querySelector('em');
@@ -218,14 +260,22 @@
     try { document.execCommand('copy'); } catch (_e) { /* ignore */ }
     ta.remove(); done();
   }
+  if ($('ovLang')) $('ovLang').addEventListener('click', function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('button[data-l]') : null;
+    if (!btn || btn.dataset.l === lang) return;
+    lang = btn.dataset.l;
+    try { localStorage.setItem(LANG_KEY, lang); } catch (_e) { /* ignore */ }
+    if (O.C) show(O.C); else syncLangUI();
+  });
   if ($('ovCopy')) $('ovCopy').addEventListener('click', function () {
     var b = $('ovCopy'), old = b.textContent;
     copyText(summaryText(), function () {
-      b.textContent = 'Copied ✓';
+      b.textContent = L('কপি হয়েছে ✓', 'Copied ✓');
       setTimeout(function () { b.textContent = old; }, 1600);
     });
   });
   if ($('ovPrint')) $('ovPrint').addEventListener('click', function () { window.print(); });
+  syncLangUI();
 
   window.ReportOv = { show: show };
 })();

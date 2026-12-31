@@ -1,12 +1,11 @@
 {
-  "version": "2.31.1",
+  "version": "2.31.2",
   "date": "31/12/2026",
-  "url": "K-Desk_Suite_v2.31.1.zip",
+  "url": "K-Desk_Suite_v2.31.2.zip",
   "min_version": "",
   "notes": [
-    "Mobile Sync এখন পুরো K-Desk design-এ (নীল gradient, সোনালি K badge ও বাটন)",
-    "প্রতিটা village/sansad আলাদাভাবে দেখাবে: কয়টা page ও কয়টা mobile পড়া হলো (✓ / ✕)",
-    "Village বদল ও page লোড এখন যাচাই করে — কোনো village চুপচাপ বাদ পড়বে না",
-    "Pre-fill pending ও Job Card Register Sync আগের মতোই আছে"
+    "Fix: প্রথম village শেষের পর পরের village-গুলো এখন Page 1 থেকে সব page পড়বে (clean baseDoc + Page 1 reset)",
+    "Active page নম্বর সরাসরি pager থেকে পড়া হয়, কোনো page বাদ পড়বে না",
+    "Progress লাইনে 'আগেই ছিল' count যোগ করা হয়েছে"
   ]
 }

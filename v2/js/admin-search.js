@@ -243,6 +243,7 @@
         if (!m.is_deleted && m.entry_kind !== 'baseline' && jcRecent(newDate, 180)) {
           nm.appendChild(el('span', m.entry_kind === 'new_jc' ? 'New JC' : 'New applicant', 'stag warn'));
         }
+        if (m.details_pending) nm.appendChild(el('span', 'Pending details', 'stag bad'));
         mid.appendChild(nm);
         var meta = [[m.gender, m.age ? m.age + 'y' : ''].filter(Boolean).join(' · '), m.father_name ? 'C/o ' + m.father_name : ''].filter(Boolean).join('  ·  ');
         if (meta) mid.appendChild(el('small', meta));

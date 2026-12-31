@@ -116,27 +116,15 @@
   function letters(t) { return String(t || '').toUpperCase().replace(/[^A-Z]/g, ''); }
   function draw(d) {
     var w = d.worker || {};
+    var allWorkers = [w].concat(d.household || []);
     dr.innerHTML = '';
-    head(w.name || 'Worker', w.job_card_no + ' · App ' + w.applicant_no + ' · ' + String(w.village_no).padStart(3, '0') + (w.village ? ' · ' + w.village : ''));
-    // v262: Name as per Aadhaar beside the Job Card name (spellings often differ); ⚠ when the letters differ
-    if (w.aadhaar_name) {
-      var an = el('div', null, 'waname'), same = letters(w.aadhaar_name) === letters(w.name);
-      an.appendChild(el('span', 'Name as per Aadhaar')); an.appendChild(el('b', w.aadhaar_name));
-      if (!same) an.appendChild(el('em', '⚠ differs from Job Card name'));
-      dr.appendChild(an);
-    }
-    var tags = el('div', null, 'wtags');
-    tags.appendChild(w.active ? tag('Active', 'good') : tag('Inactive' + (w.inactive_reason === 'portal_missing' ? ' · not on portal' : ''), 'bad'));
-    tags.appendChild(tag('eKYC ' + (w.ekyc ? '✓' : '✗'), w.ekyc ? 'good' : 'warn'));
-    tags.appendChild(tag('ABPS ' + (w.abps ? '✓' : '✗'), w.abps ? 'good' : 'warn'));
-    if (w.keep_active) tags.appendChild(tag('Kept active', 'info'));
-    dr.appendChild(tags);
+    head(w.name || 'Worker', w.job_card_no + ' · ' + String(w.village_no).padStart(3, '0') + (w.village ? ' · ' + w.village : ''));
 
     var jcSec = sec('Job Card Register');
     jcSec.appendChild(el('div', 'Loading…', 'muted'));
-    loadJcDrawer(jcSec, w.job_card_no, { name: w.name, app: w.applicant_no });
+    loadJcDrawer(jcSec, w.job_card_no, w, allWorkers);
 
-    var a = d.account, s = sec('Bank account');
+    var a = d.account, s = sec('Bank account' + (w.name ? ' · ' + w.name : ''));
     if (a) { kv(s, 'A/c', a.account_no); kv(s, 'IFSC', a.ifsc); if (a.bank) kv(s, 'Bank', a.bank); kv(s, 'From', (a.source || '') + (a.updated_at ? ' · ' + day(a.updated_at) : '')); }
     else s.appendChild(el('div', 'No account in the data.', 'muted wwarn'));
     (d.photos || []).forEach(function (p) {
@@ -144,7 +132,7 @@
          p.status === 'done' ? 'ok' : p.status === 'returned' ? 'bad' : 'warn');
     });
 
-    s = sec('Demand lists');
+    s = sec('Demand lists' + (w.name ? ' · ' + w.name : ''));
     if (!(d.lists || []).length) s.appendChild(el('div', 'Not in any list.', 'muted'));
     (d.lists || []).forEach(function (l) {
       var r = el('div', null, 'wlist');
@@ -167,17 +155,10 @@
       s = sec('Expired / Migrant marks');
       d.marks.forEach(function (m) { kv(s, m.reason + ' · ' + day(m.at), m.status + (m.admin_note ? ' · ' + m.admin_note : ''), m.status === 'returned' ? 'ok' : 'warn'); });
     }
-    if ((d.household || []).length) {
-      s = sec('Same Job Card');
-      d.household.forEach(function (h) {
-        var b = el('button', 'App ' + h.applicant_no + ' · ' + h.name + (h.active ? '' : ' (inactive)'), 'wlink'); b.type = 'button';
-        b.addEventListener('click', function () { openDrawer(h.id); }); s.appendChild(b);
-      });
-    }
     s = sec('Data');
     kv(s, 'Added', day(w.created_at)); kv(s, 'Last change', day(w.updated_at));
     if (!w.active) kv(s, 'Inactive since', day(w.inactive_at), 'bad');
-    dr.appendChild(el('div', 'MR / wage list per worker is not in Gram Setu yet: the MR report is per work.', 'muted wfoot'));
+    dr.appendChild(el('div', 'Tap any member name above to view their Bank account & Demand lists.', 'muted wfoot'));
   }
 
   /* ------------------------------ Job Card Register inside Ctrl+K drawer (SQL v282) ------------------------------ */
@@ -202,9 +183,14 @@
     t.appendChild(el('small', label)); t.appendChild(el('b', value || '—'));
     grid.appendChild(t);
   }
-  function loadJcDrawer(box, jcNo, who) {
+  function loadJcDrawer(box, jcNo, who, allWorkers) {
     function title() { box.innerHTML = ''; box.appendChild(el('h4', 'Job Card Register')); }
     if (!jcNo || !gp()) { title(); box.appendChild(el('div', 'No Job Card number.', 'muted')); return; }
+    var wByName = {};
+    (allWorkers || []).forEach(function (x) {
+      if (x && x.name) wByName[jcNorm(x.name)] = x;
+    });
+
     SB.rpc('admin_jc_register_lookup', { p_gp_id: gp(), p_q: jcNo }).then(function (cards) {
       title();
       var card = (cards || []).filter(function (x) { return String(x.job_card_no || '').toUpperCase() === String(jcNo).toUpperCase(); })[0] || (cards || [])[0];
@@ -221,32 +207,66 @@
       jcTile(grid, 'Status', card.is_deleted ? 'Deleted' : 'Active', card.is_deleted ? 'bad' : 'good');
       box.appendChild(grid);
 
-      // 2) One summary line: members + mobile coverage
+      // 2) One summary line: members + mobile count
       var sum = el('div', null, 'jcd-sum');
       sum.appendChild(el('span', act.length + ' active' + (mems.length > act.length ? ' · ' + (mems.length - act.length) + ' deleted' : '')));
-      var cov = el('span', '📞 ' + withMob + '/' + act.length + ' mobile', 'stag ' + (!act.length ? '' : withMob === act.length ? 'good' : withMob ? 'warn' : 'bad'));
+      var cov = el('span', withMob + '/' + act.length + ' mobile', 'jcd-cov');
       sum.appendChild(cov);
       box.appendChild(sum);
 
-      // 3) Members: active first, then deleted
+      // 3) Unified member rows: clickable name + status tags + Aadhaar mismatch + subtle mobile line
       var headKey = jcNorm(card.head_name), meKey = jcNorm(who && who.name);
       act.concat(mems.filter(function (m) { return m.is_deleted; })).forEach(function (m) {
-        var row = el('div', null, 'jcd-m' + (m.is_deleted ? ' del' : '') + (meKey && jcNorm(m.name) === meKey ? ' me' : ''));
+        var mKey = jcNorm(m.name);
+        var wm = wByName[mKey] || null;
+        var isMe = Boolean(meKey && mKey === meKey);
+        var row = el('div', null, 'jcd-m' + (m.is_deleted ? ' del' : '') + (isMe ? ' me' : ''));
         var line = el('div', null, 'jcd-line');
         line.appendChild(el('span', jcInit(m.name).toUpperCase(), 'jcd-av ' + (m.gender === 'F' ? 'f' : m.gender === 'M' ? 'm' : '')));
         var mid = el('div', null, 'jcd-mid');
         var nm = el('div', null, 'jcd-nm');
-        nm.appendChild(el('b', m.name));
-        if (headKey && jcNorm(m.name) === headKey) nm.appendChild(el('span', 'Head', 'stag info'));
-        if (meKey && jcNorm(m.name) === meKey) nm.appendChild(el('span', 'This worker', 'stag'));
+
+        // Clickable member name to switch account / demand details below
+        if (wm && wm.id && !isMe) {
+          var nBtn = el('button', m.name, 'jcd-nbtn'); nBtn.type = 'button';
+          nBtn.title = 'View Bank account & Demand lists for ' + m.name;
+          nBtn.addEventListener('click', function () { openDrawer(wm.id); });
+          nm.appendChild(nBtn);
+        } else {
+          nm.appendChild(el('b', m.name));
+        }
+        if (headKey && mKey === headKey) nm.appendChild(el('span', 'Head', 'stag info'));
+        if (isMe) nm.appendChild(el('span', 'Viewing', 'stag'));
         var newDate = m.applied_date || m.issue_date || card.issue_date;
         if (!m.is_deleted && m.entry_kind !== 'baseline' && jcRecent(newDate, 180)) {
           nm.appendChild(el('span', m.entry_kind === 'new_jc' ? 'New JC' : 'New applicant', 'stag warn'));
         }
         if (m.details_pending) nm.appendChild(el('span', 'Pending details', 'stag bad'));
         mid.appendChild(nm);
-        var meta = [[m.gender, m.age ? m.age + 'y' : ''].filter(Boolean).join(' · '), m.father_name ? 'C/o ' + m.father_name : ''].filter(Boolean).join('  ·  ');
+
+        // Name as per Aadhaar (only shown when it differs from Job Card name)
+        if (wm && wm.aadhaar_name && letters(wm.aadhaar_name) !== letters(m.name)) {
+          mid.appendChild(el('small', 'Aadhaar: ' + wm.aadhaar_name + ' ⚠', 'jcd-aadhaar'));
+        }
+
+        // Meta line: App no · Gender · Age · Father/Husband
+        var meta = [
+          wm && wm.applicant_no ? 'App ' + wm.applicant_no : '',
+          [m.gender, m.age ? m.age + 'y' : ''].filter(Boolean).join(' · '),
+          m.father_name ? 'C/o ' + m.father_name : ''
+        ].filter(Boolean).join('  ·  ');
         if (meta) mid.appendChild(el('small', meta));
+
+        // Per-member status chips (Active / eKYC / ABPS) from workers table
+        if (wm) {
+          var stRow = el('div', null, 'jcd-st');
+          stRow.appendChild(wm.active ? tag('Active', 'good') : tag('Inactive' + (wm.inactive_reason === 'portal_missing' ? ' · missing' : ''), 'bad'));
+          if (typeof wm.ekyc === 'boolean') stRow.appendChild(tag('eKYC ' + (wm.ekyc ? '✓' : '✗'), wm.ekyc ? 'good' : 'warn'));
+          if (typeof wm.abps === 'boolean') stRow.appendChild(tag('ABPS ' + (wm.abps ? '✓' : '✗'), wm.abps ? 'good' : 'warn'));
+          if (wm.keep_active) stRow.appendChild(tag('Kept active', 'info'));
+          mid.appendChild(stRow);
+        }
+
         line.appendChild(mid);
         row.appendChild(line);
 
@@ -255,19 +275,26 @@
           box.appendChild(row); return;
         }
 
-        // mobile status pill (tap = edit)
-        var pill = el('button', null, 'jcd-mob ' + (m.mobile_no ? 'has' : 'none')); pill.type = 'button';
-        function paintPill(no, rel, src) {
-          pill.className = 'jcd-mob ' + (no ? 'has' : 'none');
-          pill.innerHTML = '';
-          if (!no) { pill.textContent = '+ Add mobile'; pill.title = 'Add mobile'; return; }
-          pill.appendChild(el('span', '📞 ' + no + ' ✎', 'jcd-mno'));
-          var sub = [rel || '', src === 'mis' ? 'MIS' : ''].filter(Boolean).join(' · ');
-          if (sub) pill.appendChild(el('small', sub));
-          pill.title = 'Edit mobile' + (sub ? ' (' + sub + ')' : '');
+        // Subtle compact mobile line + tiny Edit button underneath
+        var mobLine = el('div', null, 'jcd-mline');
+        var mobTxt = el('span', '', 'jcd-mtxt');
+        var editBtn = el('button', '', 'jcd-medit'); editBtn.type = 'button';
+        function paintMobLine(no, rel, src) {
+          if (!no) {
+            mobTxt.textContent = 'No mobile';
+            mobTxt.className = 'jcd-mtxt empty';
+            editBtn.textContent = '+ Add mobile';
+          } else {
+            var metaSub = [rel || '', src === 'mis' ? 'MIS' : ''].filter(Boolean).join(' · ');
+            mobTxt.textContent = '📞 ' + no + (metaSub ? ' · ' + metaSub : '');
+            mobTxt.className = 'jcd-mtxt';
+            editBtn.textContent = 'Edit';
+          }
         }
-        paintPill(m.mobile_no, m.mobile_belongs_to, m.mobile_src);
-        line.appendChild(pill);
+        paintMobLine(m.mobile_no, m.mobile_belongs_to, m.mobile_src);
+        mobLine.appendChild(mobTxt);
+        mobLine.appendChild(editBtn);
+        row.appendChild(mobLine);
 
         var ed = el('div', null, 'jcd-ed hidden');
         var inp = document.createElement('input');
@@ -281,7 +308,7 @@
         var msg = el('small', '', 'muted');
         ed.appendChild(inp); ed.appendChild(rel); ed.appendChild(bSave); if (bFam) ed.appendChild(bFam); ed.appendChild(msg);
         row.appendChild(ed);
-        pill.addEventListener('click', function () { ed.classList.toggle('hidden'); if (!ed.classList.contains('hidden')) inp.focus(); });
+        editBtn.addEventListener('click', function () { ed.classList.toggle('hidden'); if (!ed.classList.contains('hidden')) inp.focus(); });
 
         function doSave(fam) {
           bSave.disabled = true; if (bFam) bFam.disabled = true;
@@ -291,13 +318,12 @@
             p_member_id: m.id, p_mobile: raw, p_apply_family: !!fam, p_belongs_to: raw ? (rel.value || null) : null
           }).then(function (res) {
             bSave.disabled = false; if (bFam) bFam.disabled = false;
-            if (fam) { loadJcDrawer(box, jcNo, who); return; }
+            if (fam) { loadJcDrawer(box, jcNo, who, allWorkers); return; }
             m.mobile_no = res && res.mobile_no; m.mobile_belongs_to = res && res.mobile_belongs_to; m.mobile_src = 'admin';
-            paintPill(m.mobile_no, m.mobile_belongs_to, m.mobile_src);
+            paintMobLine(m.mobile_no, m.mobile_belongs_to, m.mobile_src);
             ed.classList.add('hidden');
             var n2 = act.filter(function (x) { return x.mobile_no; }).length;
-            cov.textContent = '📞 ' + n2 + '/' + act.length + ' mobile';
-            cov.className = 'stag ' + (n2 === act.length ? 'good' : n2 ? 'warn' : 'bad');
+            cov.textContent = n2 + '/' + act.length + ' mobile';
           }, function (e) {
             bSave.disabled = false; if (bFam) bFam.disabled = false;
             msg.textContent = (e && (e.hint || e.message || e.code)) || 'Could not save';

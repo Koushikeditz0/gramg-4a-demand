@@ -205,7 +205,20 @@
     .jc-mob input{flex:1 1 130px;max-width:165px;border:1px solid var(--gs-line);border-radius:10px;padding:7px 9px;font:600 13px var(--gs-font);background:var(--gs-surface);color:var(--gs-ink);}
     .jc-mob select{flex:0 1 135px;border:1px solid var(--gs-line);border-radius:10px;padding:7px 8px;font:500 12.5px var(--gs-font);background:var(--gs-surface);color:var(--gs-ink);}
     .jc-msg{font-size:12px;margin-top:4px;min-height:0;} .jc-msg:empty{display:none;}
-    @media (max-width:760px){.jc-grid{grid-template-columns:repeat(2,1fr);gap:8px;} .jc-mob input{max-width:none;}}
+    .jc-vbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:7px;}
+    .jc-vleft{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;}
+    .jc-req-box{margin-top:8px;padding:10px;border:1px solid var(--gs-line);border-radius:12px;background:var(--gs-bg);}
+    .jc-req-box.hidden,.jc-req-pane.hidden{display:none;}
+    .jc-req-tabs{display:inline-flex;gap:4px;margin-bottom:8px;background:var(--gs-surface);padding:3px;border-radius:9px;border:1px solid var(--gs-line);}
+    .jc-rtab{border:0;background:transparent;color:var(--gs-muted);padding:4px 10px;border-radius:7px;font:600 12px var(--gs-font);cursor:pointer;}
+    .jc-rtab.on{background:var(--gs-primary);color:#fff;}
+    .jc-req-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+    .jc-req-grid input{width:100%;box-sizing:border-box;border:1px solid var(--gs-line);border-radius:9px;padding:7px 9px;font:600 12.5px var(--gs-font);background:var(--gs-surface);color:var(--gs-ink);}
+    .jc-req-grid input.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;text-transform:uppercase;}
+    .jc-req-file{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:6px 9px;border:1px dashed var(--gs-line);border-radius:9px;font-size:12px;color:var(--gs-muted);background:var(--gs-surface);cursor:pointer;}
+    .jc-req-file input[type=file]{max-width:190px;font-size:11px;}
+    .jc-req-acts{margin-top:7px;}
+    @media (max-width:760px){.jc-grid{grid-template-columns:repeat(2,1fr);gap:8px;} .jc-mob input{max-width:none;} .jc-req-grid{grid-template-columns:1fr;}}
     @media print{
       html,body,html:not(.embed) body{padding:0!important;background:#fff!important;color:#000!important;}
       .top,.pagebar,.ovacts,.ovfresh,.where,.lock,.status,.loading,.btn,.lnk,.stat .go{display:none!important;}
@@ -401,6 +414,6 @@
 <script src="./js/report.js?v=20261231b"></script>
 <script src="./js/report-pay.js?v=20261230b"></script>
 <script src="./js/report-ov.js?v=20261231a"></script>
-<script src="./js/report-jc.js?v=20270101a"></script>
+<script src="./js/report-jc.js?v=20270101b"></script>
 </body>
 </html>

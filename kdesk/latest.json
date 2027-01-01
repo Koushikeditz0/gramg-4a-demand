@@ -1,12 +1,12 @@
 {
-  "version": "2.32.3",
+  "version": "2.32.4",
   "date": "01/01/2027",
-  "url": "K-Desk_Suite_v2.32.3.zip",
+  "url": "K-Desk_Suite_v2.32.4.zip",
   "min_version": "",
   "notes": [
-    "Mobile Sync: Start Add & Start Edit auto-submit runner with Stop button",
-    "Mobile Sync: family blank-member fallback fills active members without individual numbers",
-    "Mobile Sync: automatic Mark Pushed after portal UpdatePanel confirmation",
+    "Certificate Auto-Fill: panel stays clamped inside screen on drag/resize (double-click header to reset)",
+    "Certificate Auto-Fill: auto-hides panel when printing (@media print)",
+    "Mobile Sync: Start Add & Start Edit auto-submit runner + family blank-member fallback",
     "ABPS Sync: sends Name as per Aadhaar to Gram Setu"
   ]
 }

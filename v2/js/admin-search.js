@@ -18,34 +18,64 @@
     '<input id="srchQ" type="search" autocomplete="off" placeholder="Job Card, name, work code, list, MR or WL No…"><kbd>Esc</kbd></div>' +
     '<div class="srch-res" id="srchRes"></div><div class="srch-foot">↑↓ choose · Enter open · Ctrl+K anywhere</div></div>';
   document.body.appendChild(box);
-  var items = [], pick = 0, seq = 0, timer = null;
+  var items = [], pick = 0, seq = 0, timer = null, lastSearchGp = gp();
 
+  function clearSearch() {
+    clearTimeout(timer);
+    seq++;
+    $('srchQ').value = '';
+    render(null);
+    lastSearchGp = gp();
+  }
   function open() {
-    if (!gp()) return;
-    box.classList.remove('hidden'); $('srchQ').value = ''; render(null); setTimeout(function () { $('srchQ').focus(); }, 0);
+    var g = gp(); if (!g) return;
+    if (lastSearchGp !== g) clearSearch();
+    box.classList.remove('hidden');
+    setTimeout(function () {
+      var q = $('srchQ');
+      q.focus();
+      q.select();
+    }, 0);
   }
   function close() { box.classList.add('hidden'); }
   window.AdminSearch = { open: open };
+  $('gGp').addEventListener('change', function () {
+    clearSearch();
+    closeDrawer();
+  });
   box.addEventListener('click', function (e) { if (e.target === box) close(); });
   document.addEventListener('keydown', function (e) {
     var typing = /INPUT|TEXTAREA|SELECT/.test((e.target || {}).tagName || '');
     if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); open(); return; }
     if (e.key === '/' && !typing && box.classList.contains('hidden')) { e.preventDefault(); open(); return; }
-    if (box.classList.contains('hidden')) { if (e.key === 'Escape') closeDrawer(); return; }
+    if (box.classList.contains('hidden')) {
+      if (e.key === 'Escape' && dr.classList.contains('show')) {
+        var openEds = dr.querySelectorAll('.jcd-ed:not(.hidden)');
+        if (openEds.length) {
+          e.preventDefault();
+          openEds.forEach(function (edEl) { edEl.classList.add('hidden'); });
+          return;
+        }
+        closeDrawer();
+      }
+      return;
+    }
     if (e.key === 'Escape') { close(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pick = Math.max(0, Math.min(items.length - 1, pick + (e.key === 'ArrowDown' ? 1 : -1))); mark(); }
     if (e.key === 'Enter' && items[pick]) { e.preventDefault(); items[pick].act(); }
   });
   $('srchQ').addEventListener('input', function () {
     clearTimeout(timer);
+    lastSearchGp = gp();
     var q = this.value.trim();
     if (q.length < 2) { render(null); return; }
     timer = setTimeout(function () { find(q); }, 250);
   });
   function find(q) {
     var my = ++seq;
+    lastSearchGp = gp();
     $('srchRes').innerHTML = '<div class="srch-msg">Searching…</div>';
-    SB.rpc('admin_find', { p_gp_id: gp(), p_q: q }).then(function (r) { if (my === seq) render(r || {}); },
+    SB.rpc('admin_find', { p_gp_id: lastSearchGp, p_q: q }).then(function (r) { if (my === seq) render(r || {}); },
       function (e) { if (my !== seq) return; $('srchRes').innerHTML = ''; $('srchRes').appendChild(el('div', missing(e) ? NEED : 'Could not search: ' + (e.message || e.code), 'srch-msg')); });
   }
   function render(r) {
@@ -65,7 +95,7 @@
     }
     group('Workers', r.workers, function (w) {
       return { t: w.name + (w.active ? '' : ' (inactive)'), s: w.job_card_no + ' · App ' + w.applicant_no,
-               r: String(w.village_no).padStart(3, '0') + (w.village ? ' · ' + w.village : ''), act: function () { openDrawer(w.id); } };
+               r: String(w.village_no).padStart(3, '0') + (w.village ? ' · ' + w.village : ''), act: function () { openDrawer(w.id, w.job_card_no); } };
     });
     group('Works', r.works, function (w) { return { t: w.name, s: w.code, r: 'Payment pipeline', act: function () { go('pipeline'); } }; });
     group('Lists', r.lists, function (l) { return { t: l.work_name || 'List', s: (l.full_name || l.username || '') + (l.work_code ? ' · ' + l.work_code : ''), r: l.state || '', act: function () { go('dash'); } }; });
@@ -77,10 +107,17 @@
 
   /* ------------------------------ worker drawer ------------------------------ */
   var dr = el('aside', null, 'wdrawer'); dr.id = 'wDrawer'; dr.setAttribute('aria-label', 'Worker');
-  var shade = el('div', null, 'wshade'); shade.addEventListener('click', closeDrawer);
+  // Phase A: Drawer closes ONLY with X or Esc (not by clicking the shade).
+  var shade = el('div', null, 'wshade');
   document.body.appendChild(shade); document.body.appendChild(dr);
-  function closeDrawer() { dr.classList.remove('show'); shade.classList.remove('show'); }
-  function sec(title) { var s = el('div', null, 'wsec'); s.appendChild(el('h4', title)); dr.appendChild(s); return s; }
+  function closeDrawer() { openSeq++; dr.classList.remove('show', 'jcd-busy'); shade.classList.remove('show'); }
+  function sec(title, key) {
+    var s = el('div', null, 'wsec');
+    if (key) s.setAttribute('data-sec', key);
+    s.appendChild(el('h4', title));
+    dr.appendChild(s);
+    return s;
+  }
   function kv(s, k, v, cls) { var d = el('div', null, 'wkv'); d.appendChild(el('span', k)); d.appendChild(el('b', v == null || v === '' ? '—' : String(v), cls || '')); s.appendChild(d); }
   function tag(t, kind) { return el('span', t, 'stag ' + (kind || '')); }
 
@@ -99,27 +136,76 @@
     dr.appendChild(sh);
   }
 
-  function openDrawer(id, sameJcNo) {
+  function replaceMemberDetailPlaceholders() {
+    ['bank', 'demand', 'pba', 'marks', 'data'].forEach(function (k) {
+      var s = dr.querySelector('.wsec[data-sec="' + k + '"]');
+      if (!s) return;
+      var label = k === 'bank' ? 'Bank account'
+        : k === 'demand' ? 'Demand lists'
+        : k === 'pba' ? 'PBA (IAY) work of this Job Card'
+        : k === 'marks' ? 'Expired / Migrant marks'
+        : 'Data';
+      s.innerHTML = '';
+      s.appendChild(el('h4', label));
+      var sk = el('div', null, 'jcd-sk-inline');
+      sk.innerHTML = '<div class="jcd-sk line"></div><div class="jcd-sk line short"></div>';
+      s.appendChild(sk);
+    });
+  }
+
+  function fetchJcRegister(g, jcNo) {
+    if (!g || !jcNo) return Promise.resolve({ ok: true, card: null });
+    var cacheKey = g + ':' + String(jcNo).toUpperCase();
+    if (jcCache[cacheKey]) return Promise.resolve({ ok: true, card: jcCache[cacheKey] });
+    return SB.rpc('admin_jc_register_lookup', { p_gp_id: g, p_q: jcNo }).then(function (cards) {
+      var card = (cards || []).filter(function (x) {
+        return String(x.job_card_no || '').toUpperCase() === String(jcNo).toUpperCase();
+      })[0] || (cards || [])[0] || null;
+      if (card) jcCache[cacheKey] = card;
+      return { ok: true, card: card };
+    }, function (e) {
+      return { ok: false, err: e };
+    });
+  }
+
+  function openDrawer(id, knownJcNo) {
     var g = gp(); if (!g) return;
     var seq = ++openSeq;
-    var switchingSame = Boolean(sameJcNo && curJcNo && String(sameJcNo).toUpperCase() === curJcNo.toUpperCase() && dr.classList.contains('show'));
+    var switchingSame = Boolean(knownJcNo && curJcNo && String(knownJcNo).toUpperCase() === curJcNo.toUpperCase() && dr.classList.contains('show'));
     if (switchingSame) {
-      // Keep Header + Job Card Register steady; only fade detail sections while loading
-      dr.classList.add('jcd-busy');
+      // Phase A: never leave the previous person's Bank account or Demand lists visible to be copied
+      replaceMemberDetailPlaceholders();
     } else {
       curJcNo = '';
       drawSkeleton();
     }
     dr.classList.add('show'); shade.classList.add('show');
-    SB.rpc('admin_worker_card', { p_gp_id: g, p_worker_id: id }).then(function (d) {
-      if (seq !== openSeq) return;
-      dr.classList.remove('jcd-busy');
-      draw(d, seq);
-    }, function (e) {
-      if (seq !== openSeq) return;
-      dr.classList.remove('jcd-busy');
-      dr.innerHTML = ''; head('Worker', ''); dr.appendChild(el('div', missing(e) ? NEED : 'Could not load: ' + (e.message || e.code), 'muted'));
-    });
+
+    var pCard = SB.rpc('admin_worker_card', { p_gp_id: g, p_worker_id: id });
+    if (knownJcNo) {
+      // Fetch admin_worker_card and Job Card Register in parallel; draw ONCE when both settle
+      var pReg = fetchJcRegister(g, knownJcNo);
+      Promise.all([pCard, pReg]).then(function (res) {
+        if (seq !== openSeq) return;
+        draw(res[0], res[1], seq);
+      }, function (e) {
+        if (seq !== openSeq) return;
+        dr.innerHTML = ''; head('Worker', ''); dr.appendChild(el('div', missing(e) ? NEED : 'Could not load: ' + (e.message || e.code), 'muted'));
+      });
+    } else {
+      // Caller didn't pass job_card_no: keep skeleton until both calls finish, then draw ONCE
+      pCard.then(function (d) {
+        if (seq !== openSeq) return;
+        var jc = d && d.worker && d.worker.job_card_no;
+        return fetchJcRegister(g, jc).then(function (regRes) {
+          if (seq !== openSeq) return;
+          draw(d, regRes, seq);
+        });
+      }, function (e) {
+        if (seq !== openSeq) return;
+        dr.innerHTML = ''; head('Worker', ''); dr.appendChild(el('div', missing(e) ? NEED : 'Could not load: ' + (e.message || e.code), 'muted'));
+      });
+    }
   }
   window.AdminSearch.openWorker = openDrawer;
 
@@ -133,7 +219,7 @@
     SB.rpc('admin_find', { p_gp_id: gp(), p_q: m[0] }).then(function (r) {
       var ws = ((r && r.workers) || []).filter(function (w) { return w.job_card_no.toUpperCase() === m[0].toUpperCase(); });
       var one = ws.length === 1 ? ws[0] : ws.filter(function (w) { return rowText.indexOf(String(w.name || '').toUpperCase()) >= 0; })[0];
-      if (one) openDrawer(one.id); else { open(); $('srchQ').value = m[0]; find(m[0]); }
+      if (one) openDrawer(one.id, one.job_card_no || m[0]); else { open(); $('srchQ').value = m[0]; find(m[0]); }
     }, function () {});
   });
   function copyBtn(val, label) {
@@ -174,17 +260,17 @@
     h.appendChild(l); h.appendChild(x); dr.appendChild(h);
   }
   function letters(t) { return String(t || '').toUpperCase().replace(/[^A-Z]/g, ''); }
-  function draw(d) {
+  function draw(d, regRes, seq) {
     var w = d.worker || {};
     var allWorkers = [w].concat(d.household || []);
+    curJcNo = w.job_card_no || '';
     dr.innerHTML = '';
     head(w.name || 'Worker', w.job_card_no + ' · ' + String(w.village_no).padStart(3, '0') + (w.village ? ' · ' + w.village : ''), w.job_card_no);
 
-    var jcSec = sec('Job Card Register');
-    jcSec.appendChild(el('div', 'Loading…', 'muted'));
-    loadJcDrawer(jcSec, w.job_card_no, w, allWorkers);
+    var jcSec = sec('Job Card Register', 'jc');
+    loadJcDrawer(jcSec, w.job_card_no, w, allWorkers, seq, false, regRes);
 
-    var a = d.account, s = sec('Bank account' + (w.name ? ' · ' + w.name : ''));
+    var a = d.account, s = sec('Bank account' + (w.name ? ' · ' + w.name : ''), 'bank');
     if (a) { kvCopy(s, 'A/c', a.account_no, 'Account No'); kvCopy(s, 'IFSC', a.ifsc, 'IFSC'); if (a.bank) kv(s, 'Bank', a.bank); kv(s, 'From', (a.source || '') + (a.updated_at ? ' · ' + day(a.updated_at) : '')); }
     else s.appendChild(el('div', 'No account in the data.', 'muted wwarn'));
     (d.photos || []).forEach(function (p) {
@@ -192,7 +278,7 @@
          p.status === 'done' ? 'ok' : p.status === 'returned' ? 'bad' : 'warn');
     });
 
-    s = sec('Demand lists' + (w.name ? ' · ' + w.name : ''));
+    s = sec('Demand lists' + (w.name ? ' · ' + w.name : ''), 'demand');
     if (!(d.lists || []).length) s.appendChild(el('div', 'Not in any list.', 'muted'));
     (d.lists || []).forEach(function (l) {
       var r = el('div', null, 'wlist');
@@ -208,14 +294,14 @@
     });
 
     if ((d.pba || []).length) {
-      s = sec('PBA (IAY) work of this Job Card');
+      s = sec('PBA (IAY) work of this Job Card', 'pba');
       d.pba.forEach(function (p) { kv(s, p.work_code, (p.status || '') + ' · ' + p.mrs + ' MR' + (p.wl_no ? ' · ' + p.wl_no : '')); });
     }
     if ((d.marks || []).length) {
-      s = sec('Expired / Migrant marks');
+      s = sec('Expired / Migrant marks', 'marks');
       d.marks.forEach(function (m) { kv(s, m.reason + ' · ' + day(m.at), m.status + (m.admin_note ? ' · ' + m.admin_note : ''), m.status === 'returned' ? 'ok' : 'warn'); });
     }
-    s = sec('Data');
+    s = sec('Data', 'data');
     kv(s, 'Added', day(w.created_at)); kv(s, 'Last change', day(w.updated_at));
     if (!w.active) kv(s, 'Inactive since', day(w.inactive_at), 'bad');
     dr.appendChild(el('div', 'Tap any member name above to view their Bank account & Demand lists.', 'muted wfoot'));
@@ -243,7 +329,7 @@
     t.appendChild(el('small', label)); t.appendChild(el('b', value || '—'));
     grid.appendChild(t);
   }
-  function loadJcDrawer(box, jcNo, who, allWorkers, seq, forceReload) {
+  function loadJcDrawer(box, jcNo, who, allWorkers, seq, forceReload, regRes) {
     function title() { box.innerHTML = ''; box.appendChild(el('h4', 'Job Card Register')); }
     if (!jcNo || !gp()) { title(); box.appendChild(el('div', 'No Job Card number.', 'muted')); return; }
     var wByName = {};
@@ -252,9 +338,59 @@
     });
     var cacheKey = gp() + ':' + String(jcNo).toUpperCase();
 
+    function renderFallbackWorkers(noteText, warnCls) {
+      title();
+      if (noteText) box.appendChild(el('div', noteText, 'muted' + (warnCls ? ' ' + warnCls : '')));
+      var list = (allWorkers || []).filter(function (x) { return x && x.name; }).slice();
+      list.sort(function (a, b) {
+        if (Boolean(a.active) !== Boolean(b.active)) return a.active ? -1 : 1;
+        return Number(a.applicant_no || 0) - Number(b.applicant_no || 0);
+      });
+      if (!list.length) return;
+      var meKey = jcNorm(who && who.name);
+      list.forEach(function (wm) {
+        var mKey = jcNorm(wm.name);
+        var isMe = Boolean((who && who.id && wm.id === who.id) || (meKey && mKey === meKey));
+        var row = el('div', null, 'jcd-m' + (!wm.active ? ' del' : '') + (isMe ? ' me' : ''));
+        var line = el('div', null, 'jcd-line');
+        line.appendChild(el('span', jcInit(wm.name).toUpperCase(), 'jcd-av'));
+        var mid = el('div', null, 'jcd-mid');
+        var nm = el('div', null, 'jcd-nm');
+        if (wm.id && !isMe) {
+          var nBtn = el('button', wm.name, 'jcd-nbtn'); nBtn.type = 'button';
+          nBtn.title = 'View Bank account & Demand lists for ' + wm.name;
+          nBtn.addEventListener('click', function () { openDrawer(wm.id, jcNo); });
+          nm.appendChild(nBtn);
+        } else {
+          nm.appendChild(el('b', wm.name));
+        }
+        if (isMe) nm.appendChild(el('span', 'Viewing', 'stag'));
+        mid.appendChild(nm);
+        if (wm.aadhaar_name && letters(wm.aadhaar_name) !== letters(wm.name)) {
+          mid.appendChild(el('small', '(Name as per Aadhaar: ' + wm.aadhaar_name + ')', 'jcd-aadhaar'));
+        }
+        if (wm.applicant_no) mid.appendChild(el('small', 'App ' + wm.applicant_no));
+        var stRow = el('div', null, 'jcd-st');
+        stRow.appendChild(wm.active ? tag('Active', 'good') : tag('Inactive' + (wm.inactive_reason === 'portal_missing' ? ' · missing' : ''), 'bad'));
+        if (typeof wm.ekyc === 'boolean') stRow.appendChild(tag('eKYC ' + (wm.ekyc ? '✓' : '✗'), wm.ekyc ? 'good' : 'warn'));
+        if (typeof wm.abps === 'boolean') stRow.appendChild(tag('ABPS ' + (wm.abps ? '✓' : '✗'), wm.abps ? 'good' : 'warn'));
+        if (typeof wm.has_account === 'boolean') stRow.appendChild(tag(wm.has_account ? 'Bank ✓' : 'No A/c', wm.has_account ? 'good' : 'warn'));
+        if (wm.keep_active) stRow.appendChild(tag('Kept active', 'info'));
+        if (wm.photo_returned) stRow.appendChild(tag('A/c copy returned', 'bad'));
+        if (wm.active_mark) stRow.appendChild(tag(wm.active_mark, 'bad'));
+        mid.appendChild(stRow);
+        line.appendChild(mid);
+        row.appendChild(line);
+        box.appendChild(row);
+      });
+    }
+
     function renderCard(card) {
       title();
-      if (!card) { box.appendChild(el('div', 'Not in Job Card Register yet. Sync from K-Desk.', 'muted')); return; }
+      if (!card) {
+        renderFallbackWorkers('Job Card Register not synced yet — showing Aadhaar & account status from workers.');
+        return;
+      }
       var mems = card.members || [];
       var act = mems.filter(function (m) { return !m.is_deleted; });
       var withMob = act.filter(function (m) { return m.mobile_no; }).length;
@@ -410,9 +546,20 @@
         }
         bSave.addEventListener('click', function () { doSave(false); });
         if (bFam) bFam.addEventListener('click', function () { doSave(true); });
-        inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') doSave(false); if (e.key === 'Escape') ed.classList.add('hidden'); });
+        inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') doSave(false); if (e.key === 'Escape') { e.stopPropagation(); ed.classList.add('hidden'); } });
         box.appendChild(row);
       });
+    }
+
+    function showRegErr(e) {
+      var s = ((e && e.code) || '') + ' ' + ((e && e.message) || '');
+      renderFallbackWorkers(/jc_register|PGRST202|Could not find/i.test(s) ? 'Run SQL v282 in Supabase to enable.' : 'Could not load register — showing Aadhaar & account status from workers.', 'wwarn');
+    }
+
+    if (!forceReload && regRes) {
+      if (regRes.ok) renderCard(regRes.card);
+      else showRegErr(regRes.err);
+      return;
     }
 
     if (!forceReload && jcCache[cacheKey]) {
@@ -427,9 +574,7 @@
       renderCard(card);
     }, function (e) {
       if (seq && seq !== openSeq) return;
-      title();
-      var s = ((e && e.code) || '') + ' ' + ((e && e.message) || '');
-      box.appendChild(el('div', /jc_register|PGRST202|Could not find/i.test(s) ? 'Run SQL v282 in Supabase to enable.' : 'Could not load register.', 'muted'));
+      showRegErr(e);
     });
   }
 })();

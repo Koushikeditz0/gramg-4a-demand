@@ -1,12 +1,10 @@
 {
-  "version": "2.32.1",
+  "version": "2.32.2",
   "date": "01/01/2027",
-  "url": "K-Desk_Suite_v2.32.1.zip",
+  "url": "K-Desk_Suite_v2.32.2.zip",
   "min_version": "",
   "notes": [
-    "Explicit baseline finish for Job Card Register Sync (safe retries across chunks)",
-    "License & PC-approval gates enforced on Mobile Sync (mobsync) and JC Sync (jcsync)",
-    "Safe Mark Pushed: persists filled rows and requires portal confirmation before marking",
-    "JC Sync button still shows when wlcaste toggle is Off"
+    "ABPS Sync now sends Name as per Aadhaar automatically to Gram Setu (no manual CSV import needed)",
+    "Works with Gram Setu SQL v295 to populate Name as per Aadhaar in worker drawer & Add account"
   ]
 }

@@ -177,8 +177,54 @@
       lineM.appendChild(el('b', newM, 'vr-new mono'));
       tdChg.appendChild(lineM);
       tr.appendChild(tdChg);
-      metaCells(r, function () { loadMobile(false); }).forEach(function (c) { tr.appendChild(c); });
+      metaCells(r, function () { loadMobile(false); loadMobQueue(); }).forEach(function (c) { tr.appendChild(c); });
       body.appendChild(tr);
+    });
+  }
+
+  var mqSeq = 0;
+  function loadMobQueue() {
+    var body = $('vrMqBody'); if (!body) return;
+    var g = mobGp(); if (!g) return;
+    var my = ++mqSeq;
+    SB.rpc('admin_kdesk_mobile_queue', { p_gp_id: g }).then(function (rows) {
+      if (my !== mqSeq) return;
+      rows = Array.isArray(rows) ? rows : [];
+      if ($('vrMqCount')) $('vrMqCount').textContent = rows.length + ' waiting for K-Desk';
+      body.innerHTML = '';
+      if (!rows.length) {
+        var tr0 = el('tr'), td0 = el('td', 'Nothing waiting for K-Desk mobile push.', 'muted');
+        td0.colSpan = 5; tr0.appendChild(td0); body.appendChild(tr0);
+        return;
+      }
+      rows.forEach(function (r) {
+        var tr = el('tr');
+        tr.appendChild(el('td', r.job_card_no || '', 'mono'));
+        tr.appendChild(el('td', r.name || ''));
+        tr.appendChild(el('td', (r.mobile_no || '') + (r.belongs_to ? ' · ' + r.belongs_to : ''), 'mono'));
+        tr.appendChild(el('td', fmtDate(r.updated_at)));
+        var tdA = el('td');
+        var b = el('button', '🗑 Done', 'btn-light btn-small'); b.type = 'button';
+        b.title = 'Remove from K-Desk queue (already updated on portal)';
+        b.addEventListener('click', function () {
+          b.disabled = true;
+          SB.rpc('admin_kdesk_mobile_mark_done', { p_gp_id: g, p_ids: [r.id] }).then(function () {
+            statusMsg('Removed ' + r.name + ' from K-Desk mobile queue.', 'ok');
+            loadMobQueue();
+          }, function (e) {
+            b.disabled = false;
+            statusMsg(friendlyErr(e), 'err');
+          });
+        });
+        tdA.appendChild(b); tr.appendChild(tdA);
+        body.appendChild(tr);
+      });
+    }, function (e) {
+      if (e && e.authLost || my !== mqSeq) return;
+      if ($('vrMqCount')) $('vrMqCount').textContent = '';
+      body.innerHTML = '';
+      var tr0 = el('tr'), td0 = el('td', /admin_kdesk_mobile_queue|PGRST202/i.test(((e && e.code) || '') + ' ' + ((e && e.message) || '')) ? 'Run SQL v297 in Supabase to see the K-Desk mobile queue.' : friendlyErr(e), 'muted');
+      td0.colSpan = 5; tr0.appendChild(td0); body.appendChild(tr0);
     });
   }
 
@@ -275,13 +321,14 @@
     b.addEventListener('click', function () {
       var isMob = b.dataset.tab === 'vreq';
       if ($('tab-vreq')) $('tab-vreq').classList.toggle('hidden', !isMob);
-      if (isMob) loadMobile(false);
+      if (isMob) { loadMobile(false); loadMobQueue(); }
       if (b.dataset.tab === 'photos') loadAccount();
     });
   });
 
   if ($('vrStatus')) $('vrStatus').addEventListener('change', function () { stMob.status = this.value || 'pending'; loadMobile(false); });
-  if ($('vrRefresh')) $('vrRefresh').addEventListener('click', function () { loadMobile(false); });
+  if ($('vrRefresh')) $('vrRefresh').addEventListener('click', function () { loadMobile(false); loadMobQueue(); });
+  if ($('vrMqRefresh')) $('vrMqRefresh').addEventListener('click', loadMobQueue);
   if ($('vrAccStatus')) $('vrAccStatus').addEventListener('change', function () { stAcc.status = this.value || 'pending'; loadAccount(); });
   if ($('vrAccRefresh')) $('vrAccRefresh').addEventListener('click', loadAccount);
   if ($('phGp')) $('phGp').addEventListener('change', loadAccount);
@@ -289,13 +336,15 @@
   if ($('gGp')) $('gGp').addEventListener('change', function () {
     var mobVis = $('tab-vreq') && !$('tab-vreq').classList.contains('hidden');
     loadMobile(!mobVis);
+    if (mobVis) loadMobQueue();
     if ($('tab-photos') && !$('tab-photos').classList.contains('hidden')) loadAccount();
   });
 
   setTimeout(function () { if (mobGp()) loadMobile(true); }, 1200);
   window.AdminViewerRequests = {
-    reload: function () { loadMobile(false); loadAccount(); },
+    reload: function () { loadMobile(false); loadMobQueue(); loadAccount(); },
     reloadAccount: loadAccount,
+    reloadMobQueue: loadMobQueue,
     badge: function () { loadMobile(true); }
   };
 })();

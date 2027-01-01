@@ -462,10 +462,21 @@
       var tot = { cards: 0, members: 0, events: 0, baseline: false };
       function next(i) {
         if (i >= rows.length) {
-          upBusy = false;
-          say('✓ Uploaded ' + n(tot.members) + ' members · ' + n(tot.cards) + ' new JC'
-            + (tot.baseline ? ' (Baseline)' : ' · ' + n(tot.events) + ' changes') + '.', 'ok');
-          loadAdminPanel();
+          var doneFn = function () {
+            upBusy = false;
+            say('✓ Uploaded ' + n(tot.members) + ' members · ' + n(tot.cards) + ' new JC'
+              + (tot.baseline ? ' (Baseline)' : ' · ' + n(tot.events) + ' changes') + '.', 'ok');
+            loadAdminPanel();
+          };
+          if (tot.baseline) {
+            say('Finishing baseline…', 'mut');
+            SB.rpc('admin_jc_register_finish', { p_gp_id: ST.gp, p_run_id: runId }).then(doneFn, function (e) {
+              upBusy = false;
+              say('Uploaded all chunks, but could not mark baseline complete: ' + friendlyErr(e) + '. Retry finish after running SQL v289.', 'bad');
+            });
+          } else {
+            doneFn();
+          }
           return;
         }
         var part = rows.slice(i, i + CHUNK);

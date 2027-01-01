@@ -263,17 +263,18 @@
   function excelBankText(bank, acc, ifsc) {
     return [String(bank || '').trim(), String(acc || '').trim(), String(ifsc || '').trim()].join('\t');
   }
-  function jointOthersLabel(others) {
-    if (!Array.isArray(others) || !others.length) return '';
-    return others.map(function (o) {
-      return (o.name || 'Worker') + (o.applicant_no != null ? ' (App ' + o.applicant_no + ')' : '');
-    }).join(', ');
-  }
   function appendBankStrip(parent, wm) {
     if (!wm || !wm.account_no) return;
     var box = el('div', null, 'jcd-bcard');
     var top = el('div', null, 'jcd-btop');
-    top.appendChild(el('b', 'A/c: ' + wm.account_no, 'jcd-bno'));
+    var left = el('span', null, 'jcd-bnrow');
+    left.appendChild(el('b', 'A/c: ' + wm.account_no, 'jcd-bno'));
+    if (wm.is_joint) {
+      var jTag = tag('Joint', 'bad');
+      jTag.classList.add('jcd-joint');
+      left.appendChild(jTag);
+    }
+    top.appendChild(left);
     var cb = copyBtn(excelBankText(wm.bank_name, wm.account_no, wm.ifsc), 'Bank, Account No & IFSC (Excel)');
     cb.classList.add('jcd-bcopy');
     top.appendChild(cb);
@@ -286,14 +287,6 @@
       box.appendChild(sub);
     }
     parent.appendChild(box);
-
-    if (wm.is_joint) {
-      var jOthers = jointOthersLabel(wm.joint_others);
-      var jTxt = jOthers
-        ? ('Joint with: ' + jOthers)
-        : ('Marked Joint' + (wm.joint_note ? ' · ' + wm.joint_note : ''));
-      parent.appendChild(el('small', jTxt, 'jcd-jnote'));
-    }
   }
   function draw(d, regRes, seq) {
     var w = d.worker || {};
@@ -323,27 +316,8 @@
       noAcc.appendChild(tag('No account', 'bad'));
       noAcc.appendChild(el('span', 'No account in the data.', 'muted'));
       sNo.appendChild(noAcc);
-    } else if (a.is_joint || a.source || a.updated_at || hasPhotos || a.is_joint_manual || typeof a.is_joint_manual === 'boolean') {
+    } else if (a.source || a.updated_at || hasPhotos) {
       var s = sec('Account details' + (w.name ? ' · ' + w.name : ''), 'bank');
-      if (a.is_joint) {
-        var jRow = el('div', null, 'jcd-jbox');
-        jRow.appendChild(tag('Joint account', 'bad'));
-        var others = Array.isArray(a.joint_others) ? a.joint_others : [];
-        if (others.length) {
-          var oSpan = el('span', 'Same A/c on: ');
-          others.forEach(function (o, idx) {
-            if (idx > 0) oSpan.appendChild(document.createTextNode(', '));
-            var ob = el('button', (o.name || 'Worker') + (o.applicant_no != null ? ' (App ' + o.applicant_no + ')' : ''), 'jcd-jlnk');
-            ob.type = 'button';
-            ob.addEventListener('click', function () { openDrawer(o.id, o.job_card_no); });
-            oSpan.appendChild(ob);
-          });
-          jRow.appendChild(oSpan);
-        } else if (a.joint_note) {
-          jRow.appendChild(el('span', a.joint_note));
-        }
-        s.appendChild(jRow);
-      }
       if (a.source || a.updated_at) {
         kv(s, 'From', (a.source || '') + (a.updated_at ? ' · ' + day(a.updated_at) : ''));
       }
@@ -351,37 +325,6 @@
         kv(s, 'Account copy ' + day(p.at), p.status === 'done' ? 'Verified' : p.status === 'returned' ? 'Returned' + (p.reason ? ': ' + p.reason : '') : p.status,
            p.status === 'done' ? 'ok' : p.status === 'returned' ? 'bad' : 'warn');
       });
-
-      var actBar = el('div', null, 'jcd-bact');
-      var jBtn = el('button', a.is_joint_manual ? 'Unmark Joint' : 'Mark as Joint', 'jcd-jbtn' + (a.is_joint_manual ? ' on' : ''));
-      jBtn.type = 'button';
-      var jMsg = el('small', '', 'muted');
-      jBtn.addEventListener('click', function () {
-        var nextVal = !a.is_joint_manual;
-        var note = null;
-        if (nextVal) {
-          var ans = window.prompt('Optional note for marking this account as Joint:', a.joint_note || '');
-          if (ans === null) return;
-          note = ans.trim() || null;
-        }
-        jBtn.disabled = true;
-        jMsg.textContent = 'Saving…'; jMsg.className = 'muted';
-        SB.rpc('admin_set_joint_account', {
-          p_gp_id: gp(), p_worker_id: w.id, p_is_joint: nextVal, p_note: note
-        }).then(function () {
-          openDrawer(w.id, w.job_card_no);
-        }, function (e) {
-          jBtn.disabled = false;
-          var em = ((e && e.code) || '') + ' ' + ((e && e.message) || '');
-          jMsg.textContent = /admin_set_joint_account|PGRST202|Could not find/i.test(em)
-            ? 'Run SQL v290 in Supabase first.'
-            : ((e && (e.message || e.code)) || 'Could not update');
-          jMsg.className = 'bad';
-        });
-      });
-      actBar.appendChild(jBtn);
-      actBar.appendChild(jMsg);
-      s.appendChild(actBar);
     }
 
     s = sec('Demand lists' + (w.name ? ' · ' + w.name : ''), 'demand');
@@ -481,7 +424,6 @@
         if (typeof wm.ekyc === 'boolean') stRow.appendChild(tag('eKYC ' + (wm.ekyc ? '✓' : '✗'), wm.ekyc ? 'good' : 'warn'));
         if (typeof wm.abps === 'boolean') stRow.appendChild(tag('ABPS ' + (wm.abps ? '✓' : '✗'), wm.abps ? 'good' : 'warn'));
         if (wm.has_account === false) stRow.appendChild(tag('No account', 'bad'));
-        if (wm.is_joint) stRow.appendChild(tag('Joint account', 'bad'));
         if (wm.keep_active) stRow.appendChild(tag('Kept active', 'info'));
         if (wm.photo_returned) stRow.appendChild(tag('A/c copy returned', 'bad'));
         if (wm.active_mark) stRow.appendChild(tag(wm.active_mark, 'bad'));
@@ -568,7 +510,6 @@
           if (typeof wm.ekyc === 'boolean') stRow.appendChild(tag('eKYC ' + (wm.ekyc ? '✓' : '✗'), wm.ekyc ? 'good' : 'warn'));
           if (typeof wm.abps === 'boolean') stRow.appendChild(tag('ABPS ' + (wm.abps ? '✓' : '✗'), wm.abps ? 'good' : 'warn'));
           if (wm.has_account === false) stRow.appendChild(tag('No account', 'bad'));
-          if (wm.is_joint) stRow.appendChild(tag('Joint account', 'bad'));
           if (wm.keep_active) stRow.appendChild(tag('Kept active', 'info'));
           if (wm.photo_returned) stRow.appendChild(tag('A/c copy returned', 'bad'));
           if (wm.active_mark) stRow.appendChild(tag(wm.active_mark, 'bad'));

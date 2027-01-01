@@ -137,11 +137,10 @@
   }
 
   function replaceMemberDetailPlaceholders() {
-    ['bank', 'demand', 'pba', 'marks', 'data'].forEach(function (k) {
+    ['demand', 'pba', 'marks', 'data'].forEach(function (k) {
       var s = dr.querySelector('.wsec[data-sec="' + k + '"]');
       if (!s) return;
-      var label = k === 'bank' ? 'Bank account'
-        : k === 'demand' ? 'Demand lists'
+      var label = k === 'demand' ? 'Demand lists'
         : k === 'pba' ? 'PBA (IAY) work of this Job Card'
         : k === 'marks' ? 'Expired / Migrant marks'
         : 'Data';
@@ -247,17 +246,196 @@
     d.appendChild(r);
     s.appendChild(d);
   }
-  function head(t, s, copyVal) {
-    var h = el('div', null, 'whead'), l = el('div');
-    l.appendChild(el('h2', t));
-    if (s) {
-      var sub = el('div', null, 'muted jcd-hsub');
-      sub.appendChild(el('span', s));
-      if (copyVal) sub.appendChild(copyBtn(copyVal, 'Job Card No'));
-      l.appendChild(sub);
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function maskAccountNo(acc) {
+    var clean = String(acc || '').replace(/\s+/g, '');
+    if (!clean) return '';
+    return 'XXXX' + clean.slice(-4);
+  }
+  function jcEarliestAppliedDate(card) {
+    var mems = (card && card.members) || [];
+    var min = '';
+    mems.forEach(function (m) {
+      var d = m && m.applied_date ? String(m.applied_date).slice(0, 10) : '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (!min || d < min)) min = d;
+    });
+    return min;
+  }
+  function head(opts, fallbackSub) {
+    var h = el('div', null, 'whead jcd-head');
+    if (typeof opts === 'string') {
+      // Error / simple state
+      var r1 = el('div', null, 'jcd-htop');
+      r1.appendChild(el('span', 'VB-G RAM G · Gramin Rozgar Guarantee Card', 'jcd-hbrand'));
+      var xErr = el('button', '✕', 'btn-light btn-small'); xErr.type = 'button'; xErr.setAttribute('aria-label', 'Close');
+      xErr.addEventListener('click', closeDrawer);
+      r1.appendChild(xErr);
+      h.appendChild(r1);
+      h.appendChild(el('h2', opts));
+      if (fallbackSub) h.appendChild(el('div', fallbackSub, 'jcd-hline3'));
+      dr.appendChild(h);
+      return;
     }
-    var x = el('button', '✕', 'btn-light btn-small'); x.addEventListener('click', closeDrawer);
-    h.appendChild(l); h.appendChild(x); dr.appendChild(h);
+    var o = opts || {};
+    var top = el('div', null, 'jcd-htop');
+    top.appendChild(el('span', 'VB-G RAM G · Gramin Rozgar Guarantee Card', 'jcd-hbrand'));
+    var acts = el('div', null, 'jcd-hacts');
+    if (typeof o.onPrint === 'function') {
+      var pBtn = el('button', 'Print', 'btn-light btn-small jcd-pbtn');
+      pBtn.type = 'button';
+      pBtn.title = 'Print Job Card (A4 portrait)';
+      pBtn.addEventListener('click', o.onPrint);
+      acts.appendChild(pBtn);
+    }
+    var x = el('button', '✕', 'btn-light btn-small');
+    x.type = 'button';
+    x.setAttribute('aria-label', 'Close');
+    x.addEventListener('click', closeDrawer);
+    acts.appendChild(x);
+    top.appendChild(acts);
+    h.appendChild(top);
+
+    if (o.jcNo) {
+      var row2 = el('div', null, 'jcd-hjc-row');
+      row2.appendChild(el('span', o.jcNo, 'jcd-hjc'));
+      if (o.isNew) row2.appendChild(tag('New', 'good'));
+      row2.appendChild(copyBtn(o.jcNo, 'Job Card No'));
+      h.appendChild(row2);
+    }
+    if (o.line3) {
+      h.appendChild(el('div', o.line3, 'jcd-hline3'));
+    }
+    dr.appendChild(h);
+  }
+  function printJobCard(card, w, allWorkers, regDate, line3, isNew) {
+    if (!card) return;
+    var wByName = {};
+    (allWorkers || []).forEach(function (x) {
+      if (x && x.name) wByName[jcNorm(x.name)] = x;
+    });
+    var mems = card.members || [];
+    var ordered = mems.filter(function (m) { return !m.is_deleted; })
+      .concat(mems.filter(function (m) { return m.is_deleted; }));
+    var headKey = jcNorm(card.head_name);
+
+    var memberRows = ordered.map(function (m) {
+      var mKey = jcNorm(m.name);
+      var wm = wByName[mKey] || null;
+      var badges = [];
+      if (headKey && mKey === headKey) badges.push('<span class="b info">Head</span>');
+      if (m.is_deleted) badges.push('<span class="b bad">Deleted</span>');
+      var aadhaarLine = (wm && wm.aadhaar_name && letters(wm.aadhaar_name) !== letters(m.name))
+        ? '<div class="sub warn">(Name as per Aadhaar: ' + escHtml(wm.aadhaar_name) + ')</div>' : '';
+
+      var appText = wm && wm.applicant_no != null ? 'App ' + escHtml(wm.applicant_no) : '-';
+      var gaParts = [m.gender || '', m.age ? (m.age + 'y') : ''].filter(Boolean);
+      var gaText = gaParts.length ? escHtml(gaParts.join(' · ')) : '-';
+
+      var statusParts = [];
+      if (wm) {
+        statusParts.push('<span class="b ' + (wm.active ? 'good' : 'bad') + '">' + (wm.active ? 'Active' : 'Inactive') + '</span>');
+        if (typeof wm.ekyc === 'boolean') statusParts.push('<span class="b ' + (wm.ekyc ? 'good' : 'warn') + '">eKYC ' + (wm.ekyc ? '✓' : '✗') + '</span>');
+        if (typeof wm.abps === 'boolean') statusParts.push('<span class="b ' + (wm.abps ? 'good' : 'warn') + '">ABPS ' + (wm.abps ? '✓' : '✗') + '</span>');
+      } else {
+        statusParts.push('<span class="muted">-</span>');
+      }
+
+      var bankHtml = '';
+      if (wm && wm.account_no) {
+        var masked = maskAccountNo(wm.account_no);
+        bankHtml =
+          '<div class="ac">' + escHtml(masked) + (wm.is_joint ? ' <span class="b bad">Joint</span>' : '') + '</div>' +
+          '<div class="sub">' + escHtml(wm.bank_name || '-') + (wm.ifsc ? ' · <span class="mono">' + escHtml(wm.ifsc) + '</span>' : '') + '</div>';
+      } else {
+        bankHtml = '<span class="b bad">No account</span>';
+      }
+
+      var mobText = m.mobile_no
+        ? (escHtml(m.mobile_no) + (m.mobile_belongs_to ? '<div class="sub">' + escHtml(m.mobile_belongs_to) + '</div>' : ''))
+        : '<span class="muted">-</span>';
+
+      return '<tr' + (m.is_deleted ? ' class="del"' : '') + '>' +
+        '<td><div class="nm">' + escHtml(m.name || '') + ' ' + badges.join(' ') + '</div>' + aadhaarLine + '</td>' +
+        '<td class="nowrap">' + appText + '</td>' +
+        '<td class="nowrap">' + gaText + '</td>' +
+        '<td>' + bankHtml + '</td>' +
+        '<td class="nowrap">' + mobText + '</td>' +
+        '<td><div class="st">' + statusParts.join(' ') + '</div></td>' +
+        '</tr>';
+    }).join('');
+
+    var html = '<!doctype html><html><head><meta charset="utf-8"><title>' + escHtml(w.job_card_no || 'Job Card') + '</title>' +
+      '<style>' +
+      '@page{size:A4 portrait;margin:12mm;}' +
+      '*{box-sizing:border-box;}' +
+      'body{margin:0;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#0f172a;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+      '.hdr{border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:10px;}' +
+      '.brand{font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#475569;}' +
+      '.jc-row{display:flex;align-items:center;gap:8px;margin:4px 0 3px;}' +
+      '.jc{font:800 18px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:3px 9px;color:#0f172a;}' +
+      '.line3{font-size:12.5px;font-weight:600;color:#334155;}' +
+      '.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;}' +
+      '.tile{border:1px solid #cbd5e1;border-radius:8px;padding:6px 9px;background:#f8fafc;}' +
+      '.tile small{display:block;font-size:9.5px;text-transform:uppercase;letter-spacing:.4px;color:#64748b;}' +
+      '.tile b{display:block;font-size:12.5px;margin-top:2px;color:#0f172a;}' +
+      'table{width:100%;border-collapse:collapse;font-size:11px;}' +
+      'th{text-align:left;font-size:9.5px;text-transform:uppercase;letter-spacing:.35px;color:#475569;background:#f1f5f9;border:1px solid #cbd5e1;padding:6px 7px;}' +
+      'td{border:1px solid #cbd5e1;padding:6px 7px;vertical-align:top;}' +
+      'tr{page-break-inside:avoid;}' +
+      'tr.del{opacity:.65;}' +
+      '.nm{font-weight:700;font-size:11.5px;}' +
+      '.ac{font:700 11.5px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;}' +
+      '.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;}' +
+      '.sub{font-size:10px;color:#475569;margin-top:2px;}' +
+      '.sub.warn{color:#92400e;}' +
+      '.muted{color:#64748b;}' +
+      '.nowrap{white-space:nowrap;}' +
+      '.st{display:flex;flex-wrap:wrap;gap:3px;}' +
+      '.b{display:inline-block;padding:1px 5px;border-radius:999px;font-size:9.5px;font-weight:700;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;}' +
+      '.b.good{background:#dcfce7;border-color:#86efac;color:#166534;}' +
+      '.b.warn{background:#fef3c7;border-color:#fcd34d;color:#92400e;}' +
+      '.b.bad{background:#fee2e2;border-color:#fca5a5;color:#991b1b;}' +
+      '.b.info{background:#e0f2fe;border-color:#7dd3fc;color:#075985;}' +
+      '</style></head><body>' +
+      '<div class="hdr">' +
+      '<div class="brand">VB-G RAM G · Gramin Rozgar Guarantee Card</div>' +
+      '<div class="jc-row"><span class="jc">' + escHtml(w.job_card_no || '') + '</span>' + (isNew ? '<span class="b good">New</span>' : '') + '</div>' +
+      '<div class="line3">' + escHtml(line3 || '') + '</div>' +
+      '</div>' +
+      '<div class="tiles">' +
+      '<div class="tile"><small>Caste</small><b>' + escHtml(card.caste || '-') + '</b></div>' +
+      '<div class="tile"><small>Reg. date</small><b>' + escHtml(regDate ? jcFmtDmy(regDate) : '-') + '</b></div>' +
+      '<div class="tile"><small>Issued</small><b>' + escHtml(card.issue_date ? jcFmtDmy(card.issue_date) : '-') + '</b></div>' +
+      '<div class="tile"><small>Status</small><b>' + escHtml(card.is_deleted ? 'Deleted' : 'Active') + '</b></div>' +
+      '</div>' +
+      '<table><thead><tr>' +
+      '<th>Member</th><th>App No</th><th>Gender / Age</th><th>Bank / Account / IFSC</th><th>Mobile</th><th>Status</th>' +
+      '</tr></thead><tbody>' + memberRows + '</tbody></table>' +
+      '</body></html>';
+
+    var frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+    frame.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(frame);
+    var doc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
+    if (!doc) { frame.remove(); return; }
+    doc.open();
+    doc.write(html);
+    doc.close();
+    var cleaned = false;
+    function cleanup() { if (!cleaned) { cleaned = true; frame.remove(); } }
+    try { frame.contentWindow.addEventListener('afterprint', cleanup); } catch (e) {}
+    setTimeout(cleanup, 60000);
+    setTimeout(function () {
+      try {
+        frame.contentWindow.focus();
+        frame.contentWindow.print();
+      } catch (e) { cleanup(); }
+    }, 50);
   }
   function letters(t) { return String(t || '').toUpperCase().replace(/[^A-Z]/g, ''); }
   function excelBankText(bank, acc, ifsc) {
@@ -302,32 +480,31 @@
     }
     var allWorkers = [w].concat(d.household || []);
     curJcNo = w.job_card_no || '';
+    var regCard = (regRes && regRes.ok && regRes.card) ? regRes.card : null;
+    var regDate = jcEarliestAppliedDate(regCard);
+    var isNewCard = Boolean(regDate && regDate >= '2026-08-01');
+    var headLabel = (regCard && regCard.head_name)
+      ? (regCard.head_name + ' (Head)')
+      : (w.name || 'Worker');
+    var line3 = headLabel + ' · ' + String(w.village_no).padStart(3, '0') + (w.village ? ' · ' + w.village : '');
+
     dr.innerHTML = '';
-    head(w.name || 'Worker', w.job_card_no + ' · ' + String(w.village_no).padStart(3, '0') + (w.village ? ' · ' + w.village : ''), w.job_card_no);
+    head({
+      jcNo: w.job_card_no,
+      isNew: isNewCard,
+      line3: line3,
+      onPrint: regCard ? function () {
+        var latestCard = jcCache[gp() + ':' + String(w.job_card_no || '').toUpperCase()] || regCard;
+        var latestRegDate = jcEarliestAppliedDate(latestCard);
+        var latestNew = Boolean(latestRegDate && latestRegDate >= '2026-08-01');
+        printJobCard(latestCard, w, allWorkers, latestRegDate, line3, latestNew);
+      } : null
+    });
 
     var jcSec = sec('Job Card Register', 'jc');
     loadJcDrawer(jcSec, w.job_card_no, w, allWorkers, seq, false, regRes);
 
-    // Avoid duplicating A/c, IFSC & Bank rows since they are already shown in the member card above.
-    var hasPhotos = (d.photos || []).length > 0;
-    if (!a) {
-      var sNo = sec('Bank account' + (w.name ? ' · ' + w.name : ''), 'bank');
-      var noAcc = el('div', null, 'jcd-noacc');
-      noAcc.appendChild(tag('No account', 'bad'));
-      noAcc.appendChild(el('span', 'No account in the data.', 'muted'));
-      sNo.appendChild(noAcc);
-    } else if (a.source || a.updated_at || hasPhotos) {
-      var s = sec('Account details' + (w.name ? ' · ' + w.name : ''), 'bank');
-      if (a.source || a.updated_at) {
-        kv(s, 'From', (a.source || '') + (a.updated_at ? ' · ' + day(a.updated_at) : ''));
-      }
-      (d.photos || []).forEach(function (p) {
-        kv(s, 'Account copy ' + day(p.at), p.status === 'done' ? 'Verified' : p.status === 'returned' ? 'Returned' + (p.reason ? ': ' + p.reason : '') : p.status,
-           p.status === 'done' ? 'ok' : p.status === 'returned' ? 'bad' : 'warn');
-      });
-    }
-
-    s = sec('Demand lists' + (w.name ? ' · ' + w.name : ''), 'demand');
+    var s = sec('Demand lists', 'demand');
     if (!(d.lists || []).length) s.appendChild(el('div', 'Not in any list.', 'muted'));
     (d.lists || []).forEach(function (l) {
       var r = el('div', null, 'wlist');
@@ -353,7 +530,7 @@
     s = sec('Data', 'data');
     kv(s, 'Added', day(w.created_at)); kv(s, 'Last change', day(w.updated_at));
     if (!w.active) kv(s, 'Inactive since', day(w.inactive_at), 'bad');
-    dr.appendChild(el('div', 'Tap any member name above to view their Bank account & Demand lists.', 'muted wfoot'));
+    dr.appendChild(el('div', 'Tap any member name above to view their Demand lists.', 'muted wfoot'));
   }
 
   /* ------------------------------ Job Card Register inside Ctrl+K drawer (SQL v282) ------------------------------ */
@@ -375,7 +552,7 @@
   function jcNorm(s) { return String(s || '').toUpperCase().replace(/[^A-Z]/g, ''); }
   function jcTile(grid, label, value, cls) {
     var t = el('div', null, 'jcd-tile' + (cls ? ' ' + cls : ''));
-    t.appendChild(el('small', label)); t.appendChild(el('b', value || '—'));
+    t.appendChild(el('small', label)); t.appendChild(el('b', value || '-'));
     grid.appendChild(t);
   }
   function loadJcDrawer(box, jcNo, who, allWorkers, seq, forceReload, regRes) {
@@ -413,7 +590,6 @@
         } else {
           nm.appendChild(el('b', wm.name));
         }
-        if (isMe) nm.appendChild(el('span', 'Viewing', 'stag'));
         mid.appendChild(nm);
         if (wm.aadhaar_name && letters(wm.aadhaar_name) !== letters(wm.name)) {
           mid.appendChild(el('small', '(Name as per Aadhaar: ' + wm.aadhaar_name + ')', 'jcd-aadhaar'));
@@ -444,12 +620,13 @@
       var mems = card.members || [];
       var act = mems.filter(function (m) { return !m.is_deleted; });
       var withMob = act.filter(function (m) { return m.mobile_no; }).length;
+      var regDate = jcEarliestAppliedDate(card);
 
-      // 1) Four tiles: Caste · Issued · Verified · Status
+      // 1) Four tiles: Caste · Reg. date · Issued · Status
       var grid = el('div', null, 'jcd-grid');
-      jcTile(grid, 'Caste', card.caste, card.caste ? 'info' : '');
-      jcTile(grid, 'Issued', jcFmtDmy(card.issue_date));
-      jcTile(grid, 'Verified', jcFmtDmy(card.verified_date), card.verified_date ? '' : 'warn');
+      jcTile(grid, 'Caste', card.caste || '-', card.caste ? 'info' : '');
+      jcTile(grid, 'Reg. date', regDate ? jcFmtDmy(regDate) : '-');
+      jcTile(grid, 'Issued', card.issue_date ? jcFmtDmy(card.issue_date) : '-');
       jcTile(grid, 'Status', card.is_deleted ? 'Deleted' : 'Active', card.is_deleted ? 'bad' : 'good');
       box.appendChild(grid);
 
@@ -472,17 +649,16 @@
         var mid = el('div', null, 'jcd-mid');
         var nm = el('div', null, 'jcd-nm');
 
-        // Clickable member name to switch account / demand details below smoothly
+        // Clickable member name to switch demand details below smoothly
         if (wm && wm.id && !isMe) {
           var nBtn = el('button', m.name, 'jcd-nbtn'); nBtn.type = 'button';
-          nBtn.title = 'View Bank account & Demand lists for ' + m.name;
+          nBtn.title = 'View Demand lists for ' + m.name;
           nBtn.addEventListener('click', function () { openDrawer(wm.id, jcNo); });
           nm.appendChild(nBtn);
         } else {
           nm.appendChild(el('b', m.name));
         }
         if (headKey && mKey === headKey) nm.appendChild(el('span', 'Head', 'stag info'));
-        if (isMe) nm.appendChild(el('span', 'Viewing', 'stag'));
         var newDate = m.applied_date || m.issue_date || card.issue_date;
         if (!m.is_deleted && m.entry_kind !== 'baseline' && jcRecent(newDate, 180)) {
           nm.appendChild(el('span', m.entry_kind === 'new_jc' ? 'New JC' : 'New applicant', 'stag warn'));

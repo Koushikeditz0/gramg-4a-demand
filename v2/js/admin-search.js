@@ -50,7 +50,7 @@
     if (e.key === '/' && !typing && box.classList.contains('hidden')) { e.preventDefault(); open(); return; }
     if (box.classList.contains('hidden')) {
       if (e.key === 'Escape' && dr.classList.contains('show')) {
-        var openEds = dr.querySelectorAll('.jcd-ed:not(.hidden)');
+        var openEds = dr.querySelectorAll('.jcd-ed:not(.hidden), .jcd-aced:not(.hidden)');
         if (openEds.length) {
           e.preventDefault();
           openEds.forEach(function (edEl) { edEl.classList.add('hidden'); });
@@ -441,8 +441,228 @@
   function excelBankText(bank, acc, ifsc) {
     return [String(bank || '').trim(), String(acc || '').trim(), String(ifsc || '').trim()].join('\t');
   }
-  function appendBankStrip(parent, wm) {
-    if (!wm || !wm.account_no) return;
+  var ACC_RE = /^\d{6,20}$/, IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+  var ifscCache = {};
+  try { ifscCache = JSON.parse(sessionStorage.getItem('gramg2.ifsc') || '{}') || {}; } catch (e) { ifscCache = {}; }
+  function lookupIfsc(code) {
+    if (ifscCache[code] !== undefined) return Promise.resolve(ifscCache[code]);
+    return fetch('https://ifsc.razorpay.com/' + encodeURIComponent(code)).then(function (res) {
+      if (res.status === 404) return false;
+      if (!res.ok) throw new Error('lookup');
+      return res.json().then(function (j) { return { bank: j.BANK || '', branch: j.BRANCH || '', city: j.DISTRICT || j.CITY || '' }; });
+    }).then(function (v) {
+      ifscCache[code] = v;
+      try { sessionStorage.setItem('gramg2.ifsc', JSON.stringify(ifscCache)); } catch (e) {}
+      return v;
+    });
+  }
+  function compressPassbook(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var maxSide = 1600, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        var scale = Math.min(1, maxSide / Math.max(w, h, 1));
+        var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+        var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+        var ctx = cv.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cw, ch);
+        ctx.drawImage(img, 0, 0, cw, ch);
+        function tryQ(q) {
+          cv.toBlob(function (blob) {
+            if (!blob) { reject(new Error('Could not read image.')); return; }
+            if (blob.size <= 580000 || q <= 0.45) { resolve(blob); return; }
+            tryQ(Math.max(0.45, q - 0.15));
+          }, 'image/jpeg', q);
+        }
+        tryQ(0.82);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Invalid image file.')); };
+      img.src = url;
+    });
+  }
+  function friendlyAccErr(e) {
+    var code = (e && e.code) || '', msg = (e && e.message) || '', hint = (e && e.hint) || '';
+    var all = code + ' ' + msg;
+    if (/admin_save_worker_account|PGRST202|Could not find/i.test(all)) return 'Run SQL v292 in Supabase first.';
+    if (/ACCOUNT_ALREADY_IN_USE/i.test(all)) return hint || 'This account number is already used by another worker in this GP.';
+    if (/ACCOUNT_MARKED_JOINT/i.test(all)) return hint || 'This account number is marked Joint on another worker in this GP.';
+    if (/ACCOUNT_ALREADY_EXISTS/i.test(all)) return hint || 'Only missing or Joint accounts can be updated here.';
+    if (/NEED_REASON/i.test(all)) return hint || 'Enter a reason for changing this Joint account.';
+    if (/BAD_ACCOUNT_NO/i.test(all)) return 'Account number must be 6–20 digits.';
+    if (/BAD_IFSC/i.test(all)) return 'IFSC must be 11 characters (e.g. SBIN0001234).';
+    if (/PHOTO_NOT_FOUND/i.test(all)) return 'Passbook photo upload could not be verified. Please try again.';
+    if (code === '42501' || /NOT_AUTHORIZED/i.test(all)) return 'You are not allowed to update this GP.';
+    return hint || msg || code || 'Could not save account.';
+  }
+  function buildAccountEditor(wm, isJointChange, jcNo) {
+    var ed = el('div', null, 'jcd-aced hidden');
+    ed.appendChild(el('div', isJointChange ? 'Change Joint account (queues for K-Desk)' : 'Add bank account (queues for K-Desk)', 'jcd-aced-h'));
+
+    var inpAcc1 = document.createElement('input');
+    inpAcc1.type = 'text'; inpAcc1.inputMode = 'numeric'; inpAcc1.maxLength = 20;
+    inpAcc1.placeholder = 'Account No (6–20 digits)'; inpAcc1.autocomplete = 'off';
+
+    var inpAcc2 = document.createElement('input');
+    inpAcc2.type = 'text'; inpAcc2.inputMode = 'numeric'; inpAcc2.maxLength = 20;
+    inpAcc2.placeholder = 'Re-enter Account No'; inpAcc2.autocomplete = 'off';
+    inpAcc2.addEventListener('paste', function (e) { e.preventDefault(); });
+
+    var inpIfsc = document.createElement('input');
+    inpIfsc.type = 'text'; inpIfsc.maxLength = 11;
+    inpIfsc.placeholder = 'IFSC (e.g. SBIN0001234)'; inpIfsc.autocomplete = 'off';
+    inpIfsc.className = 'mono';
+
+    var ifscInfo = el('small', '', 'jcd-ifsc-info muted');
+
+    var inpBank = document.createElement('input');
+    inpBank.type = 'text'; inpBank.maxLength = 120;
+    inpBank.placeholder = 'Bank name (auto-filled from IFSC)';
+
+    var inpReason = null;
+    if (isJointChange) {
+      inpReason = document.createElement('input');
+      inpReason.type = 'text'; inpReason.maxLength = 200;
+      inpReason.placeholder = 'Reason for changing Joint account (required)';
+    }
+
+    var photoWrap = el('label', null, 'jcd-aced-file');
+    var photoLbl = el('span', 'Passbook photo (optional)');
+    var inpFile = document.createElement('input');
+    inpFile.type = 'file'; inpFile.accept = 'image/*';
+    inpFile.addEventListener('change', function () {
+      var f = inpFile.files && inpFile.files[0];
+      photoLbl.textContent = f ? ('Photo: ' + f.name) : 'Passbook photo (optional)';
+    });
+    photoWrap.appendChild(photoLbl);
+    photoWrap.appendChild(inpFile);
+
+    var ifscSeq = 0;
+    inpIfsc.addEventListener('input', function () {
+      var code = String(inpIfsc.value || '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
+      inpIfsc.value = code;
+      var my = ++ifscSeq;
+      if (!code) { ifscInfo.textContent = ''; ifscInfo.className = 'jcd-ifsc-info muted'; return; }
+      if (!IFSC_RE.test(code)) {
+        ifscInfo.textContent = code.length === 11 ? 'Invalid IFSC format (4 letters + 0 + 6 chars)' : '';
+        ifscInfo.className = 'jcd-ifsc-info bad';
+        return;
+      }
+      ifscInfo.textContent = 'Checking IFSC…'; ifscInfo.className = 'jcd-ifsc-info muted';
+      lookupIfsc(code).then(function (v) {
+        if (my !== ifscSeq) return;
+        if (v === false) {
+          ifscInfo.textContent = 'IFSC not found in bank directory';
+          ifscInfo.className = 'jcd-ifsc-info bad';
+          return;
+        }
+        ifscInfo.textContent = '🏦 ' + v.bank + (v.branch ? ' · ' + v.branch : '');
+        ifscInfo.className = 'jcd-ifsc-info ok';
+        if (v.bank && !inpBank.value.trim()) inpBank.value = v.bank;
+      }, function () {
+        if (my === ifscSeq) { ifscInfo.textContent = ''; ifscInfo.className = 'jcd-ifsc-info muted'; }
+      });
+    });
+
+    var acts = el('div', null, 'jcd-aced-acts');
+    var bSave = el('button', 'Save & Queue', 'btn-small'); bSave.type = 'button';
+    var bCancel = el('button', 'Cancel', 'btn-light btn-small'); bCancel.type = 'button';
+    var msg = el('small', '', 'muted');
+    acts.appendChild(bSave); acts.appendChild(bCancel); acts.appendChild(msg);
+
+    ed.appendChild(inpAcc1);
+    ed.appendChild(inpAcc2);
+    ed.appendChild(inpIfsc);
+    ed.appendChild(ifscInfo);
+    ed.appendChild(inpBank);
+    if (inpReason) ed.appendChild(inpReason);
+    ed.appendChild(photoWrap);
+    ed.appendChild(acts);
+
+    bCancel.addEventListener('click', function () { ed.classList.add('hidden'); });
+    ed.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.stopPropagation(); ed.classList.add('hidden'); }
+    });
+
+    bSave.addEventListener('click', function () {
+      var acc1 = String(inpAcc1.value || '').replace(/\D+/g, '');
+      var acc2 = String(inpAcc2.value || '').replace(/\D+/g, '');
+      var ifsc = String(inpIfsc.value || '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
+      var bank = String(inpBank.value || '').trim();
+      var reason = inpReason ? String(inpReason.value || '').trim() : '';
+      inpAcc1.value = acc1; inpAcc2.value = acc2; inpIfsc.value = ifsc;
+
+      if (!ACC_RE.test(acc1)) { msg.textContent = 'Account No must be 6–20 digits.'; msg.className = 'bad'; inpAcc1.focus(); return; }
+      if (acc1 !== acc2) { msg.textContent = 'Account numbers do not match.'; msg.className = 'bad'; inpAcc2.focus(); return; }
+      if (!IFSC_RE.test(ifsc)) { msg.textContent = 'Enter a valid 11-character IFSC.'; msg.className = 'bad'; inpIfsc.focus(); return; }
+      if (isJointChange && !reason) { msg.textContent = 'Enter a reason for changing this Joint account.'; msg.className = 'bad'; inpReason.focus(); return; }
+
+      var g = gp();
+      if (!g || !wm.id) return;
+      bSave.disabled = true; bCancel.disabled = true;
+      var file = inpFile.files && inpFile.files[0];
+
+      var uploadStep = Promise.resolve({ path: null, size: null });
+      if (file) {
+        msg.textContent = 'Uploading photo…'; msg.className = 'muted';
+        var uid = SB.userId && SB.userId();
+        if (!uid) {
+          bSave.disabled = false; bCancel.disabled = false;
+          msg.textContent = 'Session not ready. Reload and try again.'; msg.className = 'bad';
+          return;
+        }
+        uploadStep = compressPassbook(file).then(function (blob) {
+          var prefix = (SB.photos && SB.photos.usesR2 && SB.photos.usesR2()) ? 'r2a' : 'a';
+          var path = g + '/' + uid + '/' + prefix + wm.id + '_' + Date.now().toString(36) + '.jpg';
+          return SB.photos.upload(path, blob).then(function () {
+            return { path: path, size: blob.size };
+          });
+        });
+      }
+
+      uploadStep.then(function (up) {
+        msg.textContent = 'Saving…'; msg.className = 'muted';
+        return SB.rpc('admin_save_worker_account', {
+          p_gp_id: g,
+          p_worker_id: wm.id,
+          p_account_no: acc1,
+          p_ifsc: ifsc,
+          p_bank_name: bank || null,
+          p_reason: reason || null,
+          p_photo_path: up.path,
+          p_photo_size: up.size
+        });
+      }).then(function () {
+        if (window.AdminBankQueue && typeof window.AdminBankQueue.reload === 'function') {
+          window.AdminBankQueue.reload();
+        }
+        openDrawer(wm.id, jcNo);
+      }, function (e) {
+        bSave.disabled = false; bCancel.disabled = false;
+        msg.textContent = friendlyAccErr(e);
+        msg.className = 'bad';
+      });
+    });
+
+    return { el: ed, focus: function () { inpAcc1.focus(); } };
+  }
+  function appendBankStrip(parent, wm, jcNo, allowEdit) {
+    if (!wm) return;
+    if (!wm.account_no) {
+      if (!wm.id || allowEdit === false) return;
+      var addRow = el('div', null, 'jcd-acc-addrow');
+      var addBtn = el('button', '+ Add account', 'jcd-acc-btn'); addBtn.type = 'button';
+      var addEd = buildAccountEditor(wm, false, jcNo);
+      addBtn.addEventListener('click', function () {
+        addEd.el.classList.toggle('hidden');
+        if (!addEd.el.classList.contains('hidden')) addEd.focus();
+      });
+      addRow.appendChild(addBtn);
+      parent.appendChild(addRow);
+      parent.appendChild(addEd.el);
+      return;
+    }
     var box = el('div', null, 'jcd-bcard');
     var top = el('div', null, 'jcd-btop');
     var left = el('span', null, 'jcd-bnrow');
@@ -453,9 +673,22 @@
       left.appendChild(jTag);
     }
     top.appendChild(left);
+    var rightBtns = el('span', null, 'jcd-bacts');
+    var jointEd = null;
+    if (wm.is_joint && wm.id && allowEdit !== false) {
+      jointEd = buildAccountEditor(wm, true, jcNo);
+      var chgBtn = el('button', 'Change', 'jcd-acc-btn'); chgBtn.type = 'button';
+      chgBtn.title = 'Enter a separate account for this Joint account (queues for K-Desk)';
+      chgBtn.addEventListener('click', function () {
+        jointEd.el.classList.toggle('hidden');
+        if (!jointEd.el.classList.contains('hidden')) jointEd.focus();
+      });
+      rightBtns.appendChild(chgBtn);
+    }
     var cb = copyBtn(excelBankText(wm.bank_name, wm.account_no, wm.ifsc), 'Bank, Account No & IFSC (Excel)');
     cb.classList.add('jcd-bcopy');
-    top.appendChild(cb);
+    rightBtns.appendChild(cb);
+    top.appendChild(rightBtns);
     box.appendChild(top);
 
     if (wm.bank_name || wm.ifsc) {
@@ -465,6 +698,7 @@
       box.appendChild(sub);
     }
     parent.appendChild(box);
+    if (jointEd) parent.appendChild(jointEd.el);
   }
   function draw(d, regRes, seq) {
     var w = d.worker || {};
@@ -604,7 +838,7 @@
         if (wm.photo_returned) stRow.appendChild(tag('A/c copy returned', 'bad'));
         if (wm.active_mark) stRow.appendChild(tag(wm.active_mark, 'bad'));
         mid.appendChild(stRow);
-        appendBankStrip(mid, wm);
+        appendBankStrip(mid, wm, jcNo, Boolean(wm.active));
         line.appendChild(mid);
         row.appendChild(line);
         box.appendChild(row);
@@ -693,7 +927,7 @@
         if (m.disabled) stRow.appendChild(tag('Disabled', 'info'));
         if (m.minority) stRow.appendChild(tag('Minority', 'info'));
         if (stRow.childNodes.length) mid.appendChild(stRow);
-        if (wm) appendBankStrip(mid, wm);
+        if (wm) appendBankStrip(mid, wm, jcNo, !m.is_deleted);
 
         line.appendChild(mid);
         row.appendChild(line);

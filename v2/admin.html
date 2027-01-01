@@ -564,6 +564,21 @@
     .jcd-hline3{font-size:12.5px;font-weight:600;color:var(--gs-muted);line-height:1.35;}
     .jcd-bnrow{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;}
     .jcd-joint{font-size:10px;padding:1px 6px;line-height:1.3;}
+    .jcd-bacts{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;}
+    .jcd-acc-addrow{margin-top:6px;}
+    .jcd-acc-btn{border:1px solid var(--line);background:transparent;color:var(--gs-primary);border-radius:7px;padding:2px 8px;font:600 10.5px/1.3 inherit;cursor:pointer;}
+    .jcd-acc-btn:hover{background:var(--info-bg);border-color:transparent;}
+    .jcd-aced{margin-top:6px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);display:flex;flex-direction:column;gap:6px;}
+    .jcd-aced.hidden{display:none;}
+    .jcd-aced-h{font-size:11px;font-weight:700;color:var(--gs-ink);}
+    .jcd-aced input[type=text]{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:600 12.5px inherit;background:var(--gs-bg);color:var(--gs-ink);}
+    .jcd-aced input.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;text-transform:uppercase;}
+    .jcd-ifsc-info{font-size:11px;min-height:14px;display:block;}
+    .jcd-ifsc-info.ok{color:var(--ok);} .jcd-ifsc-info.bad{color:var(--bad);}
+    .jcd-aced-file{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px dashed var(--line);border-radius:8px;padding:5px 8px;font-size:11px;color:var(--gs-muted);cursor:pointer;}
+    .jcd-aced-file input[type=file]{max-width:170px;font-size:10.5px;}
+    .jcd-aced-acts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
+    .jcd-aced-acts small{flex-basis:100%;font-size:var(--gs-fs-xs);} .jcd-aced-acts small.bad{color:var(--bad);}
     @keyframes jcdShimmer{0%{background-position:200% 0;}100%{background-position:-200% 0;}}
     .jcd-busy .wsec:nth-of-type(n+2){opacity:.45;transition:opacity .12s;}
     html[data-theme=dark] .jcd-av.m{background:#1e3a8a;color:#bfdbfe;} html[data-theme=dark] .jcd-av.f{background:#831843;color:#fbcfe8;}
@@ -2472,7 +2487,7 @@
 <script src="./js/admin-kdusage.js?v=20261229a"></script>
 <script src="./js/admin-qlinks.js?v=20261219a"></script>
 <script src="./js/admin-shell.js?v=20261228b"></script>
-<script src="./js/admin-search.js?v=20270101f"></script>
+<script src="./js/admin-search.js?v=20270101g"></script>
 <script src="./js/admin-simple.js?v=20261219q"></script>
 </body>
 </html>

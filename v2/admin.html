@@ -1121,7 +1121,7 @@
     <div class="grp" data-g="workers">
       <button class="ghead" type="button" data-short="Workers"><i><svg class="ic"><use href="#ic-users"/></svg></i><span>Workers &amp; Accounts</span><b class="gbadge hidden"></b></button>
       <div class="gsubs">
-        <button class="tab" data-tab="vreq"><i><svg class="ic"><use href="#ic-inbox"/></svg></i><span>Update requests <b class="badge badge-admin hidden" id="vrBadge"></b></span></button>
+        <button class="tab" data-tab="vreq"><i><svg class="ic"><use href="#ic-inbox"/></svg></i><span>Mobile update <b class="badge badge-admin hidden" id="vrBadge"></b></span></button>
         <button class="tab" data-tab="sreq"><i><svg class="ic"><use href="#ic-inbox"/></svg></i><span>Supervisor requests <b class="badge badge-admin hidden" id="srBadge"></b></span></button>
         <button class="tab" data-tab="marks"><i><svg class="ic"><use href="#ic-userx"/></svg></i><span>Expired / Migrant <b class="badge badge-admin hidden" id="mkBadge"></b></span></button>
         <button class="tab" data-tab="photos"><i><svg class="ic"><use href="#ic-bank"/></svg></i><span>Account copy <b class="badge badge-admin hidden" id="phBadge"></b></span></button>
@@ -1489,7 +1489,7 @@
     </div>
     <div class="ac-tiles" id="acTiles">
       <button type="button" data-step="req"><i>①</i><b id="acN-req">–</b><span>Supervisor-এর কাছে</span><small id="acS-req">ছবি আসেনি</small></button>
-      <button type="button" data-step="check" class="on"><i>②</i><b id="acN-check">–</b><span>Check বাকি <em class="badge badge-admin hidden" id="phBadge"></em></span><small id="acS-check">supervisor ছবি পাঠিয়েছে</small></button>
+      <button type="button" data-step="check" class="on"><i>②</i><b id="acN-check">–</b><span>Check বাকি <em class="badge badge-admin hidden" id="phBadge"></em> <em class="badge badge-admin hidden" id="vrAccBadge" title="Viewer account requests pending"></em></span><small id="acS-check">supervisor ছবি পাঠিয়েছে</small></button>
       <button type="button" data-step="kdesk"><i>③</i><b id="acN-kdesk">–</b><span>K-Desk-এ বাকি</span><small id="acS-kdesk">Portal-এ বসানো বাকি</small></button>
       <button type="button" data-step="done"><i>④</i><b id="acN-done">–</b><span>শেষ</span><small>30 দিনে · ↩ 7 দিন পর্যন্ত</small></button>
     </div>
@@ -1503,6 +1503,39 @@
         <thead><tr><th>কর্মী</th><th>Sansad</th><th>Supervisor দিয়েছে</th><th>এখন data-তে</th><th>পাঠিয়েছে</th><th></th></tr></thead>
         <tbody id="phCards"></tbody></table></div>
       <div class="ac-note">Passbook ছবি শুধু Admin দেখতে পান। Verify বা ফেরত-এর 7 দিন পর ছবি মুছে যায়; check না হওয়া ছবি 30 দিন পর।</div>
+
+      <div class="card hidden" id="vrAccCard" style="margin-top:12px;">
+        <div class="vr-bar">
+          <div>
+            <h3 style="margin:0;">Viewer-এর পাঠানো Account রিকোয়েস্ট</h3>
+            <div class="muted" id="vrAccCount">Loading…</div>
+          </div>
+          <div class="vr-filters">
+            <select id="vrAccStatus" aria-label="Account request status">
+              <option value="pending" selected>Pending</option>
+              <option value="approved">Approved</option>
+              <option value="returned">Returned</option>
+              <option value="all">All</option>
+            </select>
+            <button type="button" class="btn-light btn-small" id="vrAccRefresh">Refresh</button>
+          </div>
+        </div>
+        <div class="muted" id="vrAccSetup" style="margin-bottom:6px;"></div>
+        <div class="table-wrap stack">
+          <table class="ac-tbl">
+            <thead>
+              <tr>
+                <th>কর্মী</th>
+                <th>Old → New Account · IFSC</th>
+                <th>পাঠিয়েছে</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="vrAccBody"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
 
     <!-- ④ Done -->
@@ -1658,7 +1691,7 @@
     <div class="tk-big" id="tkBig"><img id="tkBigImg" alt=""></div>
   </section>
 
-  <!-- ============ VIEWER UPDATE REQUESTS (Phase E, SQL v294, js/admin-vreq.js) ============ -->
+  <!-- ============ MOBILE UPDATE REQUESTS (Viewer + future Supervisor, SQL v294, js/admin-vreq.js) ============ -->
   <section id="tab-vreq" class="hidden">
     <style>
       .vr-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px;}
@@ -1672,7 +1705,7 @@
     <div class="card">
       <div class="vr-bar">
         <div>
-          <h3 style="margin:0;">Update requests (Viewer)</h3>
+          <h3 style="margin:0;">Mobile update requests</h3>
           <div class="muted" id="vrCount">Loading…</div>
         </div>
         <div class="vr-filters">
@@ -1682,11 +1715,6 @@
             <option value="returned">Returned</option>
             <option value="all">All</option>
           </select>
-          <select id="vrType" aria-label="Type">
-            <option value="all" selected>All types</option>
-            <option value="account">Account</option>
-            <option value="mobile">Mobile</option>
-          </select>
           <button type="button" class="btn-light btn-small" id="vrRefresh">Refresh</button>
         </div>
       </div>
@@ -1695,9 +1723,8 @@
         <table>
           <thead>
             <tr>
-              <th>Type</th>
               <th>Worker</th>
-              <th>Old → New</th>
+              <th>Old → New Mobile</th>
               <th>Requested</th>
               <th>Status</th>
               <th>Action</th>
@@ -2533,7 +2560,7 @@
 <script src="./js/admin-dbver.js?v=20261227c"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>
 <script src="./js/admin-requests.js?v=20261210p1"></script>
-<script src="./js/admin-vreq.js?v=20270101a"></script>
+<script src="./js/admin-vreq.js?v=20270101b"></script>
 <script src="./js/admin-talk.js?v=20261218m"></script>
 <script src="./js/admin-bankqueue.js?v=20261231a"></script>
 <script src="./js/admin-masterdata.js?v=20261129b"></script>

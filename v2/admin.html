@@ -547,11 +547,14 @@
     .jcd-sk.card{height:120px;width:100%;border-radius:14px;} .jcd-sk.card.lg{height:240px;} .jcd-sk.card.sm{height:76px;}
     .jcd-sk-inline{display:flex;flex-direction:column;gap:8px;padding:4px 0;}
     .jcd-sk.line{height:14px;width:82%;border-radius:6px;} .jcd-sk.line.short{width:52%;}
-    /* Phase B: member bank badges + Joint/No account red badges */
-    .jcd-bstrip{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px;}
-    .jcd-bpill{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);background:var(--gs-bg);color:var(--gs-ink);border-radius:999px;padding:2px 8px;font-size:10.5px;font-weight:600;white-space:nowrap;}
+    /* Phase B: member bank card (bold A/c on top, Bank + IFSC below) + Joint/No account red badges */
+    .jcd-bcard{margin-top:6px;padding:7px 9px;border:1px solid var(--line);border-radius:10px;background:var(--gs-bg);display:flex;flex-direction:column;gap:4px;}
+    .jcd-btop{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+    .jcd-bno{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px;font-weight:800;letter-spacing:.2px;color:var(--gs-ink);word-break:break-all;}
+    .jcd-bsub{display:flex;flex-wrap:wrap;align-items:center;gap:4px;}
+    .jcd-bpill{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);background:var(--card);color:var(--gs-muted);border-radius:999px;padding:1.5px 7px;font-size:10.5px;font-weight:600;white-space:nowrap;}
     .jcd-bpill.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;}
-    .jcd-bcopy{margin-left:auto;}
+    .jcd-bcopy{flex:0 0 auto;}
     .jcd-jnote{display:block;margin-top:3px;font-size:10.5px;color:var(--bad);font-weight:600;}
     .jcd-jbox{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:var(--bad-bg);color:var(--bad);border-radius:10px;padding:6px 8px;margin-bottom:6px;font-size:var(--gs-fs-xs);font-weight:600;}
     .jcd-jlnk{all:unset;cursor:pointer;color:var(--bad);text-decoration:underline;font-weight:700;}
@@ -2467,7 +2470,7 @@
 <script src="./js/admin-kdusage.js?v=20261229a"></script>
 <script src="./js/admin-qlinks.js?v=20261219a"></script>
 <script src="./js/admin-shell.js?v=20261228b"></script>
-<script src="./js/admin-search.js?v=20270101c"></script>
+<script src="./js/admin-search.js?v=20270101d"></script>
 <script src="./js/admin-simple.js?v=20261219q"></script>
 </body>
 </html>

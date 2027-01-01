@@ -271,14 +271,22 @@
   }
   function appendBankStrip(parent, wm) {
     if (!wm || !wm.account_no) return;
-    var strip = el('div', null, 'jcd-bstrip');
-    if (wm.bank_name) strip.appendChild(el('span', '🏦 ' + wm.bank_name, 'jcd-bpill'));
-    strip.appendChild(el('span', 'A/c: ' + wm.account_no, 'jcd-bpill mono'));
-    if (wm.ifsc) strip.appendChild(el('span', 'IFSC: ' + wm.ifsc, 'jcd-bpill mono'));
+    var box = el('div', null, 'jcd-bcard');
+    var top = el('div', null, 'jcd-btop');
+    top.appendChild(el('b', 'A/c: ' + wm.account_no, 'jcd-bno'));
     var cb = copyBtn(excelBankText(wm.bank_name, wm.account_no, wm.ifsc), 'Bank, Account No & IFSC (Excel)');
     cb.classList.add('jcd-bcopy');
-    strip.appendChild(cb);
-    parent.appendChild(strip);
+    top.appendChild(cb);
+    box.appendChild(top);
+
+    if (wm.bank_name || wm.ifsc) {
+      var sub = el('div', null, 'jcd-bsub');
+      if (wm.bank_name) sub.appendChild(el('span', '🏦 ' + wm.bank_name, 'jcd-bpill'));
+      if (wm.ifsc) sub.appendChild(el('span', 'IFSC: ' + wm.ifsc, 'jcd-bpill mono'));
+      box.appendChild(sub);
+    }
+    parent.appendChild(box);
+
     if (wm.is_joint) {
       var jOthers = jointOthersLabel(wm.joint_others);
       var jTxt = jOthers
@@ -289,6 +297,16 @@
   }
   function draw(d, regRes, seq) {
     var w = d.worker || {};
+    var a = d.account;
+    // Fallback if SQL v290 hasn't populated inline worker fields yet
+    if (a && !w.account_no) {
+      w = Object.assign({}, w, {
+        has_account: true,
+        account_no: a.account_no,
+        ifsc: a.ifsc,
+        bank_name: a.bank
+      });
+    }
     var allWorkers = [w].concat(d.household || []);
     curJcNo = w.job_card_no || '';
     dr.innerHTML = '';
@@ -297,8 +315,16 @@
     var jcSec = sec('Job Card Register', 'jc');
     loadJcDrawer(jcSec, w.job_card_no, w, allWorkers, seq, false, regRes);
 
-    var a = d.account, s = sec('Bank account' + (w.name ? ' · ' + w.name : ''), 'bank');
-    if (a) {
+    // Avoid duplicating A/c, IFSC & Bank rows since they are already shown in the member card above.
+    var hasPhotos = (d.photos || []).length > 0;
+    if (!a) {
+      var sNo = sec('Bank account' + (w.name ? ' · ' + w.name : ''), 'bank');
+      var noAcc = el('div', null, 'jcd-noacc');
+      noAcc.appendChild(tag('No account', 'bad'));
+      noAcc.appendChild(el('span', 'No account in the data.', 'muted'));
+      sNo.appendChild(noAcc);
+    } else if (a.is_joint || a.source || a.updated_at || hasPhotos || a.is_joint_manual || typeof a.is_joint_manual === 'boolean') {
+      var s = sec('Account details' + (w.name ? ' · ' + w.name : ''), 'bank');
       if (a.is_joint) {
         var jRow = el('div', null, 'jcd-jbox');
         jRow.appendChild(tag('Joint account', 'bad'));
@@ -318,19 +344,15 @@
         }
         s.appendChild(jRow);
       }
-      kvCopy(s, 'A/c', a.account_no, 'Account No');
-      kvCopy(s, 'IFSC', a.ifsc, 'IFSC');
-      if (a.bank) kv(s, 'Bank', a.bank);
-      kv(s, 'From', (a.source || '') + (a.updated_at ? ' · ' + day(a.updated_at) : ''));
+      if (a.source || a.updated_at) {
+        kv(s, 'From', (a.source || '') + (a.updated_at ? ' · ' + day(a.updated_at) : ''));
+      }
+      (d.photos || []).forEach(function (p) {
+        kv(s, 'Account copy ' + day(p.at), p.status === 'done' ? 'Verified' : p.status === 'returned' ? 'Returned' + (p.reason ? ': ' + p.reason : '') : p.status,
+           p.status === 'done' ? 'ok' : p.status === 'returned' ? 'bad' : 'warn');
+      });
 
       var actBar = el('div', null, 'jcd-bact');
-      var exCopy = copyBtn(excelBankText(a.bank, a.account_no, a.ifsc), 'Bank, Account No & IFSC (Excel)');
-      exCopy.textContent = 'Copy for Excel';
-      exCopy.addEventListener('click', function () {
-        setTimeout(function () { if (exCopy.textContent === 'Copy') exCopy.textContent = 'Copy for Excel'; }, 1250);
-      });
-      actBar.appendChild(exCopy);
-
       var jBtn = el('button', a.is_joint_manual ? 'Unmark Joint' : 'Mark as Joint', 'jcd-jbtn' + (a.is_joint_manual ? ' on' : ''));
       jBtn.type = 'button';
       var jMsg = el('small', '', 'muted');
@@ -360,16 +382,7 @@
       actBar.appendChild(jBtn);
       actBar.appendChild(jMsg);
       s.appendChild(actBar);
-    } else {
-      var noAcc = el('div', null, 'jcd-noacc');
-      noAcc.appendChild(tag('No account', 'bad'));
-      noAcc.appendChild(el('span', 'No account in the data.', 'muted'));
-      s.appendChild(noAcc);
     }
-    (d.photos || []).forEach(function (p) {
-      kv(s, 'Account copy ' + day(p.at), p.status === 'done' ? 'Verified' : p.status === 'returned' ? 'Returned' + (p.reason ? ': ' + p.reason : '') : p.status,
-         p.status === 'done' ? 'ok' : p.status === 'returned' ? 'bad' : 'warn');
-    });
 
     s = sec('Demand lists' + (w.name ? ' · ' + w.name : ''), 'demand');
     if (!(d.lists || []).length) s.appendChild(el('div', 'Not in any list.', 'muted'));

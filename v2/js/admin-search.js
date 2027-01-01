@@ -338,9 +338,59 @@
     });
     var cacheKey = gp() + ':' + String(jcNo).toUpperCase();
 
+    function renderFallbackWorkers(noteText, warnCls) {
+      title();
+      if (noteText) box.appendChild(el('div', noteText, 'muted' + (warnCls ? ' ' + warnCls : '')));
+      var list = (allWorkers || []).filter(function (x) { return x && x.name; }).slice();
+      list.sort(function (a, b) {
+        if (Boolean(a.active) !== Boolean(b.active)) return a.active ? -1 : 1;
+        return Number(a.applicant_no || 0) - Number(b.applicant_no || 0);
+      });
+      if (!list.length) return;
+      var meKey = jcNorm(who && who.name);
+      list.forEach(function (wm) {
+        var mKey = jcNorm(wm.name);
+        var isMe = Boolean((who && who.id && wm.id === who.id) || (meKey && mKey === meKey));
+        var row = el('div', null, 'jcd-m' + (!wm.active ? ' del' : '') + (isMe ? ' me' : ''));
+        var line = el('div', null, 'jcd-line');
+        line.appendChild(el('span', jcInit(wm.name).toUpperCase(), 'jcd-av'));
+        var mid = el('div', null, 'jcd-mid');
+        var nm = el('div', null, 'jcd-nm');
+        if (wm.id && !isMe) {
+          var nBtn = el('button', wm.name, 'jcd-nbtn'); nBtn.type = 'button';
+          nBtn.title = 'View Bank account & Demand lists for ' + wm.name;
+          nBtn.addEventListener('click', function () { openDrawer(wm.id, jcNo); });
+          nm.appendChild(nBtn);
+        } else {
+          nm.appendChild(el('b', wm.name));
+        }
+        if (isMe) nm.appendChild(el('span', 'Viewing', 'stag'));
+        mid.appendChild(nm);
+        if (wm.aadhaar_name && letters(wm.aadhaar_name) !== letters(wm.name)) {
+          mid.appendChild(el('small', '(Name as per Aadhaar: ' + wm.aadhaar_name + ')', 'jcd-aadhaar'));
+        }
+        if (wm.applicant_no) mid.appendChild(el('small', 'App ' + wm.applicant_no));
+        var stRow = el('div', null, 'jcd-st');
+        stRow.appendChild(wm.active ? tag('Active', 'good') : tag('Inactive' + (wm.inactive_reason === 'portal_missing' ? ' · missing' : ''), 'bad'));
+        if (typeof wm.ekyc === 'boolean') stRow.appendChild(tag('eKYC ' + (wm.ekyc ? '✓' : '✗'), wm.ekyc ? 'good' : 'warn'));
+        if (typeof wm.abps === 'boolean') stRow.appendChild(tag('ABPS ' + (wm.abps ? '✓' : '✗'), wm.abps ? 'good' : 'warn'));
+        if (typeof wm.has_account === 'boolean') stRow.appendChild(tag(wm.has_account ? 'Bank ✓' : 'No A/c', wm.has_account ? 'good' : 'warn'));
+        if (wm.keep_active) stRow.appendChild(tag('Kept active', 'info'));
+        if (wm.photo_returned) stRow.appendChild(tag('A/c copy returned', 'bad'));
+        if (wm.active_mark) stRow.appendChild(tag(wm.active_mark, 'bad'));
+        mid.appendChild(stRow);
+        line.appendChild(mid);
+        row.appendChild(line);
+        box.appendChild(row);
+      });
+    }
+
     function renderCard(card) {
       title();
-      if (!card) { box.appendChild(el('div', 'Not in Job Card Register yet. Sync from K-Desk.', 'muted')); return; }
+      if (!card) {
+        renderFallbackWorkers('Job Card Register not synced yet — showing Aadhaar & account status from workers.');
+        return;
+      }
       var mems = card.members || [];
       var act = mems.filter(function (m) { return !m.is_deleted; });
       var withMob = act.filter(function (m) { return m.mobile_no; }).length;
@@ -502,9 +552,8 @@
     }
 
     function showRegErr(e) {
-      title();
       var s = ((e && e.code) || '') + ' ' + ((e && e.message) || '');
-      box.appendChild(el('div', /jc_register|PGRST202|Could not find/i.test(s) ? 'Run SQL v282 in Supabase to enable.' : 'Could not load register.', 'muted wwarn'));
+      renderFallbackWorkers(/jc_register|PGRST202|Could not find/i.test(s) ? 'Run SQL v282 in Supabase to enable.' : 'Could not load register — showing Aadhaar & account status from workers.', 'wwarn');
     }
 
     if (!forceReload && regRes) {

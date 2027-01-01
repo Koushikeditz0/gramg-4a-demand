@@ -429,6 +429,164 @@
     });
   }
 
+  function letters(t) { return String(t || '').toUpperCase().replace(/[^A-Z]/g, ''); }
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function jcInit(name) {
+    var p = String(name || '').trim().split(/\s+/);
+    return ((p[0] || '')[0] || '?') + (p.length > 1 ? (p[p.length - 1][0] || '') : '');
+  }
+  function jcEarliestAppliedDate(card) {
+    var mems = (card && card.members) || [];
+    var min = '';
+    mems.forEach(function (m) {
+      var d = m && m.applied_date ? String(m.applied_date).slice(0, 10) : '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && (!min || d < min)) min = d;
+    });
+    return min;
+  }
+  function copyBtn(val, label) {
+    var b = el('button', 'Copy', 'jc-copy');
+    b.type = 'button';
+    b.title = 'Copy ' + (label || val);
+    b.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var txt = String(val || '');
+      var done = function () { b.textContent = '✓'; b.classList.add('ok'); setTimeout(function () { b.textContent = 'Copy'; b.classList.remove('ok'); }, 1200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(done, done);
+      else {
+        var ta = document.createElement('textarea'); ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0;';
+        document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (er) {} ta.remove(); done();
+      }
+    });
+    return b;
+  }
+  function printGuaranteeCard(c, regDate, line3, isNew) {
+    var mems = c.members || [];
+    var ordered = mems.filter(function (m) { return !m.is_deleted; })
+      .concat(mems.filter(function (m) { return m.is_deleted; }));
+    var headKey = letters(c.head_name);
+
+    var memberRows = ordered.map(function (m) {
+      var badges = [];
+      if (headKey && letters(m.name) === headKey) badges.push('<span class="b info">Head</span>');
+      if (m.is_deleted) badges.push('<span class="b bad">Deleted</span>');
+      var aadhaarLine = (m.aadhaar_name && letters(m.aadhaar_name) !== letters(m.name))
+        ? '<div class="sub warn">(Name as per Aadhaar: ' + escHtml(m.aadhaar_name) + ')</div>' : '';
+
+      var appText = m.applicant_no != null ? 'App ' + escHtml(m.applicant_no) : '-';
+      var gaParts = [m.gender || '', m.age ? (m.age + 'y') : ''].filter(Boolean);
+      var gaText = gaParts.length ? escHtml(gaParts.join(' · ')) : '-';
+
+      var statusParts = [];
+      if (typeof m.active === 'boolean') {
+        statusParts.push('<span class="b ' + (m.active ? 'good' : 'bad') + '">' + (m.active ? 'Active' : 'Inactive') + '</span>');
+      }
+      if (typeof m.ekyc === 'boolean') statusParts.push('<span class="b ' + (m.ekyc ? 'good' : 'warn') + '">eKYC ' + (m.ekyc ? '✓' : '✗') + '</span>');
+      if (typeof m.abps === 'boolean') statusParts.push('<span class="b ' + (m.abps ? 'good' : 'warn') + '">ABPS ' + (m.abps ? '✓' : '✗') + '</span>');
+      if (!statusParts.length) statusParts.push('<span class="muted">-</span>');
+
+      var bankHtml = '';
+      if (m.account_masked) {
+        bankHtml =
+          '<div class="ac">' + escHtml(m.account_masked) + (m.is_joint ? ' <span class="b bad">Joint</span>' : '') + '</div>' +
+          '<div class="sub">' + escHtml(m.bank_name || '-') + (m.ifsc ? ' · <span class="mono">' + escHtml(m.ifsc) + '</span>' : '') + '</div>';
+      } else if (m.has_account === false) {
+        bankHtml = '<span class="b bad">No account</span>';
+      } else {
+        bankHtml = '<span class="muted">-</span>';
+      }
+
+      var mobText = m.mobile_no
+        ? (escHtml(m.mobile_no) + (m.mobile_belongs_to ? '<div class="sub">' + escHtml(m.mobile_belongs_to) + '</div>' : ''))
+        : '<span class="muted">-</span>';
+
+      return '<tr' + (m.is_deleted ? ' class="del"' : '') + '>' +
+        '<td><div class="nm">' + escHtml(m.name || '') + ' ' + badges.join(' ') + '</div>' + aadhaarLine + '</td>' +
+        '<td class="nowrap">' + appText + '</td>' +
+        '<td class="nowrap">' + gaText + '</td>' +
+        '<td>' + bankHtml + '</td>' +
+        '<td class="nowrap">' + mobText + '</td>' +
+        '<td><div class="st">' + statusParts.join(' ') + '</div></td>' +
+        '</tr>';
+    }).join('');
+
+    var html = '<!doctype html><html><head><meta charset="utf-8"><title>' + escHtml(c.job_card_no || 'Job Card') + '</title>' +
+      '<style>' +
+      '@page{size:A4 portrait;margin:12mm;}' +
+      '*{box-sizing:border-box;}' +
+      'body{margin:0;font:12px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#0f172a;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+      '.hdr{border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:10px;}' +
+      '.brand{font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#475569;}' +
+      '.jc-row{display:flex;align-items:center;gap:8px;margin:4px 0 3px;}' +
+      '.jc{font:800 18px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:3px 9px;color:#0f172a;}' +
+      '.line3{font-size:12.5px;font-weight:600;color:#334155;}' +
+      '.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;}' +
+      '.tile{border:1px solid #cbd5e1;border-radius:8px;padding:6px 9px;background:#f8fafc;}' +
+      '.tile small{display:block;font-size:9.5px;text-transform:uppercase;letter-spacing:.4px;color:#64748b;}' +
+      '.tile b{display:block;font-size:12.5px;margin-top:2px;color:#0f172a;}' +
+      'table{width:100%;border-collapse:collapse;font-size:11px;}' +
+      'th{text-align:left;font-size:9.5px;text-transform:uppercase;letter-spacing:.35px;color:#475569;background:#f1f5f9;border:1px solid #cbd5e1;padding:6px 7px;}' +
+      'td{border:1px solid #cbd5e1;padding:6px 7px;vertical-align:top;}' +
+      'tr{page-break-inside:avoid;}' +
+      'tr.del{opacity:.65;}' +
+      '.nm{font-weight:700;font-size:11.5px;}' +
+      '.ac{font:700 11.5px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;}' +
+      '.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;}' +
+      '.sub{font-size:10px;color:#475569;margin-top:2px;}' +
+      '.sub.warn{color:#92400e;}' +
+      '.muted{color:#64748b;}' +
+      '.nowrap{white-space:nowrap;}' +
+      '.st{display:flex;flex-wrap:wrap;gap:3px;}' +
+      '.b{display:inline-block;padding:1px 5px;border-radius:999px;font-size:9.5px;font-weight:700;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;}' +
+      '.b.good{background:#dcfce7;border-color:#86efac;color:#166534;}' +
+      '.b.warn{background:#fef3c7;border-color:#fcd34d;color:#92400e;}' +
+      '.b.bad{background:#fee2e2;border-color:#fca5a5;color:#991b1b;}' +
+      '.b.info{background:#e0f2fe;border-color:#7dd3fc;color:#075985;}' +
+      '</style></head><body>' +
+      '<div class="hdr">' +
+      '<div class="brand">VB-G RAM G · Gramin Rozgar Guarantee Card</div>' +
+      '<div class="jc-row"><span class="jc">' + escHtml(c.job_card_no || '') + '</span>' + (isNew ? '<span class="b good">New</span>' : '') + '</div>' +
+      '<div class="line3">' + escHtml(line3 || '') + '</div>' +
+      '</div>' +
+      '<div class="tiles">' +
+      '<div class="tile"><small>Caste</small><b>' + escHtml(c.caste || '-') + '</b></div>' +
+      '<div class="tile"><small>Reg. date</small><b>' + escHtml(regDate ? dmy(regDate) : '-') + '</b></div>' +
+      '<div class="tile"><small>Issued</small><b>' + escHtml(c.issue_date ? dmy(c.issue_date) : '-') + '</b></div>' +
+      '<div class="tile"><small>Status</small><b>' + escHtml(c.is_deleted ? 'Deleted' : 'Active') + '</b></div>' +
+      '</div>' +
+      '<table><thead><tr>' +
+      '<th>Member</th><th>App No</th><th>Gender / Age</th><th>Bank / Account / IFSC</th><th>Mobile</th><th>Status</th>' +
+      '</tr></thead><tbody>' + memberRows + '</tbody></table>' +
+      '</body></html>';
+
+    var frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden;';
+    frame.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(frame);
+    var doc = frame.contentDocument || (frame.contentWindow && frame.contentWindow.document);
+    if (!doc) { frame.remove(); return; }
+    doc.open();
+    doc.write(html);
+    doc.close();
+    var cleaned = false;
+    function cleanup() { if (!cleaned) { cleaned = true; frame.remove(); } }
+    try { frame.contentWindow.addEventListener('afterprint', cleanup); } catch (e) {}
+    setTimeout(cleanup, 60000);
+    setTimeout(function () {
+      try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) { cleanup(); }
+    }, 50);
+  }
+  function jcTile(grid, label, value, cls) {
+    var t = el('div', null, 'jc-tile' + (cls ? ' ' + cls : ''));
+    t.appendChild(el('small', label));
+    t.appendChild(el('b', value || '-'));
+    grid.appendChild(t);
+  }
+
   function renderCards(cards) {
     var out = $('jcResults');
     if (!out) return;
@@ -438,51 +596,112 @@
       return;
     }
     cards.forEach(function (c) {
-      var card = el('div', null, 'card jc-card');
-      var hdr = el('div', null, 'jc-head');
-      var left = el('div');
-      var titleRow = el('div', null, 'jc-title');
-      titleRow.appendChild(el('b', c.job_card_no, 'mono jc-no'));
-      if (c.caste) titleRow.appendChild(el('span', c.caste, 'tag pba'));
-      titleRow.appendChild(el('span', c.is_deleted ? 'Deleted' : 'Active', c.is_deleted ? 'tag late' : 'tag done'));
-      left.appendChild(titleRow);
-      var meta = [
-        c.head_name ? 'Head: ' + c.head_name : '',
-        c.issue_date ? 'Issued: ' + dmy(c.issue_date) : '',
-        c.verified_date ? 'Verified: ' + dmy(c.verified_date) : ''
-      ].filter(Boolean).join(' · ');
-      if (meta) left.appendChild(el('div', meta, 'mut'));
-      hdr.appendChild(left);
+      var mems = c.members || [];
+      var act = mems.filter(function (m) { return !m.is_deleted; });
+      var withMob = act.filter(function (m) { return m.mobile_no; }).length;
+      var regDate = jcEarliestAppliedDate(c);
+      var isNew = Boolean(regDate && regDate >= '2026-08-01');
+      var vParts = [
+        c.head_name ? (c.head_name + ' (Head)') : '',
+        c.village_no != null ? String(c.village_no).padStart(3, '0') : '',
+        c.village || ''
+      ].filter(Boolean);
+      var line3 = vParts.join(' · ');
+
+      var card = el('div', null, 'card jc-card jc-grgc');
+
+      // 1) Guarantee Card Heading
+      var hdr = el('div', null, 'jc-ghdr');
+      var top = el('div', null, 'jc-gtop');
+      top.appendChild(el('span', 'VB-G RAM G · Gramin Rozgar Guarantee Card', 'jc-gbrand'));
+      var pBtn = el('button', 'Print', 'btn sm'); pBtn.type = 'button';
+      pBtn.title = 'Print Job Card (A4 portrait)';
+      pBtn.addEventListener('click', function () { printGuaranteeCard(c, regDate, line3, isNew); });
+      top.appendChild(pBtn);
+      hdr.appendChild(top);
+
+      var row2 = el('div', null, 'jc-gjc-row');
+      row2.appendChild(el('span', c.job_card_no, 'jc-gjc'));
+      if (isNew) row2.appendChild(el('span', 'New', 'tag done'));
+      row2.appendChild(copyBtn(c.job_card_no, 'Job Card No'));
+      hdr.appendChild(row2);
+
+      if (line3) hdr.appendChild(el('div', line3, 'jc-gline3'));
       card.appendChild(hdr);
 
-      var activeCount = (c.members || []).filter(function (m) { return !m.is_deleted; }).length;
-      (c.members || []).forEach(function (m) {
+      // 2) Four tiles: Caste · Reg. date · Issued · Status
+      var tGrid = el('div', null, 'jc-tgrid');
+      jcTile(tGrid, 'Caste', c.caste || '-', c.caste ? 'info' : '');
+      jcTile(tGrid, 'Reg. date', regDate ? dmy(regDate) : '-');
+      jcTile(tGrid, 'Issued', c.issue_date ? dmy(c.issue_date) : '-');
+      jcTile(tGrid, 'Status', c.is_deleted ? 'Deleted' : 'Active', c.is_deleted ? 'bad' : 'good');
+      card.appendChild(tGrid);
+
+      // 3) Summary line
+      var sum = el('div', null, 'jc-gsum');
+      sum.appendChild(el('span', act.length + ' active' + (mems.length > act.length ? ' · ' + (mems.length - act.length) + ' deleted' : '')));
+      sum.appendChild(el('span', withMob + '/' + act.length + ' mobile'));
+      card.appendChild(sum);
+
+      // 4) Member rows
+      var headKey = letters(c.head_name);
+      act.concat(mems.filter(function (m) { return m.is_deleted; })).forEach(function (m) {
         var row = el('div', null, 'jc-mem' + (m.is_deleted ? ' is-del' : ''));
-        var mTop = el('div', null, 'jc-mem-top');
-        var mLeft = el('div');
-        mLeft.appendChild(el('b', m.name));
-        var badges = el('span', null, 'jc-badges');
-        badges.appendChild(el('span', m.is_deleted ? 'Deleted' : 'Active', m.is_deleted ? 'tag late' : 'tag done'));
+        var line = el('div', null, 'jc-mline');
+        line.appendChild(el('span', jcInit(m.name).toUpperCase(), 'jc-av ' + (m.gender === 'F' ? 'f' : m.gender === 'M' ? 'm' : '')));
+        var mid = el('div', null, 'jc-mmid');
+
+        var nm = el('div', null, 'jc-mnm');
+        nm.appendChild(el('b', m.name));
+        if (headKey && letters(m.name) === headKey) nm.appendChild(el('span', 'Head', 'tag pba'));
+        if (!m.is_deleted && m.entry_kind === 'add_applicant') nm.appendChild(el('span', 'New applicant', 'tag today'));
+        if (m.details_pending) nm.appendChild(el('span', 'Pending details', 'tag late'));
+        mid.appendChild(nm);
+
+        if (m.aadhaar_name && letters(m.aadhaar_name) !== letters(m.name)) {
+          mid.appendChild(el('div', '(Name as per Aadhaar: ' + m.aadhaar_name + ')', 'jc-aadhaar'));
+        }
+
+        var info = [
+          m.applicant_no != null ? 'App ' + m.applicant_no : '',
+          [m.gender, m.age ? m.age + 'y' : ''].filter(Boolean).join(' · '),
+          m.father_name ? 'C/o ' + m.father_name : ''
+        ].filter(Boolean).join('  ·  ');
+        if (info) mid.appendChild(el('div', info, 'mut'));
+
+        var badges = el('div', null, 'jc-st');
+        if (typeof m.active === 'boolean') {
+          badges.appendChild(el('span', m.active ? 'Active' : 'Inactive' + (m.inactive_reason === 'portal_missing' ? ' · missing' : ''), m.active ? 'tag done' : 'tag late'));
+        } else {
+          badges.appendChild(el('span', m.is_deleted ? 'Deleted' : 'Active', m.is_deleted ? 'tag late' : 'tag done'));
+        }
+        if (typeof m.ekyc === 'boolean') badges.appendChild(el('span', 'eKYC ' + (m.ekyc ? '✓' : '✗'), m.ekyc ? 'tag done' : 'tag today'));
+        if (typeof m.abps === 'boolean') badges.appendChild(el('span', 'ABPS ' + (m.abps ? '✓' : '✗'), m.abps ? 'tag done' : 'tag today'));
         if (m.has_account === false) badges.appendChild(el('span', 'No account', 'tag late'));
-        if (m.is_joint) badges.appendChild(el('span', 'Joint', 'tag late'));
-        if (m.entry_kind === 'new_jc') badges.appendChild(el('span', 'New JC', 'tag done'));
-        else if (m.entry_kind === 'add_applicant') badges.appendChild(el('span', 'Add Applicant', 'tag today'));
-        if (m.details_pending) badges.appendChild(el('span', 'Pending details', 'tag late'));
         if (m.disabled) badges.appendChild(el('span', 'Disabled', 'tag'));
         if (m.minority) badges.appendChild(el('span', 'Minority', 'tag'));
-        if (m.mobile_src) badges.appendChild(el('span', srcLabel(m.mobile_src), 'tag pba'));
-        mLeft.appendChild(badges);
-        mTop.appendChild(mLeft);
-        var info = [
-          m.father_name ? 'C/o ' + m.father_name : '',
-          [m.gender, m.age ? m.age + 'y' : ''].filter(Boolean).join(' / '),
-          m.applied_date ? 'Applied: ' + dmy(m.applied_date) : ''
-        ].filter(Boolean).join(' · ');
-        if (info) row.appendChild(mTop), row.appendChild(el('div', info, 'mut'));
-        else row.appendChild(mTop);
+        mid.appendChild(badges);
+
+        if (m.account_masked) {
+          var bCard = el('div', null, 'jc-bcard');
+          var bTop = el('div', null, 'jc-btop');
+          bTop.appendChild(el('b', 'A/c: ' + m.account_masked, 'jc-bno'));
+          if (m.is_joint) bTop.appendChild(el('span', 'Joint', 'tag late'));
+          bCard.appendChild(bTop);
+          if (m.bank_name || m.ifsc) {
+            var bSub = el('div', null, 'jc-bsub');
+            if (m.bank_name) bSub.appendChild(el('span', '🏦 ' + m.bank_name, 'jc-bpill'));
+            if (m.ifsc) bSub.appendChild(el('span', 'IFSC: ' + m.ifsc, 'jc-bpill mono'));
+            bCard.appendChild(bSub);
+          }
+          mid.appendChild(bCard);
+        }
+
+        line.appendChild(mid);
+        row.appendChild(line);
 
         if (m.is_deleted) {
-          var delTxt = 'Deleted' + (m.deleted_date ? ' on ' + dmy(m.deleted_date) : '') + (m.deleted_reason ? ' · ' + m.deleted_reason : '');
+          var delTxt = '✕ Deleted' + (m.deleted_date ? ' · ' + dmy(m.deleted_date) : '') + (m.deleted_reason ? ' · ' + m.deleted_reason : '');
           row.appendChild(el('div', delTxt, 'jc-del-note'));
         } else if (ST.isAdmin) {
           var mobRow = el('div', null, 'jc-mob');
@@ -514,7 +733,7 @@
           mobRow.appendChild(inp);
           mobRow.appendChild(rel);
           mobRow.appendChild(saveBtn);
-          if (activeCount > 1) {
+          if (act.length > 1) {
             famBtn = el('button', 'Apply to family', 'btn sm');
             famBtn.type = 'button';
             btns.push(famBtn);
@@ -526,7 +745,6 @@
           row.appendChild(mobRow);
           row.appendChild(msg);
         } else {
-          // Viewer: read-only mobile + request statuses + "Request update" button
           var vBar = el('div', null, 'jc-vbar');
           var vLeft = el('div', null, 'jc-vleft');
           vLeft.appendChild(el('span', m.mobile_no ? ('📞 ' + m.mobile_no + (m.mobile_belongs_to ? ' · ' + m.mobile_belongs_to : '')) : 'No mobile', 'mut'));
@@ -562,9 +780,7 @@
       out.innerHTML = '';
       out.appendChild(el('div', 'Searching…', 'mut'));
     }
-    var rpc = ST.isAdmin ? 'admin_jc_register_lookup' : 'report_jc_register_lookup';
-    var args = ST.isAdmin ? { p_gp_id: ST.gp, p_q: q } : { p_gp: ST.gp, p_q: q };
-    SB.rpc(rpc, args).then(renderCards, function (e) {
+    SB.rpc('report_jc_register_lookup', { p_gp: ST.gp, p_q: q }).then(renderCards, function (e) {
       out.innerHTML = '';
       out.appendChild(el('div', friendlyErr(e), 'mut'));
     });

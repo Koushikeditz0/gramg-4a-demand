@@ -218,7 +218,33 @@
     .jc-req-file{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;padding:6px 9px;border:1px dashed var(--gs-line);border-radius:9px;font-size:12px;color:var(--gs-muted);background:var(--gs-surface);cursor:pointer;}
     .jc-req-file input[type=file]{max-width:190px;font-size:11px;}
     .jc-req-acts{margin-top:7px;}
-    @media (max-width:760px){.jc-grid{grid-template-columns:repeat(2,1fr);gap:8px;} .jc-mob input{max-width:none;} .jc-req-grid{grid-template-columns:1fr;}}
+    .jc-ghdr{display:flex;flex-direction:column;gap:4px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--gs-line);}
+    .jc-gtop{display:flex;align-items:center;justify-content:space-between;gap:8px;}
+    .jc-gbrand{font-size:10.5px;font-weight:700;letter-spacing:.35px;text-transform:uppercase;color:var(--gs-muted);}
+    .jc-gjc-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
+    .jc-gjc{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:16.5px;font-weight:800;letter-spacing:.2px;color:var(--gs-primary);background:var(--gs-bg);border:1px solid var(--gs-line);padding:3px 9px;border-radius:8px;}
+    .jc-gline3{font-size:12.5px;font-weight:600;color:var(--gs-muted);}
+    .jc-copy{border:1px solid var(--gs-line);background:transparent;color:var(--gs-primary);border-radius:7px;padding:2px 7px;font:600 11px/1.3 var(--gs-font);cursor:pointer;}
+    .jc-copy.ok{background:#dcfce7;color:#166534;border-color:transparent;}
+    .jc-tgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:2px 0 8px;}
+    .jc-tile{background:var(--gs-bg);border-radius:10px;padding:6px 8px;min-width:0;}
+    .jc-tile small{display:block;font-size:10px;color:var(--gs-muted);text-transform:uppercase;letter-spacing:.3px;}
+    .jc-tile b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .jc-tile.good b{color:#15803d;} .jc-tile.bad b{color:#b91c1c;} .jc-tile.info b{color:var(--gs-primary);}
+    .jc-gsum{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--gs-muted);font-weight:600;padding:2px 0 4px;}
+    .jc-mline{display:flex;align-items:flex-start;gap:9px;}
+    .jc-av{flex:0 0 30px;height:30px;border-radius:50%;display:grid;place-items:center;font:800 11.5px/1 var(--gs-font);background:var(--gs-bg);color:var(--gs-muted);margin-top:2px;}
+    .jc-av.m{background:#dbeafe;color:#1e40af;} .jc-av.f{background:#fce7f3;color:#9d174d;}
+    .jc-mmid{flex:1;min-width:0;}
+    .jc-mnm{display:flex;flex-wrap:wrap;align-items:center;gap:4px;}
+    .jc-aadhaar{color:#b45309;font-size:12px;font-weight:600;margin-top:2px;}
+    .jc-st{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;}
+    .jc-bcard{margin-top:6px;padding:7px 9px;border:1px solid var(--gs-line);border-radius:10px;background:var(--gs-bg);display:flex;flex-direction:column;gap:4px;}
+    .jc-btop{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}
+    .jc-bno{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px;font-weight:800;color:var(--gs-ink);}
+    .jc-bsub{display:flex;flex-wrap:wrap;align-items:center;gap:4px;}
+    .jc-bpill{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--gs-line);background:var(--gs-surface);color:var(--gs-muted);border-radius:999px;padding:1.5px 7px;font-size:10.5px;font-weight:600;white-space:nowrap;}
+    @media (max-width:760px){.jc-grid,.jc-tgrid{grid-template-columns:repeat(2,1fr);gap:8px;} .jc-mob input{max-width:none;} .jc-req-grid{grid-template-columns:1fr;}}
     @media print{
       html,body,html:not(.embed) body{padding:0!important;background:#fff!important;color:#000!important;}
       .top,.pagebar,.ovacts,.ovfresh,.where,.lock,.status,.loading,.btn,.lnk,.stat .go{display:none!important;}
@@ -414,6 +440,6 @@
 <script src="./js/report.js?v=20261231b"></script>
 <script src="./js/report-pay.js?v=20261230b"></script>
 <script src="./js/report-ov.js?v=20261231a"></script>
-<script src="./js/report-jc.js?v=20270101b"></script>
+<script src="./js/report-jc.js?v=20270101c"></script>
 </body>
 </html>

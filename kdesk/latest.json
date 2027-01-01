@@ -1,12 +1,12 @@
 {
-  "version": "2.32.0",
-  "date": "31/12/2026",
-  "url": "K-Desk_Suite_v2.32.0.zip",
+  "version": "2.32.1",
+  "date": "01/01/2027",
+  "url": "K-Desk_Suite_v2.32.1.zip",
   "min_version": "",
   "notes": [
-    "Mobile Sync now 100% English, matching K-Desk Demand/Allocation panel design & stat tiles",
-    "Movable panel header remembers position across reloads and postbacks",
-    "New Push (GS → MIS) tab: Load Pending, Find (Edit/Override), Find (Add) via Family ID search",
-    "Read (MIS → GS) keeps clean Page-1 village reset & per-village breakdown"
+    "Explicit baseline finish for Job Card Register Sync (safe retries across chunks)",
+    "License & PC-approval gates enforced on Mobile Sync (mobsync) and JC Sync (jcsync)",
+    "Safe Mark Pushed: persists filled rows and requires portal confirmation before marking",
+    "JC Sync button still shows when wlcaste toggle is Off"
   ]
 }

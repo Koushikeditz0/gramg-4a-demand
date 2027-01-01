@@ -260,6 +260,33 @@
     h.appendChild(l); h.appendChild(x); dr.appendChild(h);
   }
   function letters(t) { return String(t || '').toUpperCase().replace(/[^A-Z]/g, ''); }
+  function excelBankText(bank, acc, ifsc) {
+    return [String(bank || '').trim(), String(acc || '').trim(), String(ifsc || '').trim()].join('\t');
+  }
+  function jointOthersLabel(others) {
+    if (!Array.isArray(others) || !others.length) return '';
+    return others.map(function (o) {
+      return (o.name || 'Worker') + (o.applicant_no != null ? ' (App ' + o.applicant_no + ')' : '');
+    }).join(', ');
+  }
+  function appendBankStrip(parent, wm) {
+    if (!wm || !wm.account_no) return;
+    var strip = el('div', null, 'jcd-bstrip');
+    if (wm.bank_name) strip.appendChild(el('span', '🏦 ' + wm.bank_name, 'jcd-bpill'));
+    strip.appendChild(el('span', 'A/c: ' + wm.account_no, 'jcd-bpill mono'));
+    if (wm.ifsc) strip.appendChild(el('span', 'IFSC: ' + wm.ifsc, 'jcd-bpill mono'));
+    var cb = copyBtn(excelBankText(wm.bank_name, wm.account_no, wm.ifsc), 'Bank, Account No & IFSC (Excel)');
+    cb.classList.add('jcd-bcopy');
+    strip.appendChild(cb);
+    parent.appendChild(strip);
+    if (wm.is_joint) {
+      var jOthers = jointOthersLabel(wm.joint_others);
+      var jTxt = jOthers
+        ? ('Joint with: ' + jOthers)
+        : ('Marked Joint' + (wm.joint_note ? ' · ' + wm.joint_note : ''));
+      parent.appendChild(el('small', jTxt, 'jcd-jnote'));
+    }
+  }
   function draw(d, regRes, seq) {
     var w = d.worker || {};
     var allWorkers = [w].concat(d.household || []);
@@ -271,8 +298,74 @@
     loadJcDrawer(jcSec, w.job_card_no, w, allWorkers, seq, false, regRes);
 
     var a = d.account, s = sec('Bank account' + (w.name ? ' · ' + w.name : ''), 'bank');
-    if (a) { kvCopy(s, 'A/c', a.account_no, 'Account No'); kvCopy(s, 'IFSC', a.ifsc, 'IFSC'); if (a.bank) kv(s, 'Bank', a.bank); kv(s, 'From', (a.source || '') + (a.updated_at ? ' · ' + day(a.updated_at) : '')); }
-    else s.appendChild(el('div', 'No account in the data.', 'muted wwarn'));
+    if (a) {
+      if (a.is_joint) {
+        var jRow = el('div', null, 'jcd-jbox');
+        jRow.appendChild(tag('Joint account', 'bad'));
+        var others = Array.isArray(a.joint_others) ? a.joint_others : [];
+        if (others.length) {
+          var oSpan = el('span', 'Same A/c on: ');
+          others.forEach(function (o, idx) {
+            if (idx > 0) oSpan.appendChild(document.createTextNode(', '));
+            var ob = el('button', (o.name || 'Worker') + (o.applicant_no != null ? ' (App ' + o.applicant_no + ')' : ''), 'jcd-jlnk');
+            ob.type = 'button';
+            ob.addEventListener('click', function () { openDrawer(o.id, o.job_card_no); });
+            oSpan.appendChild(ob);
+          });
+          jRow.appendChild(oSpan);
+        } else if (a.joint_note) {
+          jRow.appendChild(el('span', a.joint_note));
+        }
+        s.appendChild(jRow);
+      }
+      kvCopy(s, 'A/c', a.account_no, 'Account No');
+      kvCopy(s, 'IFSC', a.ifsc, 'IFSC');
+      if (a.bank) kv(s, 'Bank', a.bank);
+      kv(s, 'From', (a.source || '') + (a.updated_at ? ' · ' + day(a.updated_at) : ''));
+
+      var actBar = el('div', null, 'jcd-bact');
+      var exCopy = copyBtn(excelBankText(a.bank, a.account_no, a.ifsc), 'Bank, Account No & IFSC (Excel)');
+      exCopy.textContent = 'Copy for Excel';
+      exCopy.addEventListener('click', function () {
+        setTimeout(function () { if (exCopy.textContent === 'Copy') exCopy.textContent = 'Copy for Excel'; }, 1250);
+      });
+      actBar.appendChild(exCopy);
+
+      var jBtn = el('button', a.is_joint_manual ? 'Unmark Joint' : 'Mark as Joint', 'jcd-jbtn' + (a.is_joint_manual ? ' on' : ''));
+      jBtn.type = 'button';
+      var jMsg = el('small', '', 'muted');
+      jBtn.addEventListener('click', function () {
+        var nextVal = !a.is_joint_manual;
+        var note = null;
+        if (nextVal) {
+          var ans = window.prompt('Optional note for marking this account as Joint:', a.joint_note || '');
+          if (ans === null) return;
+          note = ans.trim() || null;
+        }
+        jBtn.disabled = true;
+        jMsg.textContent = 'Saving…'; jMsg.className = 'muted';
+        SB.rpc('admin_set_joint_account', {
+          p_gp_id: gp(), p_worker_id: w.id, p_is_joint: nextVal, p_note: note
+        }).then(function () {
+          openDrawer(w.id, w.job_card_no);
+        }, function (e) {
+          jBtn.disabled = false;
+          var em = ((e && e.code) || '') + ' ' + ((e && e.message) || '');
+          jMsg.textContent = /admin_set_joint_account|PGRST202|Could not find/i.test(em)
+            ? 'Run SQL v290 in Supabase first.'
+            : ((e && (e.message || e.code)) || 'Could not update');
+          jMsg.className = 'bad';
+        });
+      });
+      actBar.appendChild(jBtn);
+      actBar.appendChild(jMsg);
+      s.appendChild(actBar);
+    } else {
+      var noAcc = el('div', null, 'jcd-noacc');
+      noAcc.appendChild(tag('No account', 'bad'));
+      noAcc.appendChild(el('span', 'No account in the data.', 'muted'));
+      s.appendChild(noAcc);
+    }
     (d.photos || []).forEach(function (p) {
       kv(s, 'Account copy ' + day(p.at), p.status === 'done' ? 'Verified' : p.status === 'returned' ? 'Returned' + (p.reason ? ': ' + p.reason : '') : p.status,
          p.status === 'done' ? 'ok' : p.status === 'returned' ? 'bad' : 'warn');
@@ -374,11 +467,13 @@
         stRow.appendChild(wm.active ? tag('Active', 'good') : tag('Inactive' + (wm.inactive_reason === 'portal_missing' ? ' · missing' : ''), 'bad'));
         if (typeof wm.ekyc === 'boolean') stRow.appendChild(tag('eKYC ' + (wm.ekyc ? '✓' : '✗'), wm.ekyc ? 'good' : 'warn'));
         if (typeof wm.abps === 'boolean') stRow.appendChild(tag('ABPS ' + (wm.abps ? '✓' : '✗'), wm.abps ? 'good' : 'warn'));
-        if (typeof wm.has_account === 'boolean') stRow.appendChild(tag(wm.has_account ? 'Bank ✓' : 'No A/c', wm.has_account ? 'good' : 'warn'));
+        if (wm.has_account === false) stRow.appendChild(tag('No account', 'bad'));
+        if (wm.is_joint) stRow.appendChild(tag('Joint account', 'bad'));
         if (wm.keep_active) stRow.appendChild(tag('Kept active', 'info'));
         if (wm.photo_returned) stRow.appendChild(tag('A/c copy returned', 'bad'));
         if (wm.active_mark) stRow.appendChild(tag(wm.active_mark, 'bad'));
         mid.appendChild(stRow);
+        appendBankStrip(mid, wm);
         line.appendChild(mid);
         row.appendChild(line);
         box.appendChild(row);
@@ -453,13 +548,14 @@
         ].filter(Boolean).join('  ·  ');
         if (meta) mid.appendChild(el('small', meta));
 
-        // Per-member status chips (Active / eKYC / ABPS / Bank / Disabled / Minority / Alerts)
+        // Per-member status chips (Active / eKYC / ABPS / No account / Joint / Disabled / Minority / Alerts)
         var stRow = el('div', null, 'jcd-st');
         if (wm) {
           stRow.appendChild(wm.active ? tag('Active', 'good') : tag('Inactive' + (wm.inactive_reason === 'portal_missing' ? ' · missing' : ''), 'bad'));
           if (typeof wm.ekyc === 'boolean') stRow.appendChild(tag('eKYC ' + (wm.ekyc ? '✓' : '✗'), wm.ekyc ? 'good' : 'warn'));
           if (typeof wm.abps === 'boolean') stRow.appendChild(tag('ABPS ' + (wm.abps ? '✓' : '✗'), wm.abps ? 'good' : 'warn'));
-          if (typeof wm.has_account === 'boolean') stRow.appendChild(tag(wm.has_account ? 'Bank ✓' : 'No A/c', wm.has_account ? 'good' : 'warn'));
+          if (wm.has_account === false) stRow.appendChild(tag('No account', 'bad'));
+          if (wm.is_joint) stRow.appendChild(tag('Joint account', 'bad'));
           if (wm.keep_active) stRow.appendChild(tag('Kept active', 'info'));
           if (wm.photo_returned) stRow.appendChild(tag('A/c copy returned', 'bad'));
           if (wm.active_mark) stRow.appendChild(tag(wm.active_mark, 'bad'));
@@ -467,6 +563,7 @@
         if (m.disabled) stRow.appendChild(tag('Disabled', 'info'));
         if (m.minority) stRow.appendChild(tag('Minority', 'info'));
         if (stRow.childNodes.length) mid.appendChild(stRow);
+        if (wm) appendBankStrip(mid, wm);
 
         line.appendChild(mid);
         row.appendChild(line);

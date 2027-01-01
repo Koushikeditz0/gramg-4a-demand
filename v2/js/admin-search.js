@@ -500,14 +500,15 @@
     var ed = el('div', null, 'jcd-aced hidden');
     ed.appendChild(el('div', isJointChange ? 'Change Joint account (queues for K-Desk)' : 'Add bank account (queues for K-Desk)', 'jcd-aced-h'));
 
+    var inpHolder = document.createElement('input');
+    inpHolder.type = 'text'; inpHolder.maxLength = 120;
+    inpHolder.placeholder = 'Account holder name (as per Aadhaar / Passbook)';
+    inpHolder.value = (wm.aadhaar_name && String(wm.aadhaar_name).trim()) || wm.name || '';
+    inpHolder.autocomplete = 'off';
+
     var inpAcc1 = document.createElement('input');
     inpAcc1.type = 'text'; inpAcc1.inputMode = 'numeric'; inpAcc1.maxLength = 20;
     inpAcc1.placeholder = 'Account No (6–20 digits)'; inpAcc1.autocomplete = 'off';
-
-    var inpAcc2 = document.createElement('input');
-    inpAcc2.type = 'text'; inpAcc2.inputMode = 'numeric'; inpAcc2.maxLength = 20;
-    inpAcc2.placeholder = 'Re-enter Account No'; inpAcc2.autocomplete = 'off';
-    inpAcc2.addEventListener('paste', function (e) { e.preventDefault(); });
 
     var inpIfsc = document.createElement('input');
     inpIfsc.type = 'text'; inpIfsc.maxLength = 11;
@@ -571,8 +572,8 @@
     var msg = el('small', '', 'muted');
     acts.appendChild(bSave); acts.appendChild(bCancel); acts.appendChild(msg);
 
+    ed.appendChild(inpHolder);
     ed.appendChild(inpAcc1);
-    ed.appendChild(inpAcc2);
     ed.appendChild(inpIfsc);
     ed.appendChild(ifscInfo);
     ed.appendChild(inpBank);
@@ -586,15 +587,14 @@
     });
 
     bSave.addEventListener('click', function () {
+      var holder = String(inpHolder.value || '').trim();
       var acc1 = String(inpAcc1.value || '').replace(/\D+/g, '');
-      var acc2 = String(inpAcc2.value || '').replace(/\D+/g, '');
       var ifsc = String(inpIfsc.value || '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
       var bank = String(inpBank.value || '').trim();
       var reason = inpReason ? String(inpReason.value || '').trim() : '';
-      inpAcc1.value = acc1; inpAcc2.value = acc2; inpIfsc.value = ifsc;
+      inpAcc1.value = acc1; inpIfsc.value = ifsc;
 
       if (!ACC_RE.test(acc1)) { msg.textContent = 'Account No must be 6–20 digits.'; msg.className = 'bad'; inpAcc1.focus(); return; }
-      if (acc1 !== acc2) { msg.textContent = 'Account numbers do not match.'; msg.className = 'bad'; inpAcc2.focus(); return; }
       if (!IFSC_RE.test(ifsc)) { msg.textContent = 'Enter a valid 11-character IFSC.'; msg.className = 'bad'; inpIfsc.focus(); return; }
       if (isJointChange && !reason) { msg.textContent = 'Enter a reason for changing this Joint account.'; msg.className = 'bad'; inpReason.focus(); return; }
 
@@ -631,7 +631,8 @@
           p_bank_name: bank || null,
           p_reason: reason || null,
           p_photo_path: up.path,
-          p_photo_size: up.size
+          p_photo_size: up.size,
+          p_holder_name: holder || null
         });
       }).then(function () {
         if (window.AdminBankQueue && typeof window.AdminBankQueue.reload === 'function') {

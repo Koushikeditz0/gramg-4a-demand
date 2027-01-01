@@ -1,12 +1,12 @@
 {
-  "version": "2.32.1",
+  "version": "2.32.3",
   "date": "01/01/2027",
-  "url": "K-Desk_Suite_v2.32.1.zip",
+  "url": "K-Desk_Suite_v2.32.3.zip",
   "min_version": "",
   "notes": [
-    "Explicit baseline finish for Job Card Register Sync (safe retries across chunks)",
-    "License & PC-approval gates enforced on Mobile Sync (mobsync) and JC Sync (jcsync)",
-    "Safe Mark Pushed: persists filled rows and requires portal confirmation before marking",
-    "JC Sync button still shows when wlcaste toggle is Off"
+    "Mobile Sync: Start Add & Start Edit auto-submit runner with Stop button",
+    "Mobile Sync: family blank-member fallback fills active members without individual numbers",
+    "Mobile Sync: automatic Mark Pushed after portal UpdatePanel confirmation",
+    "ABPS Sync: sends Name as per Aadhaar to Gram Setu"
   ]
 }

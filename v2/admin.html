@@ -1121,6 +1121,7 @@
     <div class="grp" data-g="workers">
       <button class="ghead" type="button" data-short="Workers"><i><svg class="ic"><use href="#ic-users"/></svg></i><span>Workers &amp; Accounts</span><b class="gbadge hidden"></b></button>
       <div class="gsubs">
+        <button class="tab" data-tab="vreq"><i><svg class="ic"><use href="#ic-inbox"/></svg></i><span>Update requests <b class="badge badge-admin hidden" id="vrBadge"></b></span></button>
         <button class="tab" data-tab="sreq"><i><svg class="ic"><use href="#ic-inbox"/></svg></i><span>Supervisor requests <b class="badge badge-admin hidden" id="srBadge"></b></span></button>
         <button class="tab" data-tab="marks"><i><svg class="ic"><use href="#ic-userx"/></svg></i><span>Expired / Migrant <b class="badge badge-admin hidden" id="mkBadge"></b></span></button>
         <button class="tab" data-tab="photos"><i><svg class="ic"><use href="#ic-bank"/></svg></i><span>Account copy <b class="badge badge-admin hidden" id="phBadge"></b></span></button>
@@ -1655,6 +1656,57 @@
       </div>
     </div>
     <div class="tk-big" id="tkBig"><img id="tkBigImg" alt=""></div>
+  </section>
+
+  <!-- ============ VIEWER UPDATE REQUESTS (Phase E, SQL v294, js/admin-vreq.js) ============ -->
+  <section id="tab-vreq" class="hidden">
+    <style>
+      .vr-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px;}
+      .vr-filters{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+      .vr-filters select{border:1px solid var(--line);border-radius:9px;padding:6px 10px;background:var(--card);color:var(--gs-ink);font:600 12.5px inherit;}
+      .vr-diff{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:12px;}
+      .vr-old{color:var(--gs-muted);text-decoration:line-through;}
+      .vr-new{color:var(--gs-ink);}
+      .vr-acts{display:flex;gap:6px;flex-wrap:wrap;}
+    </style>
+    <div class="card">
+      <div class="vr-bar">
+        <div>
+          <h3 style="margin:0;">Update requests (Viewer)</h3>
+          <div class="muted" id="vrCount">Loading…</div>
+        </div>
+        <div class="vr-filters">
+          <select id="vrStatus" aria-label="Status">
+            <option value="pending" selected>Pending</option>
+            <option value="approved">Approved</option>
+            <option value="returned">Returned</option>
+            <option value="all">All</option>
+          </select>
+          <select id="vrType" aria-label="Type">
+            <option value="all" selected>All types</option>
+            <option value="account">Account</option>
+            <option value="mobile">Mobile</option>
+          </select>
+          <button type="button" class="btn-light btn-small" id="vrRefresh">Refresh</button>
+        </div>
+      </div>
+      <div class="muted" id="vrSetup" style="margin-bottom:6px;"></div>
+      <div class="twrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Type</th>
+              <th>Worker</th>
+              <th>Old → New</th>
+              <th>Requested</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="vrBody"></tbody>
+        </table>
+      </div>
+    </div>
   </section>
 
   <!-- ============ SUPERVISOR REQUESTS / সেবা অনুরোধ (v234, js/admin-requests.js) ============ -->
@@ -2481,6 +2533,7 @@
 <script src="./js/admin-dbver.js?v=20261227c"></script>
 <script src="./js/admin-portalnew.js?v=20261118a"></script>
 <script src="./js/admin-requests.js?v=20261210p1"></script>
+<script src="./js/admin-vreq.js?v=20270101a"></script>
 <script src="./js/admin-talk.js?v=20261218m"></script>
 <script src="./js/admin-bankqueue.js?v=20261231a"></script>
 <script src="./js/admin-masterdata.js?v=20261129b"></script>

@@ -19,14 +19,23 @@
   function friendlyErr(e) {
     if (missing(e)) return 'Job Card Register SQL v282 has not been run yet in Supabase.';
     var c = (e && e.code) || '', m = (e && e.message) || '', h = (e && e.hint) || '';
+    var all = c + ' ' + m;
+    if (/report_submit_update_request|PGRST202|Could not find/i.test(all)) {
+      return 'Run SQL v293 in Supabase first to enable Request update.';
+    }
+    if (/ALREADY_PENDING/i.test(all)) return h || 'A request of this type is already pending admin approval.';
+    if (/WORKER_NOT_SYNCED/i.test(all)) return h || 'This member is not synced in the workers list yet.';
+    if (/BAD_ACCOUNT_NO/i.test(all)) return 'Account number must be 6–20 digits.';
+    if (/BAD_IFSC/i.test(all)) return 'IFSC must be 11 characters (e.g. SBIN0001234).';
+    if (/PHOTO_NOT_FOUND/i.test(all)) return 'Passbook photo upload could not be verified. Please try again.';
     if (c === '23505' || /MOBILE_IN_OTHER_JC/i.test(m)) {
       return h || 'This mobile number is already assigned to another active Job Card.';
     }
     if (/INVALID_MOBILE/i.test(m)) return 'Enter a valid 10-digit mobile number (starting with 6–9).';
     if (/INVALID_RELATION/i.test(m)) return 'Select a valid Mobile No. Belongs to option.';
-    if (/MEMBER_DELETED/i.test(m)) return 'Deleted members cannot have a mobile number.';
-    if (c === '42501' || /NOT_AUTHORIZED/i.test(m)) return 'You are not allowed to access this GP.';
-    return m || c || 'Something went wrong.';
+    if (/MEMBER_DELETED/i.test(m)) return 'Deleted members cannot be updated.';
+    if (c === '42501' || /NOT_AUTHORIZED/i.test(m)) return h || 'You are not allowed to access this GP.';
+    return h || m || c || 'Something went wrong.';
   }
 
   function evLabel(t) {
@@ -155,6 +164,241 @@
       });
   }
 
+  var ACC_RE = /^\d{6,20}$/, IFSC_RE = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+  var ifscCache = {};
+  try { ifscCache = JSON.parse(sessionStorage.getItem('gramg2.ifsc') || '{}') || {}; } catch (e) { ifscCache = {}; }
+  function lookupIfsc(code) {
+    if (ifscCache[code] !== undefined) return Promise.resolve(ifscCache[code]);
+    return fetch('https://ifsc.razorpay.com/' + encodeURIComponent(code)).then(function (res) {
+      if (res.status === 404) return false;
+      if (!res.ok) throw new Error('lookup');
+      return res.json().then(function (j) { return { bank: j.BANK || '', branch: j.BRANCH || '', city: j.DISTRICT || j.CITY || '' }; });
+    }).then(function (v) {
+      ifscCache[code] = v;
+      try { sessionStorage.setItem('gramg2.ifsc', JSON.stringify(ifscCache)); } catch (e) {}
+      return v;
+    });
+  }
+  function compressPassbook(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var maxSide = 1600, w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+        var scale = Math.min(1, maxSide / Math.max(w, h, 1));
+        var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+        var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+        var ctx = cv.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cw, ch);
+        ctx.drawImage(img, 0, 0, cw, ch);
+        function tryQ(q) {
+          cv.toBlob(function (blob) {
+            if (!blob) { reject(new Error('Could not read image.')); return; }
+            if (blob.size <= 580000 || q <= 0.45) { resolve(blob); return; }
+            tryQ(Math.max(0.45, q - 0.15));
+          }, 'image/jpeg', q);
+        }
+        tryQ(0.82);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Invalid image file.')); };
+      img.src = url;
+    });
+  }
+  function reqStatusTag(prefix, req) {
+    if (!req || !req.status) return null;
+    if (req.status === 'pending') return el('span', prefix + ': Pending', 'tag today');
+    if (req.status === 'approved') return el('span', prefix + ': Approved', 'tag done');
+    if (req.status === 'returned') {
+      return el('span', prefix + ': Returned' + (req.return_reason ? ' (' + req.return_reason + ')' : ''), 'tag late');
+    }
+    return null;
+  }
+  function buildViewerRequestBox(m) {
+    var box = el('div', null, 'jc-req-box hidden');
+    var tabs = el('div', null, 'jc-req-tabs');
+    var defaultTab = (m.has_account === false || m.is_joint) ? 'account' : 'mobile';
+    var bMob = el('button', 'Mobile', 'jc-rtab' + (defaultTab === 'mobile' ? ' on' : '')); bMob.type = 'button';
+    var bAcc = el('button', 'Account', 'jc-rtab' + (defaultTab === 'account' ? ' on' : '')); bAcc.type = 'button';
+    tabs.appendChild(bMob); tabs.appendChild(bAcc);
+    box.appendChild(tabs);
+
+    // ---- Mobile panel ----
+    var pMob = el('div', null, 'jc-req-pane' + (defaultTab === 'mobile' ? '' : ' hidden'));
+    if (m.req_mobile && m.req_mobile.status === 'pending') {
+      pMob.appendChild(el('div', 'A mobile update request is already Pending admin approval.', 'mut'));
+    } else {
+      var mobGrid = el('div', null, 'jc-mob');
+      var inpM = document.createElement('input');
+      inpM.type = 'tel'; inpM.inputMode = 'numeric'; inpM.maxLength = 10;
+      inpM.placeholder = '10-digit mobile'; inpM.value = m.mobile_no || '';
+      var relM = document.createElement('select');
+      relM.setAttribute('aria-label', 'Mobile No. Belongs to');
+      var o0 = document.createElement('option'); o0.value = ''; o0.textContent = 'Belongs to…'; relM.appendChild(o0);
+      RELATIONS.forEach(function (v) {
+        var o = document.createElement('option'); o.value = v; o.textContent = v;
+        if (m.mobile_belongs_to === v) o.selected = true;
+        relM.appendChild(o);
+      });
+      var btnM = el('button', 'Submit request', 'btn pri sm'); btnM.type = 'button';
+      var msgM = el('div', '', 'jc-msg');
+      mobGrid.appendChild(inpM); mobGrid.appendChild(relM); mobGrid.appendChild(btnM);
+      pMob.appendChild(mobGrid); pMob.appendChild(msgM);
+
+      btnM.addEventListener('click', function () {
+        var clean = String(inpM.value || '').replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '');
+        if (!/^[6-9]\d{9}$/.test(clean)) {
+          msgM.textContent = 'Enter a valid 10-digit mobile number (starting with 6–9).';
+          msgM.className = 'jc-msg bad'; inpM.focus(); return;
+        }
+        btnM.disabled = true;
+        msgM.textContent = 'Submitting…'; msgM.className = 'jc-msg mut';
+        SB.rpc('report_submit_update_request', {
+          p_gp: ST.gp,
+          p_req_type: 'mobile',
+          p_member_id: m.id,
+          p_mobile: clean,
+          p_belongs_to: relM.value || null
+        }).then(function () {
+          msgM.textContent = 'Request submitted (Pending admin approval).';
+          msgM.className = 'jc-msg ok';
+          if (ST.lastQ) search(ST.lastQ, true);
+        }, function (e) {
+          btnM.disabled = false;
+          msgM.textContent = friendlyErr(e);
+          msgM.className = 'jc-msg bad';
+        });
+      });
+    }
+    box.appendChild(pMob);
+
+    // ---- Account panel ----
+    var pAcc = el('div', null, 'jc-req-pane' + (defaultTab === 'account' ? '' : ' hidden'));
+    if (m.req_account && m.req_account.status === 'pending') {
+      pAcc.appendChild(el('div', 'An account update request is already Pending admin approval.', 'mut'));
+    } else if (!m.worker_id) {
+      pAcc.appendChild(el('div', 'This member is not synced in the workers list yet.', 'mut'));
+    } else {
+      var a1 = document.createElement('input');
+      a1.type = 'text'; a1.inputMode = 'numeric'; a1.maxLength = 20;
+      a1.placeholder = 'Account No (6–20 digits)'; a1.autocomplete = 'off';
+      var a2 = document.createElement('input');
+      a2.type = 'text'; a2.inputMode = 'numeric'; a2.maxLength = 20;
+      a2.placeholder = 'Re-enter Account No'; a2.autocomplete = 'off';
+      a2.addEventListener('paste', function (e) { e.preventDefault(); });
+      var ifscIn = document.createElement('input');
+      ifscIn.type = 'text'; ifscIn.maxLength = 11; ifscIn.className = 'mono';
+      ifscIn.placeholder = 'IFSC (e.g. SBIN0001234)'; ifscIn.autocomplete = 'off';
+      var ifscHint = el('div', '', 'jc-msg mut');
+      var bankIn = document.createElement('input');
+      bankIn.type = 'text'; bankIn.maxLength = 120;
+      bankIn.placeholder = 'Bank name (auto-filled from IFSC)';
+      var fWrap = el('label', null, 'jc-req-file');
+      var fLbl = el('span', 'Passbook photo (optional)');
+      var fIn = document.createElement('input'); fIn.type = 'file'; fIn.accept = 'image/*';
+      fIn.addEventListener('change', function () {
+        var f = fIn.files && fIn.files[0];
+        fLbl.textContent = f ? ('Photo: ' + f.name) : 'Passbook photo (optional)';
+      });
+      fWrap.appendChild(fLbl); fWrap.appendChild(fIn);
+
+      var ifscSeq = 0;
+      ifscIn.addEventListener('input', function () {
+        var code = String(ifscIn.value || '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
+        ifscIn.value = code;
+        var my = ++ifscSeq;
+        if (!code) { ifscHint.textContent = ''; ifscHint.className = 'jc-msg mut'; return; }
+        if (!IFSC_RE.test(code)) {
+          ifscHint.textContent = code.length === 11 ? 'Invalid IFSC format (4 letters + 0 + 6 chars)' : '';
+          ifscHint.className = 'jc-msg bad'; return;
+        }
+        ifscHint.textContent = 'Checking IFSC…'; ifscHint.className = 'jc-msg mut';
+        lookupIfsc(code).then(function (v) {
+          if (my !== ifscSeq) return;
+          if (v === false) { ifscHint.textContent = 'IFSC not found in bank directory'; ifscHint.className = 'jc-msg bad'; return; }
+          ifscHint.textContent = '🏦 ' + v.bank + (v.branch ? ' · ' + v.branch : '');
+          ifscHint.className = 'jc-msg ok';
+          if (v.bank && !bankIn.value.trim()) bankIn.value = v.bank;
+        }, function () {
+          if (my === ifscSeq) { ifscHint.textContent = ''; ifscHint.className = 'jc-msg mut'; }
+        });
+      });
+
+      var btnA = el('button', 'Submit request', 'btn pri sm'); btnA.type = 'button';
+      var msgA = el('div', '', 'jc-msg');
+      var accStack = el('div', null, 'jc-req-grid');
+      accStack.appendChild(a1); accStack.appendChild(a2); accStack.appendChild(ifscIn);
+      accStack.appendChild(bankIn);
+      pAcc.appendChild(accStack);
+      pAcc.appendChild(ifscHint);
+      pAcc.appendChild(fWrap);
+      var aAct = el('div', null, 'jc-req-acts');
+      aAct.appendChild(btnA);
+      pAcc.appendChild(aAct);
+      pAcc.appendChild(msgA);
+
+      btnA.addEventListener('click', function () {
+        var acc1 = String(a1.value || '').replace(/\D+/g, '');
+        var acc2 = String(a2.value || '').replace(/\D+/g, '');
+        var ifsc = String(ifscIn.value || '').toUpperCase().replace(/[^A-Z0-9]+/g, '');
+        var bank = String(bankIn.value || '').trim();
+        a1.value = acc1; a2.value = acc2; ifscIn.value = ifsc;
+        if (!ACC_RE.test(acc1)) { msgA.textContent = 'Account No must be 6–20 digits.'; msgA.className = 'jc-msg bad'; a1.focus(); return; }
+        if (acc1 !== acc2) { msgA.textContent = 'Account numbers do not match.'; msgA.className = 'jc-msg bad'; a2.focus(); return; }
+        if (!IFSC_RE.test(ifsc)) { msgA.textContent = 'Enter a valid 11-character IFSC.'; msgA.className = 'jc-msg bad'; ifscIn.focus(); return; }
+
+        btnA.disabled = true;
+        var file = fIn.files && fIn.files[0];
+        var upStep = Promise.resolve({ path: null, size: null });
+        if (file) {
+          msgA.textContent = 'Uploading photo…'; msgA.className = 'jc-msg mut';
+          var uid = SB.userId && SB.userId();
+          if (!uid) {
+            btnA.disabled = false;
+            msgA.textContent = 'Session not ready. Reload and try again.'; msgA.className = 'jc-msg bad'; return;
+          }
+          upStep = compressPassbook(file).then(function (blob) {
+            var prefix = (SB.photos && SB.photos.usesR2 && SB.photos.usesR2()) ? 'r2v' : 'v';
+            var path = ST.gp + '/' + uid + '/' + prefix + m.worker_id + '_' + Date.now().toString(36) + '.jpg';
+            return SB.photos.upload(path, blob).then(function () { return { path: path, size: blob.size }; });
+          });
+        }
+        upStep.then(function (up) {
+          msgA.textContent = 'Submitting…'; msgA.className = 'jc-msg mut';
+          return SB.rpc('report_submit_update_request', {
+            p_gp: ST.gp,
+            p_req_type: 'account',
+            p_member_id: m.id,
+            p_account_no: acc1,
+            p_ifsc: ifsc,
+            p_bank_name: bank || null,
+            p_photo_path: up.path,
+            p_photo_size: up.size
+          });
+        }).then(function () {
+          msgA.textContent = 'Request submitted (Pending admin approval).';
+          msgA.className = 'jc-msg ok';
+          if (ST.lastQ) search(ST.lastQ, true);
+        }, function (e) {
+          btnA.disabled = false;
+          msgA.textContent = friendlyErr(e);
+          msgA.className = 'jc-msg bad';
+        });
+      });
+    }
+    box.appendChild(pAcc);
+
+    bMob.addEventListener('click', function () {
+      bMob.classList.add('on'); bAcc.classList.remove('on');
+      pMob.classList.remove('hidden'); pAcc.classList.add('hidden');
+    });
+    bAcc.addEventListener('click', function () {
+      bAcc.classList.add('on'); bMob.classList.remove('on');
+      pAcc.classList.remove('hidden'); pMob.classList.add('hidden');
+    });
+    return box;
+  }
+
   function saveMobile(member, mobInput, relSel, applyFamily, msgEl, btnList) {
     var raw = (mobInput.value || '').trim();
     var rel = relSel.value || '';
@@ -163,11 +407,10 @@
       msgEl.className = 'jc-msg bad';
       return;
     }
-    var rpc = ST.isAdmin ? 'admin_jc_set_mobile' : 'report_jc_set_mobile';
     btnList.forEach(function (b) { b.disabled = true; });
     msgEl.textContent = 'Saving…';
     msgEl.className = 'jc-msg mut';
-    SB.rpc(rpc, {
+    SB.rpc('admin_jc_set_mobile', {
       p_member_id: member.id,
       p_mobile: raw,
       p_apply_family: !!applyFamily,
@@ -220,6 +463,8 @@
         mLeft.appendChild(el('b', m.name));
         var badges = el('span', null, 'jc-badges');
         badges.appendChild(el('span', m.is_deleted ? 'Deleted' : 'Active', m.is_deleted ? 'tag late' : 'tag done'));
+        if (m.has_account === false) badges.appendChild(el('span', 'No account', 'tag late'));
+        if (m.is_joint) badges.appendChild(el('span', 'Joint', 'tag late'));
         if (m.entry_kind === 'new_jc') badges.appendChild(el('span', 'New JC', 'tag done'));
         else if (m.entry_kind === 'add_applicant') badges.appendChild(el('span', 'Add Applicant', 'tag today'));
         if (m.details_pending) badges.appendChild(el('span', 'Pending details', 'tag late'));
@@ -239,7 +484,7 @@
         if (m.is_deleted) {
           var delTxt = 'Deleted' + (m.deleted_date ? ' on ' + dmy(m.deleted_date) : '') + (m.deleted_reason ? ' · ' + m.deleted_reason : '');
           row.appendChild(el('div', delTxt, 'jc-del-note'));
-        } else {
+        } else if (ST.isAdmin) {
           var mobRow = el('div', null, 'jc-mob');
           var inp = document.createElement('input');
           inp.type = 'tel';
@@ -280,6 +525,22 @@
           if (famBtn) famBtn.addEventListener('click', function () { saveMobile(m, inp, rel, true, msg, btns); });
           row.appendChild(mobRow);
           row.appendChild(msg);
+        } else {
+          // Viewer: read-only mobile + request statuses + "Request update" button
+          var vBar = el('div', null, 'jc-vbar');
+          var vLeft = el('div', null, 'jc-vleft');
+          vLeft.appendChild(el('span', m.mobile_no ? ('📞 ' + m.mobile_no + (m.mobile_belongs_to ? ' · ' + m.mobile_belongs_to : '')) : 'No mobile', 'mut'));
+          var stMob = reqStatusTag('Mobile', m.req_mobile);
+          var stAcc = reqStatusTag('Account', m.req_account);
+          if (stMob) vLeft.appendChild(stMob);
+          if (stAcc) vLeft.appendChild(stAcc);
+          var reqBtn = el('button', 'Request update', 'btn sm'); reqBtn.type = 'button';
+          var reqBox = buildViewerRequestBox(m);
+          reqBtn.addEventListener('click', function () { reqBox.classList.toggle('hidden'); });
+          vBar.appendChild(vLeft);
+          vBar.appendChild(reqBtn);
+          row.appendChild(vBar);
+          row.appendChild(reqBox);
         }
         card.appendChild(row);
       });

@@ -345,7 +345,9 @@
       }
 
       var bankHtml = '';
-      if (wm && wm.account_no) {
+      if (!wm) {
+        bankHtml = '<span class="muted">-</span>';
+      } else if (wm.account_no) {
         var masked = maskAccountNo(wm.account_no);
         bankHtml =
           '<div class="ac">' + escHtml(masked) + (wm.is_joint ? ' <span class="b bad">Joint</span>' : '') + '</div>' +

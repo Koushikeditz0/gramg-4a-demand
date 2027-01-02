@@ -1,12 +1,12 @@
 {
-  "version": "2.32.5",
+  "version": "2.32.6",
   "date": "02/01/2027",
-  "url": "K-Desk_Suite_v2.32.5.zip",
+  "url": "K-Desk_Suite_v2.32.6.zip",
   "min_version": "",
   "notes": [
+    "MR Turbo: always-visible Portal Speed Tracker bar with live ping Check button",
     "MR Turbo: sequential Round batch (10/20/25/50/All, default 25) to avoid ASP.NET session expiry",
     "MR Turbo: 60s hidden iframe stall auto-reload & fresh reload on Resume",
-    "MR Turbo: adaptive Auto-Wait / Auto-Resume cooldown (30s→5m); Stop & Session Expired stay manual",
-    "MR Turbo: live Portal Health badge + per-round Gram Setu report"
+    "MR Turbo: adaptive Auto-Wait / Auto-Resume cooldown (30s→5m); Stop & Session Expired stay manual"
   ]
 }

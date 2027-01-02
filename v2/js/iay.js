@@ -395,19 +395,79 @@
   $('listJobAttend').onclick = function () { var s = mrSource(list.kind); sendJob(selPrefix(), 'attend', s[0], list.date, s[1], list.title); };
   $('listJobPay').onclick = function () { var s = mrSource(list.kind); sendJob(selPrefix(), 'pay', s[0], list.date, s[1], list.title); };
   function gpName(jc) { var g = ((ov && ov.gps) || []).filter(function (x) { return x.jc_prefix === jc; })[0]; return g ? g.gp_name : jc; }
+  function confirmBatchJob(kind, gpLabel, title, onSend) {
+    var ov = document.createElement('div');
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:16px';
+    var card = document.createElement('div');
+    card.style.cssText = 'background:var(--gs-card,#fff);color:var(--gs-ink,#0f172a);border:1px solid var(--gs-line,#e2e8f0);border-radius:14px;padding:16px 18px;max-width:420px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.22)';
+    var h = el('div', 'Send “' + JOB_NAME[kind] + '” job to K-Desk?'); h.style.cssText = 'font-weight:700;font-size:15px;margin-bottom:8px';
+    card.appendChild(h);
+    [['GP', gpLabel], ['List', title]].forEach(function (a) {
+      var r = el('div'); r.style.cssText = 'display:flex;gap:8px;font-size:13px;margin:3px 0';
+      var k = el('span', a[0], 'muted'); k.style.minWidth = '64px';
+      r.appendChild(k); r.appendChild(el('span', a[1])); card.appendChild(r);
+    });
+    var pickWrap = el('div'); pickWrap.style.cssText = 'margin:12px 0 8px';
+    var plab = el('div', 'How many MRs'); plab.style.cssText = 'font-size:12.5px;font-weight:600;margin-bottom:6px';
+    pickWrap.appendChild(plab);
+    var optsRow = el('div'); optsRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
+    var selLimit = 200;
+    var btns = [];
+    [[100, '100'], [200, '200'], [300, '300'], [null, 'All']].forEach(function (o) {
+      var b = el('button', o[1], o[0] === 200 ? 'btn-primary btn-small' : 'btn-light btn-small');
+      b.type = 'button';
+      b.onclick = function () {
+        selLimit = o[0];
+        btns.forEach(function (x) { x.btn.className = x.val === selLimit ? 'btn-primary btn-small' : 'btn-light btn-small'; });
+      };
+      btns.push({ val: o[0], btn: b });
+      optsRow.appendChild(b);
+    });
+    pickWrap.appendChild(optsRow);
+    card.appendChild(pickWrap);
+    var note = el('div', 'Oldest MRs are sent first. MRs already in a queued/running K-Desk job are skipped automatically. Nothing runs on the portal until you press Start in K-Desk.', 'muted');
+    note.style.cssText = 'font-size:12px;margin:8px 0 12px;line-height:1.4';
+    card.appendChild(note);
+    var act = el('div'); act.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
+    var no = el('button', 'Cancel', 'btn-light btn-small'), yes = el('button', 'Send job', 'btn-primary btn-small');
+    no.type = yes.type = 'button';
+    act.appendChild(no); act.appendChild(yes); card.appendChild(act);
+    ov.appendChild(card);
+    function close() { if (ov.parentNode) ov.parentNode.removeChild(ov); document.removeEventListener('keydown', onKey); }
+    function onKey(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', onKey);
+    no.onclick = close;
+    yes.onclick = function () { close(); onSend(selLimit); };
+    document.body.appendChild(ov);
+    yes.focus();
+  }
   function sendJob(jc, kind, source, date, past, title) {
     if (!jc) { status('Select one GP first — a K-Desk job is for one GP.', 'err'); return; }
     var t = JOB_NAME[kind] + ' · ' + String(title || '').replace(/\s*\(\d[\d,]*\)\s*$/, '');
+    function goSend(limit) {
+      loading('Making job...');
+      var params = { p_jc_prefix: jc, p_kind: kind, p_source: source, p_date: date || null, p_past: past, p_title: t };
+      if (kind === 'attend' || kind === 'pay') params.p_limit = limit;
+      SB.rpc('iay_job_create', params, { timeout: 90000 }).then(function (r) {
+        var extra = [
+          r.busy ? nf(r.busy) + ' already in an open K-Desk job' : '',
+          r.left_out ? nf(r.left_out) + ' left out (' + (kind === 'pay' ? 'no MB page yet' : 'Job Card / name / date missing') + ')' : ''
+        ].filter(Boolean).join(' · ');
+        if (!r.job_id) { status('Nothing to send — the list is empty' + (extra ? ' (' + extra + ')' : '') + '.', 'err'); return; }
+        var rem = (kind === 'attend' || kind === 'pay') && r.remaining != null ? ' · ' + nf(r.remaining) + ' remaining' : '';
+        status('✅ Job #' + r.job_id + ' sent to K-Desk: ' + nf(r.total) + ' rows' + rem + (extra ? ' · ' + extra : '') +
+               '.\nOn the PC: K-Desk → ' + JOB_NAME[kind] + ' panel → 📥 Admin job.', 'ok');
+        loadJobs(); if (!document.documentElement.classList.contains('simple')) $('jobCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        try { document.dispatchEvent(new CustomEvent('iay:job', { detail: r })); } catch (_e) { /* old browser */ }
+      }).catch(function (e) { status(errText(e), 'err'); }).then(function () { loading(''); });
+    }
+    if (kind === 'attend' || kind === 'pay') {
+      confirmBatchJob(kind, gpName(jc), t, goSend);
+      return;
+    }
     if (!window.confirm('Send this list to K-Desk as a “' + JOB_NAME[kind] + '” job for ' + gpName(jc) + '?\n\n' + t +
         '\n\nNothing is done on the portal until you load the job in K-Desk on the PC and press Start.')) return;
-    loading('Making job...');
-    SB.rpc('iay_job_create', { p_jc_prefix: jc, p_kind: kind, p_source: source, p_date: date || null, p_past: past, p_title: t }, { timeout: 90000 }).then(function (r) {
-      if (!r.job_id) { status('Nothing to send — the list is empty' + (r.left_out ? ' (' + r.left_out + ' left out: ' + (kind === 'pay' ? 'no MB page' : 'Job Card / name / date missing') + ')' : '') + '.', 'err'); return; }
-      status('✅ Job #' + r.job_id + ' sent to K-Desk: ' + nf(r.total) + ' rows' + (r.left_out ? ' · ' + nf(r.left_out) + ' left out (' + (kind === 'pay' ? 'no MB page yet' : 'Job Card / name / date missing') + ')' : '') +
-             '.\nOn the PC: K-Desk → ' + JOB_NAME[kind] + ' panel → 📥 Admin job.', 'ok');
-      loadJobs(); if (!document.documentElement.classList.contains('simple')) $('jobCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
-      try { document.dispatchEvent(new CustomEvent('iay:job', { detail: r })); } catch (_e) { /* old browser */ }
-    }).catch(function (e) { status(errText(e), 'err'); }).then(function () { loading(''); });
+    goSend(null);
   }
   var jobTimer = null;
   function loadJobs() {

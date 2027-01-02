@@ -1,5 +1,5 @@
 -- =====================================================================
--- v298 (2027-01-02) · PBA (IAY) MR fill K-Desk job batch size
+-- v299 (2027-01-02) · PBA (IAY) MR fill K-Desk job batch size
 --   Adds p_limit integer default null to public.iay_job_create.
 --   - p_limit null = all eligible rows (same as before).
 --   - For attend / pay: skips MRs already in a queued/running job of the
@@ -132,7 +132,7 @@ end $$;
 revoke all on function public.iay_job_create(text, text, text, date, integer, text, integer) from public, anon;
 grant execute on function public.iay_job_create(text, text, text, date, integer, text, integer) to authenticated;
 
-select private.schema_mark(298, 'PBA MR fill (iay_job_create): batch limit, oldest end date first, skip busy, return remaining');
+select private.schema_mark(299, 'PBA MR fill (iay_job_create): batch limit, oldest end date first, skip busy, return remaining');
 
 commit;
 

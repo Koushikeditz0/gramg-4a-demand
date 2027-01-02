@@ -437,7 +437,17 @@
     });
     pickWrap.appendChild(optsRow);
     card.appendChild(pickWrap);
-    var note = el('div', 'Oldest MRs are sent first. MRs already in a queued/running K-Desk job are skipped automatically. Nothing runs on the portal until you press Start in K-Desk.', 'muted');
+    var reqAttCb = null;
+    if (kind === 'pay') {
+      var rLab = el('label'); rLab.style.cssText = 'display:flex;gap:6px;align-items:center;font-size:12px;margin:6px 0 4px';
+      reqAttCb = document.createElement('input'); reqAttCb.type = 'checkbox';
+      rLab.appendChild(reqAttCb);
+      rLab.appendChild(el('span', 'Send even without Attendance done (not recommended)'));
+      card.appendChild(rLab);
+    }
+    var note = el('div', kind === 'pay'
+      ? 'Oldest MRs are sent first. Already-paid, busy, and MRs without Attendance done are skipped automatically. Nothing runs on the portal until you press Start in K-Desk.'
+      : 'Oldest MRs are sent first. MRs already Attendance-done or in a queued/running K-Desk job are skipped automatically. Nothing runs on the portal until you press Start in K-Desk.', 'muted');
     note.style.cssText = 'font-size:12px;margin:8px 0 12px;line-height:1.4';
     card.appendChild(note);
     var act = el('div'); act.style.cssText = 'display:flex;gap:8px;justify-content:flex-end';
@@ -449,30 +459,39 @@
     function onKey(e) { if (e.key === 'Escape') close(); }
     document.addEventListener('keydown', onKey);
     no.onclick = close;
-    yes.onclick = function () { close(); onSend(selLimit); };
+    yes.onclick = function () { close(); onSend(selLimit, !(reqAttCb && reqAttCb.checked)); };
     document.body.appendChild(ov);
     try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_e) { /* ignore */ }
     yes.focus({ preventScroll: true });
   }
+  function showJobStatus(msg, kind) {
+    status(msg, kind);
+    try { $('status').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_e) { /* ignore */ }
+  }
   function sendJob(jc, kind, source, date, past, title) {
-    if (!jc) { status('Select one GP first — a K-Desk job is for one GP.', 'err'); return; }
+    if (!jc) { showJobStatus('Select one GP first — a K-Desk job is for one GP.', 'err'); return; }
     var t = JOB_NAME[kind] + ' · ' + String(title || '').replace(/\s*\(\d[\d,]*\)\s*$/, '');
-    function goSend(limit) {
+    function goSend(limit, requireAtt) {
       loading('Making job...');
       var params = { p_jc_prefix: jc, p_kind: kind, p_source: source, p_date: date || null, p_past: past, p_title: t };
-      if (kind === 'attend' || kind === 'pay') params.p_limit = limit;
+      if (kind === 'attend' || kind === 'pay') {
+        params.p_limit = limit;
+        params.p_require_att = requireAtt !== false;
+      }
       SB.rpc('iay_job_create', params, { timeout: 90000 }).then(function (r) {
         var extra = [
           r.busy ? nf(r.busy) + ' already in an open K-Desk job' : '',
+          r.done_skip ? nf(r.done_skip) + ' already done' : '',
+          r.no_att ? nf(r.no_att) + ' waiting for Attendance first' : '',
           r.left_out ? nf(r.left_out) + ' left out (' + (kind === 'pay' ? 'no MB page yet' : 'Job Card / name / date missing') + ')' : ''
         ].filter(Boolean).join(' · ');
-        if (!r.job_id) { status('Nothing to send — the list is empty' + (extra ? ' (' + extra + ')' : '') + '.', 'err'); return; }
+        if (!r.job_id) { showJobStatus('Nothing to send — the list is empty' + (extra ? ' (' + extra + ')' : '') + '.', 'err'); return; }
         var rem = (kind === 'attend' || kind === 'pay') && r.remaining != null ? ' · ' + nf(r.remaining) + ' remaining' : '';
-        status('✅ Job #' + r.job_id + ' sent to K-Desk: ' + nf(r.total) + ' rows' + rem + (extra ? ' · ' + extra : '') +
+        showJobStatus('✅ Job #' + r.job_id + ' sent to K-Desk: ' + nf(r.total) + ' rows' + rem + (extra ? ' · ' + extra : '') +
                '.\nOn the PC: K-Desk → ' + JOB_NAME[kind] + ' panel → 📥 Admin job.', 'ok');
         loadJobs(); if (!document.documentElement.classList.contains('simple')) $('jobCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
         try { document.dispatchEvent(new CustomEvent('iay:job', { detail: r })); } catch (_e) { /* old browser */ }
-      }).catch(function (e) { status(errText(e), 'err'); }).then(function () { loading(''); });
+      }).catch(function (e) { showJobStatus(errText(e), 'err'); }).then(function () { loading(''); });
     }
     if (kind === 'attend' || kind === 'pay') {
       confirmBatchJob(kind, gpName(jc), t, goSend);
@@ -480,12 +499,68 @@
     }
     if (!window.confirm('Send this list to K-Desk as a “' + JOB_NAME[kind] + '” job for ' + gpName(jc) + '?\n\n' + t +
         '\n\nNothing is done on the portal until you load the job in K-Desk on the PC and press Start.')) return;
-    goSend(null);
+    goSend(null, true);
   }
+  var bfData = null;
+  function bfTile(label, val, sub, color) {
+    var d = el('div');
+    d.style.cssText = 'border:1px solid var(--gs-line,#e2e8f0);border-radius:10px;padding:8px 10px;background:' + (color || 'var(--gs-bg,#f8fafc)');
+    var l = el('div', label, 'muted'); l.style.cssText = 'font-size:11.5px;font-weight:600';
+    var v = el('div', nf(val)); v.style.cssText = 'font-size:20px;font-weight:800;margin-top:2px';
+    d.appendChild(l); d.appendChild(v);
+    if (sub) { var s = el('div', sub, 'muted'); s.style.cssText = 'font-size:11px;margin-top:2px'; d.appendChild(s); }
+    return d;
+  }
+  function exportFailedXlsx(kind, rows) {
+    if (!rows || !rows.length) { showJobStatus('No failed rows to export.', 'err'); return; }
+    loading('Preparing Excel...');
+    needXlsx().then(function () {
+      var H = ['Work Code', 'MR No', 'End Date', 'Beneficiary', 'Job Card', 'Village', 'Status', 'Reason', 'Time'];
+      var out = [H].concat(rows.map(function (r) {
+        return [r.work_code, r.mr_no, dmy(r.end), r.name || '', r.jcn || '', r.village || '', r.status || '', r.reason || '', when(r.at)];
+      }));
+      var ws = XLSX.utils.aoa_to_sheet(out);
+      ws['!cols'] = [{ wch: 30 }, { wch: 10 }, { wch: 12 }, { wch: 24 }, { wch: 24 }, { wch: 16 }, { wch: 10 }, { wch: 34 }, { wch: 16 }];
+      var wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, kind === 'attend' ? 'Attend Failed' : 'Pay Failed');
+      XLSX.writeFile(wb, 'IAY_' + (selPrefix() || 'GP') + '_' + kind + '_failed.xlsx');
+    }).catch(function (e) { showJobStatus(errText(e), 'err'); }).then(function () { loading(''); });
+  }
+  function loadBatchTracker() {
+    var card = $('batchFillCard'); if (!card) return;
+    var p = selPrefix();
+    if (!p) { card.classList.add('hidden'); return; }
+    SB.rpc('iay_mr_fill_tracker', { p_jc_prefix: p }, { retry: true }).then(function (d) {
+      if (!d || !d.counts) { card.classList.add('hidden'); return; }
+      bfData = d;
+      var c = d.counts;
+      var box = $('bfStats'); box.innerHTML = '';
+      box.appendChild(bfTile('① Attend pending', c.att_pending, c.att_busy ? nf(c.att_busy) + ' in open job' : 'ready to send', ''));
+      box.appendChild(bfTile('Attend failed', c.att_failed, c.att_failed ? 'error / skipped' : 'none', c.att_failed ? '#fef2f2' : ''));
+      box.appendChild(bfTile('② Ready for Payment', c.ready_pay, c.pay_busy ? nf(c.pay_busy) + ' in open job' : (c.no_mb ? nf(c.no_mb) + ' need MB page' : 'Attendance done'), c.ready_pay ? '#f0fdf4' : ''));
+      box.appendChild(bfTile('Pay failed', c.pay_failed, c.pay_failed ? 'error / skipped' : 'none', c.pay_failed ? '#fef2f2' : ''));
+      box.appendChild(bfTile('③ Pay done (K-Desk)', c.pay_done, 'waiting for report', '#eff6ff'));
+      $('bfRetryAtt').classList.toggle('hidden', !c.att_failed);
+      $('bfXlsxAtt').classList.toggle('hidden', !c.att_failed);
+      $('bfRetryPay').classList.toggle('hidden', !c.pay_failed);
+      $('bfXlsxPay').classList.toggle('hidden', !c.pay_failed);
+      $('bfSendAtt').disabled = !(c.att_pending || c.att_failed);
+      $('bfSendPay').disabled = !(c.ready_pay || c.pay_failed);
+      card.classList.remove('hidden');
+    }).catch(function () { card.classList.add('hidden'); });
+  }
+  if ($('bfRefresh')) $('bfRefresh').onclick = loadBatchTracker;
+  if ($('bfSendAtt')) $('bfSendAtt').onclick = function () { sendJob(selPrefix(), 'attend', 'all', null, 0, 'Batch Attendance'); };
+  if ($('bfSendPay')) $('bfSendPay').onclick = function () { sendJob(selPrefix(), 'pay', 'all', null, 0, 'Batch Payment only'); };
+  if ($('bfRetryAtt')) $('bfRetryAtt').onclick = function () { sendJob(selPrefix(), 'attend', 'failed', null, 0, 'Retry Attendance failed'); };
+  if ($('bfRetryPay')) $('bfRetryPay').onclick = function () { sendJob(selPrefix(), 'pay', 'failed', null, 0, 'Retry Payment failed'); };
+  if ($('bfXlsxAtt')) $('bfXlsxAtt').onclick = function () { exportFailedXlsx('attend', bfData && bfData.att_failed); };
+  if ($('bfXlsxPay')) $('bfXlsxPay').onclick = function () { exportFailedXlsx('pay', bfData && bfData.pay_failed); };
   var jobTimer = null;
   function loadJobs() {
     clearTimeout(jobTimer);
     var p = selPrefix();
+    loadBatchTracker();
     SB.rpc('iay_mb_status', { p_jc_prefix: p }, { retry: true }).then(function (m) {
       $('mbLine').textContent = !p ? '' : (m && m.first_mb ? 'MB books: ' + m.first_mb + '–' + m.last_mb + ' · ' + nf(m.slots) + ' works have pages · last MB used ' + (m.last_used || '—') +
         (m.waiting ? ' · ' + nf(m.waiting) + ' Ongoing works get pages at the next payment job' : '') : 'MB books not set for this GP — payment jobs need them.');

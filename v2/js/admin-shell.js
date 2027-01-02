@@ -278,13 +278,36 @@
   }
 
   var tdSeq = 0, tdLast = null, lastGood = {};
+  var TD_CACHE_PREFIX = 'gramg2.tdCache.';
+  function readTdCache(g) {
+    try {
+      var raw = localStorage.getItem(TD_CACHE_PREFIX + g);
+      if (!raw) return null;
+      var s = JSON.parse(raw);
+      if (!s || !Array.isArray(s.r) || s.r[0] == null || !s.at) return null;
+      var at = new Date(s.at);
+      if (isNaN(at.getTime())) return null;
+      return { r: s.r, at: at };
+    } catch (_e) { return null; }
+  }
+  function writeTdCache(g, r, at) {
+    try {
+      localStorage.setItem(TD_CACHE_PREFIX + g, JSON.stringify({ r: r, at: at.toISOString() }));
+    } catch (_e) { /* convenience only */ }
+  }
   function loadToday() {
     var g = gpId(); if (!g) return;
     var seq = ++tdSeq;
     document.documentElement.lang = lang;
     tdLast = null;
-    renderLoading();   // a new GP never shows the old GP's numbers, not even for a moment
-    Promise.all([
+    var saved = lastGood[g] || readTdCache(g);
+    if (saved) {
+      lastGood[g] = saved;
+      renderToday(saved.r, { saved: saved.at, g: g });   // instant paint from this GP's cache
+    } else {
+      renderLoading();   // a new GP never shows the old GP's numbers, not even for a moment
+    }
+    var calls = [
       q(SB.rpc('admin_dashboard', { p_gp_id: g }, { retry: true })),
       window.AdminPipeline ? q(window.AdminPipeline.summary(g)) : Promise.resolve(null),
       q(SB.rpc('admin_count_account_requests', { p_gp_id: g })),
@@ -295,15 +318,37 @@
       q(SB.rpc('db_version')),
       q(SB.rpc('admin_portal_new_count', { p_gp_id: g })),
       q(SB.rpc('admin_sr_count', { p_gp_id: g }))
-    ]).then(function (r) {
-      if (seq !== tdSeq) return;
-      if (r[0] == null) {   // network / server failed: keep the last good numbers of this GP, say when, offer Retry
-        var lg = lastGood[g];
-        if (lg) renderToday(lg.r, { stale: lg.at, g: g }); else renderFailed();
-        return;
-      }
-      lastGood[g] = { r: r, at: new Date() };
-      renderToday(r, { at: lastGood[g].at, g: g });
+    ];
+    var cur = saved ? saved.r.slice() : new Array(calls.length).fill(null);
+    var live = new Array(calls.length).fill(null);
+    var pending = calls.length;
+    calls.forEach(function (p, i) {
+      p.then(function (val) {
+        if (seq !== tdSeq) return;
+        pending--;
+        live[i] = val;
+        if (val != null) cur[i] = val;
+        if (pending === 0) {
+          if (live[0] == null) {   // network / server failed: keep the last good numbers of this GP, say when, offer Retry
+            var lg = lastGood[g];
+            if (lg) renderToday(lg.r, { stale: lg.at, g: g }); else renderFailed();
+            return;
+          }
+          var now = new Date();
+          lastGood[g] = { r: live, at: now };
+          writeTdCache(g, live, now);
+          renderToday(live, { at: now, g: g });
+          return;
+        }
+        if (cur[0] != null) {
+          renderToday(cur, { at: new Date(), g: g, partial: true, saved: saved && live[0] == null ? saved.at : null });
+        } else if (i === 1 && cur[1]) {
+          renderMoney(cur[1]);
+          renderQueue(cur[1]);
+        } else if ((i === 6 || i === 7) && (cur[6] || cur[7])) {
+          renderHealth({ pp: cur[1], ds: cur[6] || {}, db: cur[7] || {} });
+        }
+      });
     });
   }
   $('tdRefresh').addEventListener('click', loadToday);
@@ -485,10 +530,11 @@
     // network state
     if (opt.stale) netBar(L('⚠ Network সমস্যা — দেখাচ্ছে শেষ sync: ', '⚠ Network problem — showing last sync: ') + hm(opt.stale));
     else $('tdNet').classList.add('hidden');
-    $('tdWhen').textContent = L('শেষ আপডেট ', 'Last update ') + hm(opt.stale || opt.at || new Date());
+    if (opt.saved) $('tdWhen').textContent = L('saved at ', 'saved at ') + hm(opt.saved);
+    else $('tdWhen').textContent = L('শেষ আপডেট ', 'Last update ') + hm(opt.stale || opt.at || new Date());
 
     // ① … ⑥
-    var prev = opt.stale ? null : deltas(opt.g || gpId(), flow.reduce(function (o, s) { o[s.key] = s.val; return o; }, {}));
+    var prev = (opt.stale || opt.saved || opt.partial) ? null : deltas(opt.g || gpId(), flow.reduce(function (o, s) { o[s.key] = s.val; return o; }, {}));
     var Fx = $('tdFlow'); Fx.innerHTML = '';
     flow.forEach(function (s) {
       var c = el('button', null, 'tdf ' + s.state); c.type = 'button'; c.dataset.state = s.state;
@@ -540,6 +586,12 @@
                   : top1 ? ICON[top1.state] + ' ' + L('সবচেয়ে জরুরি: ', 'Most urgent: ') + top1.title + (top1.state === 'late' ? ' — ' + top1.sub : '')
                          : L('আজ কোনো কাজ বাকি নেই ✓', 'Nothing is waiting today ✓');
 
+    renderHealth(D);
+    renderMoney(pp);
+    renderQueue(pp);
+  }
+
+  function renderHealth(D) {
     // System health
     var H = $('tdHealth'); H.innerHTML = '';
     healthItems(D).forEach(function (h) {
@@ -557,9 +609,6 @@
       H.appendChild(help);
       row.addEventListener('click', function () { help.classList.toggle('hidden'); });
     });
-
-    renderMoney(pp);
-    renderQueue(pp);
   }
 
   function openStep(s) {

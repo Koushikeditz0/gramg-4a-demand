@@ -192,6 +192,23 @@
     </div>
   </div>
 
+  <div class="card hidden" id="batchFillCard">
+    <div class="row" style="justify-content:space-between;align-items:center">
+      <h2 style="margin:0">⚡ PBA Batch MR Fill Tracker</h2>
+      <button class="btn-light btn-small" id="bfRefresh" type="button">🔄</button>
+    </div>
+    <div class="muted" style="margin-top:4px;font-size:12.5px">Live progress from K-Desk job results — no need to wait for the portal report. Step 1: <b>Attendance</b> (skips already done). Step 2: <b>Payment only</b> (only sends MRs whose Attendance is done).</div>
+    <div id="bfStats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px;margin-top:10px"></div>
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:10px">
+      <button class="btn-primary btn-small" id="bfSendAtt" type="button">📤 Batch: Attendance</button>
+      <button class="btn-success btn-small" id="bfSendPay" type="button">📤 Batch: Payment only</button>
+      <button class="btn-light btn-small hidden" id="bfRetryAtt" type="button">↻ Retry Attend failed</button>
+      <button class="btn-light btn-small hidden" id="bfXlsxAtt" type="button">⬇ Attend failed Excel</button>
+      <button class="btn-light btn-small hidden" id="bfRetryPay" type="button">↻ Retry Pay failed</button>
+      <button class="btn-light btn-small hidden" id="bfXlsxPay" type="button">⬇ Pay failed Excel</button>
+    </div>
+  </div>
+
   <div class="card" id="jobCard">
     <div class="row" style="justify-content:space-between">
       <h2 style="margin:0">🤖 K-Desk jobs</h2>
@@ -252,7 +269,7 @@
 <script src="./js/config.js?v=20261106b"></script>
 <script src="./js/sb-client.js?v=20261129a"></script>
 <script src="./js/iay-summary.js?v=20261110c"></script>
-<script src="./js/iay.js?v=20270102b"></script>
+<script src="./js/iay.js?v=20270102c"></script>
 <script src="./js/iay-simple.js?v=20261212a"></script>
 </body>
 </html>

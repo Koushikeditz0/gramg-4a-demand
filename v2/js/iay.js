@@ -396,8 +396,20 @@
   $('listJobPay').onclick = function () { var s = mrSource(list.kind); sendJob(selPrefix(), 'pay', s[0], list.date, s[1], list.title); };
   function gpName(jc) { var g = ((ov && ov.gps) || []).filter(function (x) { return x.jc_prefix === jc; })[0]; return g ? g.gp_name : jc; }
   function confirmBatchJob(kind, gpLabel, title, onSend) {
+    var isEmbed = document.documentElement.classList.contains('embed') || window.top !== window.self;
+    var anchorTop = 24;
+    if (isEmbed) {
+      try {
+        var ae = document.activeElement;
+        if (ae && ae.getBoundingClientRect) {
+          var r = ae.getBoundingClientRect();
+          if (r && r.top > 0) anchorTop = Math.max(16, Math.round(r.top - 40));
+        }
+      } catch (_e) { /* ignore */ }
+    }
     var ov = document.createElement('div');
-    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.5);display:flex;align-items:center;justify-content:center;padding:16px';
+    ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.5);display:flex;justify-content:center;padding:16px;' +
+      (isEmbed ? 'align-items:flex-start;padding-top:' + anchorTop + 'px' : 'align-items:center');
     var card = document.createElement('div');
     card.style.cssText = 'background:var(--gs-card,#fff);color:var(--gs-ink,#0f172a);border:1px solid var(--gs-line,#e2e8f0);border-radius:14px;padding:16px 18px;max-width:420px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.22)';
     var h = el('div', 'Send “' + JOB_NAME[kind] + '” job to K-Desk?'); h.style.cssText = 'font-weight:700;font-size:15px;margin-bottom:8px';
@@ -439,7 +451,8 @@
     no.onclick = close;
     yes.onclick = function () { close(); onSend(selLimit); };
     document.body.appendChild(ov);
-    yes.focus();
+    try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_e) { /* ignore */ }
+    yes.focus({ preventScroll: true });
   }
   function sendJob(jc, kind, source, date, past, title) {
     if (!jc) { status('Select one GP first — a K-Desk job is for one GP.', 'err'); return; }

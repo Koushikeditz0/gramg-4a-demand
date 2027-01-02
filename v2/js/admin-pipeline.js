@@ -593,10 +593,25 @@
         var r = el('div'); r.style.cssText = 'display:flex;gap:10px;margin-top:4px'; var k = el('span', a[0], 'muted'); k.style.minWidth = '110px';
         r.appendChild(k); r.appendChild(el('span', a[1])); card.appendChild(r);
       });
+      var pickWrap = el('div'); pickWrap.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px';
+      var plab = el('span', 'How many MRs', 'muted'); plab.style.minWidth = '110px';
+      pickWrap.appendChild(plab);
+      var selLimit = 200, lbtns = [];
+      [[100, '100'], [200, '200'], [300, '300'], [null, 'All']].forEach(function (o) {
+        var b = el('button', o[1], o[0] === 200 ? 'btn-primary btn-small' : 'btn-light btn-small');
+        b.type = 'button';
+        b.addEventListener('click', function () {
+          selLimit = o[0];
+          lbtns.forEach(function (x) { x.btn.className = x.val === selLimit ? 'btn-primary btn-small' : 'btn-light btn-small'; });
+        });
+        lbtns.push({ val: o[0], btn: b });
+        pickWrap.appendChild(b);
+      });
+      card.appendChild(pickWrap);
       var lab = el('label'); lab.style.cssText = 'display:flex;gap:6px;align-items:center;margin-top:8px';
       var cb = document.createElement('input'); cb.type = 'checkbox'; cb.disabled = !today;
       lab.appendChild(cb); lab.appendChild(el('span', 'Leave out MRs ending today' + (today ? ' (' + today + ')' : ''))); card.appendChild(lab);
-      var note = el('div', 'Only MRs whose e-MB is done. MRs already in an open K-Desk job, or already saved by K-Desk, are left out. K-Desk types nothing; if a page is not filled it skips that MR.', 'muted');
+      var note = el('div', 'Only MRs whose e-MB is done. Oldest MRs are sent first. MRs already in an open K-Desk job, or already saved by K-Desk, are left out. K-Desk types nothing; if a page is not filled it skips that MR.', 'muted');
       note.style.marginTop = '8px'; card.appendChild(note);
       var act = el('div'); act.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;margin-top:10px';
       var no = el('button', 'Cancel', 'btn-light btn-small'), yes = el('button', 'Send job', 'btn-primary btn-small'); no.type = yes.type = 'button';
@@ -604,14 +619,15 @@
       no.addEventListener('click', function () { card.classList.add('hidden'); go.disabled = false; });
       yes.addEventListener('click', function () {
         yes.disabled = no.disabled = true; loading('Sending job to K-Desk...');
-        SB.rpc('admin_mr_fill_job', { p_gp_id: pp.gp, p_skip_today: !!cb.checked }).then(function (r) {
+        SB.rpc('admin_mr_fill_job', { p_gp_id: pp.gp, p_skip_today: !!cb.checked, p_limit: selLimit }).then(function (r) {
           loading(''); card.classList.add('hidden'); go.disabled = false; r = r || {};
           var left = [r.busy ? nf(r.busy) + ' already in an open K-Desk job' : '', r.saved ? nf(r.saved) + ' already saved by K-Desk' : ''].filter(Boolean).join(', ');
+          var rem = r.remaining != null ? ' ' + nf(r.remaining) + ' remaining.' : '';
           if (!r.job_id) status('No job made: nothing new to send' + (left ? ' (' + left + ').' : '.'), 'info');
-          else status('Job #' + r.job_id + ' sent: ' + nf(r.total) + ' MRs. In K-Desk open Payment only → Admin job.' + (left ? ' Left out: ' + left + '.' : ''), 'ok');
+          else status('Job #' + r.job_id + ' sent: ' + nf(r.total) + ' MRs.' + rem + ' In K-Desk open Payment only → Admin job.' + (left ? ' Left out: ' + left + '.' : ''), 'ok');
         }, function (e) {
           loading(''); yes.disabled = no.disabled = false;
-          status(/admin_mr_fill_job|PGRST202/.test(((e && e.code) || '') + ' ' + ((e && e.message) || '')) ? 'Run SQL v259 first (supabase/2026-12-14_nonpba_mr_pay_job_v259.sql).' : errText(e), 'err');
+          status(/admin_mr_fill_job|PGRST202/.test(((e && e.code) || '') + ' ' + ((e && e.message) || '')) ? 'Run SQL v298 first (supabase/2027-01-02_nonpba_mr_fill_batch_v298.sql).' : errText(e), 'err');
         });
       });
     });
